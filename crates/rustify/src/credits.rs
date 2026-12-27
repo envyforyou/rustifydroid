@@ -58,9 +58,17 @@ impl Desk {
         // As large as the window about an artist there, and as tall as what is in it, once that is known.
         let (w, h) = if css::apple() {
             let most = screen.height() * SHEET_PART;
-            (SHEET.min(screen.width() - 32.), ctx.try_get::<f32>(Self::credits_tall(&m)).unwrap_or(260.).min(most))
+            (
+                SHEET.min(screen.width() - 32.),
+                ctx.try_get::<f32>(Self::credits_tall(&m))
+                    .unwrap_or(260.)
+                    .min(most),
+            )
         } else {
-            ((screen.width() - 80.).clamp(480., 680.), (screen.height() - 110.).clamp(420., 640.))
+            (
+                (screen.width() - 80.).clamp(480., 680.),
+                (screen.height() - 110.).clamp(420., 640.),
+            )
         };
         let area = Rect::from_center_size(screen.center(), vec2(w, h));
         let block = ctx.layer(Id::new("credits-scrim"), Order::Modal);
@@ -86,20 +94,38 @@ impl Desk {
         let panel_rect = area.scale_from_center(1. - 0.05 * (1. - t), 1. - 0.05 * (1. - t));
         ctx.clear_focus_list();
         if css::apple() {
-            Panel::new(("credits-modal", m.opened.to_bits()), panel_rect).presence(t).order(Order::Popup).padding(0.).corner(SHEET_CORNER).show(ctx, |ui| {
-                ui.opacity = t;
-                let full = ui.available();
-                ScrollArea::new().id("credits-list").fade(48., 48.).show(ui, |ui| {
-                    ui.spacing = 0.;
-                    let top = ui.next_pos().y;
-                    ui.space(54.);
-                    (open_uri, retry) = self.credits_text(ui, &m);
-                    ui.space(30.);
-                    let whole = ui.next_pos().y - top;
-                    ui.ctx.set(Self::credits_tall(&m), whole)
+            Panel::new(("credits-modal", m.opened.to_bits()), panel_rect)
+                .presence(t)
+                .order(Order::Popup)
+                .padding(0.)
+                .corner(SHEET_CORNER)
+                .show(ctx, |ui| {
+                    ui.opacity = t;
+                    let full = ui.available();
+                    ScrollArea::new()
+                        .id("credits-list")
+                        .fade(48., 48.)
+                        .show(ui, |ui| {
+                            ui.spacing = 0.;
+                            let top = ui.next_pos().y;
+                            ui.space(54.);
+                            (open_uri, retry) = self.credits_text(ui, &m);
+                            ui.space(30.);
+                            let whole = ui.next_pos().y - top;
+                            ui.ctx.set(Self::credits_tall(&m), whole)
+                        });
+                    close |= apple::glyph(
+                        ui,
+                        "credits-close",
+                        vec2(full.left() + 29., full.top() + 25.),
+                        16.,
+                        Icon::Close,
+                        tr("Close"),
+                        0.9,
+                        false,
+                    )
+                    .clicked()
                 });
-                close |= apple::glyph(ui, "credits-close", vec2(full.left() + 29., full.top() + 25.), 16., Icon::Close, tr("Close"), 0.9, false).clicked()
-            });
             return self.credits_done(ctx, m, open_uri, retry, close);
         }
         Panel::new(("credits-modal", m.opened.to_bits()), panel_rect)
@@ -130,7 +156,14 @@ impl Desk {
                     close = true;
                 }
                 let title_row = row(ui, 25.);
-                text(ui, title_row, item_title(&m.track.uri, &m.track.title), 16., Weight::Semibold, WHITE);
+                text(
+                    ui,
+                    title_row,
+                    item_title(&m.track.uri, &m.track.title),
+                    16.,
+                    Weight::Semibold,
+                    WHITE,
+                );
                 let artist_row = row(ui, 22.);
                 text(
                     ui,
@@ -207,7 +240,8 @@ impl Desk {
                             for (pi, person) in group.people.iter().enumerate() {
                                 let b = row(ui, 38.);
                                 let key = ("credit-row", gi, pi);
-                                let clickable = person.uri.as_deref().is_some_and(|u| performs(&m.track, u));
+                                let clickable =
+                                    person.uri.as_deref().is_some_and(|u| performs(&m.track, u));
                                 let (r, h) = hit(ui, key, b, &person.name);
                                 ui.painter().fill(b, 11., Color::white(0.075 * h));
                                 let name_color = if clickable {
@@ -262,7 +296,14 @@ impl Desk {
         self.credits_done(ctx, m, open_uri, retry, close)
     }
     /// What the window about the credits was asked for in this frame.
-    fn credits_done(&mut self, ctx: &mut Context, mut m: Modal, open_uri: Option<String>, retry: bool, mut close: bool) {
+    fn credits_done(
+        &mut self,
+        ctx: &mut Context,
+        mut m: Modal,
+        open_uri: Option<String>,
+        retry: bool,
+        mut close: bool,
+    ) {
         let closing = m.closing.is_some();
         if let Some(uri) = open_uri {
             close = true;
@@ -289,22 +330,46 @@ impl Desk {
     fn credits_text(&mut self, ui: &mut Ui, m: &Modal) -> (Option<String>, bool) {
         let wide = ui.available_width() - 2. * SHEET_PAD;
         let (mut open, mut retry) = (None, false);
-        let title = clamp(ui, item_title(&m.track.uri, &m.track.title), 26., Weight::Bold, wide, 2);
+        let title = clamp(
+            ui,
+            item_title(&m.track.uri, &m.track.title),
+            26.,
+            Weight::Bold,
+            wide,
+            2,
+        );
         let b = row(ui, title.size.y + 4.);
-        ui.painter().text(vec2(b.left() + SHEET_PAD, b.top()), &title, text_color());
+        ui.painter()
+            .text(vec2(b.left() + SHEET_PAD, b.top()), &title, text_color());
         let b = row(ui, 22.);
-        text(ui, sub(b, SHEET_PAD, 0., wide, 22.), i18n::label(&m.track.artist_names), 15., Weight::Regular, MUTED);
+        text(
+            ui,
+            sub(b, SHEET_PAD, 0., wide, 22.),
+            i18n::label(&m.track.artist_names),
+            15.,
+            Weight::Regular,
+            MUTED,
+        );
         ui.space(24.);
         let say = |ui: &mut Ui, s: &str| {
             let b = row(ui, 60.);
             center(ui, b, s, 15., Weight::Regular, MUTED)
         };
         match &m.data {
-            _ if !m.track.uri.starts_with("spotify:track:") => say(ui, tr("Credits are available for Spotify tracks.")),
+            _ if !m.track.uri.starts_with("spotify:track:") => {
+                say(ui, tr("Credits are available for Spotify tracks."))
+            }
             None if m.error => {
                 say(ui, tr("Credits unavailable"));
                 let b = row(ui, 40.);
-                retry = pill(ui, "credits-retry", Rect::from_center_size(b.center(), vec2(112., 36.)), tr("Retry"), Some(Icon::Refresh), false)
+                retry = pill(
+                    ui,
+                    "credits-retry",
+                    Rect::from_center_size(b.center(), vec2(112., 36.)),
+                    tr("Retry"),
+                    Some(Icon::Refresh),
+                    false,
+                )
             }
             None => {
                 let b = row(ui, 90.);
@@ -314,24 +379,51 @@ impl Desk {
             Some(data) => {
                 for (n, group) in data.groups.iter().enumerate() {
                     let b = row(ui, 32.);
-                    text(ui, sub(b, SHEET_PAD, 0., wide, 22.), &group.name, 17., Weight::Bold, WHITE);
+                    text(
+                        ui,
+                        sub(b, SHEET_PAD, 0., wide, 22.),
+                        &group.name,
+                        17.,
+                        Weight::Bold,
+                        WHITE,
+                    );
                     for (i, (name, roles, uri)) in by_name(&group.people).into_iter().enumerate() {
                         let b = row(ui, 44.);
                         let place = sub(b, SHEET_PAD, 0., wide, 20.);
                         match uri.filter(|u| performs(&m.track, u)) {
                             Some(uri) => {
-                                if link_text_ex(ui, ("credit", n, i), place, name, 15., Weight::Medium, WHITE).0 {
+                                if link_text_ex(
+                                    ui,
+                                    ("credit", n, i),
+                                    place,
+                                    name,
+                                    15.,
+                                    Weight::Medium,
+                                    WHITE,
+                                )
+                                .0
+                                {
                                     open = Some(uri.to_owned())
                                 }
                             }
                             None => text(ui, place, name, 15., Weight::Medium, WHITE),
                         }
-                        text(ui, sub(b, SHEET_PAD, 19., wide, 18.), &roles, 13., Weight::Regular, MUTED)
+                        text(
+                            ui,
+                            sub(b, SHEET_PAD, 19., wide, 18.),
+                            &roles,
+                            13.,
+                            Weight::Regular,
+                            MUTED,
+                        )
                     }
                     ui.space(14.)
                 }
                 if !data.sources.is_empty() {
-                    let line = tf("Source: {sources}", &[("sources", &data.sources.join(" · "))]);
+                    let line = tf(
+                        "Source: {sources}",
+                        &[("sources", &data.sources.join(" · "))],
+                    );
                     let l = ui.layout_text(&line, &TextStyle::new(13.).wrap(wide));
                     let b = row(ui, l.size.y);
                     ui.painter().text(b.min + vec2(SHEET_PAD, 0.), &l, MUTED);
@@ -340,8 +432,17 @@ impl Desk {
                 let label = tr("Report error");
                 let w = ui.ctx.measure(label, 13., Weight::Semibold).x + 28.;
                 let b = row(ui, 32.);
-                if chip(ui, "credits-report", sub(b, SHEET_PAD, 0., w.min(wide), 32.), label, 13., false) {
-                    ui.ctx.host_commands.push(HostCommand::OpenUrl("https://support.spotify.com/artists/article/song-credits/".into()))
+                if chip(
+                    ui,
+                    "credits-report",
+                    sub(b, SHEET_PAD, 0., w.min(wide), 32.),
+                    label,
+                    13.,
+                    false,
+                ) {
+                    ui.ctx.host_commands.push(HostCommand::OpenUrl(
+                        "https://support.spotify.com/artists/article/song-credits/".into(),
+                    ))
                 }
             }
         }
@@ -366,14 +467,33 @@ fn by_name(people: &[CreditPerson]) -> Vec<(&str, String, Option<&str>)> {
 }
 #[test]
 fn in_music_only_artists_of_the_song_lead_anywhere() {
-    let p = |name: &str, role: &str| CreditPerson { name: name.into(), role: role.into(), uri: Some(format!("spotify:artist:{name}")) };
+    let p = |name: &str, role: &str| CreditPerson {
+        name: name.into(),
+        role: role.into(),
+        uri: Some(format!("spotify:artist:{name}")),
+    };
     let people = [p("a", "Composer"), p("b", "Author"), p("a", "Lyricist")];
     let rows = by_name(&people);
-    assert_eq!(rows.iter().map(|r| (r.0, r.1.as_str())).collect::<Vec<_>>(), [("a", "Composer, Lyricist"), ("b", "Author")]);
-    let t = Track { artists: vec![ArtistRef { name: "b".into(), uri: "spotify:artist:b".into() }], ..Default::default() };
+    assert_eq!(
+        rows.iter().map(|r| (r.0, r.1.as_str())).collect::<Vec<_>>(),
+        [("a", "Composer, Lyricist"), ("b", "Author")]
+    );
+    let t = Track {
+        artists: vec![ArtistRef {
+            name: "b".into(),
+            uri: "spotify:artist:b".into(),
+        }],
+        ..Default::default()
+    };
     css::set_skin(Skin::Apple);
-    let in_music = (performs(&t, "spotify:artist:b"), performs(&t, "spotify:artist:a"));
+    let in_music = (
+        performs(&t, "spotify:artist:b"),
+        performs(&t, "spotify:artist:a"),
+    );
     css::set_skin(Skin::Glass);
-    assert!(performs(&t, "spotify:artist:a") && !performs(&t, "spotify:user:a"), "elsewhere everybody does");
+    assert!(
+        performs(&t, "spotify:artist:a") && !performs(&t, "spotify:user:a"),
+        "elsewhere everybody does"
+    );
     assert_eq!(in_music, (true, false));
 }

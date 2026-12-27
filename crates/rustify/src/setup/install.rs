@@ -114,7 +114,8 @@ fn apartment() -> Result<Apartment> {
 fn link_target(path: &Path) -> Result<PathBuf> {
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-        link.cast::<IPersistFile>()?.Load(&HSTRING::from(path.as_os_str()), STGM_READ)?;
+        link.cast::<IPersistFile>()?
+            .Load(&HSTRING::from(path.as_os_str()), STGM_READ)?;
         let mut buf = [0; 32768];
         link.GetPath(&mut buf, std::ptr::null_mut(), 0)?;
         let len = buf.iter().position(|&n| n == 0).unwrap_or(buf.len());
@@ -126,10 +127,26 @@ fn link_target(path: &Path) -> Result<PathBuf> {
 /// program. One that somebody has given another icon by hand keeps it. Ours are in `own`.
 pub fn show_icon(exe: &Path, own: &Path, file: Option<&Path>) -> Result<()> {
     let _apt = apartment()?;
-    let pinned = folder(&FOLDERID_RoamingAppData).map(|p| p.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
-    for dir in [folder(&FOLDERID_Programs), folder(&FOLDERID_Desktop), pinned].into_iter().flatten() {
-        for link in fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()) {
-            if link.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+    let pinned = folder(&FOLDERID_RoamingAppData)
+        .map(|p| p.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+    for dir in [
+        folder(&FOLDERID_Programs),
+        folder(&FOLDERID_Desktop),
+        pinned,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        for link in fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|f| f.path())
+        {
+            if link
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
+            {
                 let _ = dress(&link, exe, own, file);
             }
         }
@@ -151,7 +168,12 @@ fn dress(path: &Path, exe: &Path, own: &Path, file: Option<&Path>) -> Result<boo
         let stored: IPersistFile = link.cast()?;
         let name = HSTRING::from(path.as_os_str());
         stored.Load(&name, STGM_READWRITE)?;
-        let text = |buf: &[u16]| -> Result<PathBuf> { Ok(String::from_utf16(&buf[..buf.iter().position(|&n| n == 0).unwrap_or(buf.len())])?.into()) };
+        let text = |buf: &[u16]| -> Result<PathBuf> {
+            Ok(
+                String::from_utf16(&buf[..buf.iter().position(|&n| n == 0).unwrap_or(buf.len())])?
+                    .into(),
+            )
+        };
         let mut buf = [0; 32768];
         link.GetPath(&mut buf, std::ptr::null_mut(), 0)?;
         if !same_target(&text(&buf)?, exe) {
@@ -167,7 +189,12 @@ fn dress(path: &Path, exe: &Path, own: &Path, file: Option<&Path>) -> Result<boo
         }
         link.SetIconLocation(&HSTRING::from(file.unwrap_or(exe).as_os_str()), 0)?;
         stored.Save(&name, true)?;
-        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(name.as_ptr().cast()), None);
+        SHChangeNotify(
+            SHCNE_UPDATEITEM,
+            SHCNF_PATHW,
+            Some(name.as_ptr().cast()),
+            None,
+        );
         Ok(true)
     }
 }
@@ -178,7 +205,11 @@ fn take_dead_link(path: &Path) -> Result<Option<Vec<u8>>> {
         return Ok(None);
     }
     let target = link_target(path)?;
-    if target.exists() || !target.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Rustify.exe")) {
+    if target.exists()
+        || !target
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("Rustify.exe"))
+    {
         return Ok(None);
     }
     let link = fs::read(path)?;
@@ -261,7 +292,9 @@ impl Locations {
             .open(&self.key)?;
         let registered = key.get_string("InstallLocation").ok();
         // Its drive or folder is gone: nothing there can be replaced or uninstalled.
-        let lost = registered.as_ref().is_some_and(|old| Path::new(old) != dir && !Path::new(old).is_dir());
+        let lost = registered
+            .as_ref()
+            .is_some_and(|old| Path::new(old) != dir && !Path::new(old).is_dir());
         let previous = registered.filter(|_| !lost);
         if let Some(old) = &previous {
             if Path::new(old) != dir {
@@ -278,7 +311,12 @@ impl Locations {
         if !fresh && previous.is_none() && !is_free(dir)? {
             return Err(tr("Choose an empty folder or create a new one.").into());
         }
-        for file in fs::read_dir(dir).into_iter().flatten().flatten().filter(is_retired) {
+        for file in fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(is_retired)
+        {
             let _ = fs::remove_file(file.path());
         }
         super::drives::check_space(dir, source.metadata()?.len())?;
@@ -408,7 +446,11 @@ fn remove_installed() -> Result<()> {
     // there in any case. Only one that starts this copy is removed.
     let locations = Locations::user(true).or_else(|_| Locations::user(false))?;
     // Copies installed before this was noted keep the old behavior.
-    let own_folder = CURRENT_USER.open(KEY).and_then(|k| k.get_u32(OWN_FOLDER)).unwrap_or(1) != 0;
+    let own_folder = CURRENT_USER
+        .open(KEY)
+        .and_then(|k| k.get_u32(OWN_FOLDER))
+        .unwrap_or(1)
+        != 0;
     let helper = folder(&FOLDERID_System)?.join(r"WindowsPowerShell\v1.0\powershell.exe");
     let retired = exe.with_file_name(format!("{}.uninstall", uuid::Uuid::new_v4()));
     // An open player would keep the file for as long as it runs.
@@ -474,7 +516,10 @@ mod tests {
             fs::write(&retired, "left by an uninstall")?;
             assert!(locations.install(&setup, &dir).is_err());
             assert_eq!(fs::read(&exe)?, b"unrelated");
-            assert!(retired.exists(), "nothing is deleted in a folder that is not taken");
+            assert!(
+                retired.exists(),
+                "nothing is deleted in a folder that is not taken"
+            );
             fs::remove_file(&exe)?;
             locations.install(&setup, &dir)?;
             assert!(!retired.exists());
@@ -498,7 +543,11 @@ mod tests {
             fs::write(&setup, payload)?;
             locations.install(&setup, &dir)?;
             assert_eq!(fs::read(&exe)?, payload);
-            assert_eq!(CURRENT_USER.open(&locations.key)?.get_u32(OWN_FOLDER)?, 0, "a repair does not claim it");
+            assert_eq!(
+                CURRENT_USER.open(&locations.key)?.get_u32(OWN_FOLDER)?,
+                0,
+                "a repair does not claim it"
+            );
             assert!(desktop.is_file());
             {
                 let _apt = apartment()?;
@@ -514,21 +563,36 @@ mod tests {
             let before = fs::read(&locations.menu)?;
             fs::write(&desktop, "foreign shortcut")?;
             assert!(locations.install(&setup, &moved).is_err());
-            assert_eq!(fs::read(&locations.menu)?, before, "a failed setup changes nothing");
+            assert_eq!(
+                fs::read(&locations.menu)?,
+                before,
+                "a failed setup changes nothing"
+            );
             assert_eq!(fs::read(&desktop)?, b"foreign shortcut");
             fs::remove_file(&desktop)?;
             locations.install(&setup, &moved)?;
             let exe = moved.join("Rustify.exe");
             assert_eq!(fs::read(&exe)?, payload);
             assert_eq!(CURRENT_USER.open(&locations.key)?.get_u32(OWN_FOLDER)?, 1);
-            assert_eq!(fs::read(tmp.join("Unplugged").join("Rustify.exe"))?, payload, "the old copy is left alone");
+            assert_eq!(
+                fs::read(tmp.join("Unplugged").join("Rustify.exe"))?,
+                payload,
+                "the old copy is left alone"
+            );
             let _apt = apartment()?;
             assert!(same_target(&link_target(&locations.menu)?, &exe));
             // Another icon, and back. One from elsewhere stays, and so does the shortcut of another copy.
             let own = tmp.join("icons");
             let [dark, silver] = ["dark.ico", "silver.ico"].map(|name| own.join(name));
             let dress = |link: &Path, file| dress(link, &exe, &own, file);
-            for (file, changes) in [(None, false), (Some(dark.as_path()), true), (Some(&dark), false), (Some(&silver), true), (None, true), (None, false)] {
+            for (file, changes) in [
+                (None, false),
+                (Some(dark.as_path()), true),
+                (Some(&dark), false),
+                (Some(&silver), true),
+                (None, true),
+                (None, false),
+            ] {
                 assert_eq!(dress(&locations.menu, file)?, changes, "{file:?}");
             }
             let other = tmp.join("Other.lnk");
@@ -538,10 +602,14 @@ mod tests {
                 let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
                 link.SetPath(&HSTRING::from(exe.as_os_str()))?;
                 link.SetIconLocation(&HSTRING::from(tmp.join("my own.ico").as_os_str()), 0)?;
-                link.cast::<IPersistFile>()?.Save(&HSTRING::from(other.as_os_str()), true)?;
+                link.cast::<IPersistFile>()?
+                    .Save(&HSTRING::from(other.as_os_str()), true)?;
             }
             assert!(!dress(&other, Some(&dark))? && !dress(&other, None)?);
-            assert!(same_target(&link_target(&locations.menu)?, &exe), "it still starts the program");
+            assert!(
+                same_target(&link_target(&locations.menu)?, &exe),
+                "it still starts the program"
+            );
             shortcut(&desktop, &exe, false)?;
             shortcut(&locations.menu, &exe, false)?;
             assert!(!desktop.exists() && !locations.menu.exists());

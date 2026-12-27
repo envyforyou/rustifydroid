@@ -187,22 +187,40 @@ impl Swipe {
         // The fingers were lifted in between.
         let pause = (time - self.last).max(0.0) as f32;
         let fresh = pause > 0.12;
-        self.way = if fresh { Vec2::ZERO } else { self.way * (-8.0 * pause).exp() };
+        self.way = if fresh {
+            Vec2::ZERO
+        } else {
+            self.way * (-8.0 * pause).exp()
+        };
         self.last = time;
         // One fast step says no more than a few slow ones.
         let (x, y) = (d.x.abs(), d.y.abs());
         let part = (40.0 / x.max(y)).min(1.0);
         self.way += vec2(x, y) * part;
         let (x, y) = (self.way.x, self.way.y);
-        self.sideways = if fresh { x > y } else if self.sideways { y <= 1.5 * x } else { x > 1.5 * y };
-        if self.sideways { vec2(d.x, 0.0) } else { vec2(0.0, d.y) }
+        self.sideways = if fresh {
+            x > y
+        } else if self.sideways {
+            y <= 1.5 * x
+        } else {
+            x > 1.5 * y
+        };
+        if self.sideways {
+            vec2(d.x, 0.0)
+        } else {
+            vec2(0.0, d.y)
+        }
     }
 }
 
 impl Input {
     /// Creates the state of a focused window without input.
     pub fn new() -> Self {
-        Self { focused: true, last_press: -10.0, ..Default::default() }
+        Self {
+            focused: true,
+            last_press: -10.0,
+            ..Default::default()
+        }
     }
 
     /// Starts a frame: clears what lasted one frame and applies `events`.
@@ -222,7 +240,11 @@ impl Input {
         self.place = None;
         self.text.clear();
         self.typed.clear();
-        let mut events: VecDeque<Event> = self.waiting.drain(..).chain(events.iter().cloned()).collect();
+        let mut events: VecDeque<Event> = self
+            .waiting
+            .drain(..)
+            .chain(events.iter().cloned())
+            .collect();
         while let Some(e) = events.pop_front() {
             if self.waits(&e) {
                 events.push_front(e);
@@ -300,7 +322,10 @@ impl Input {
             Event::PointerMoved(_) | Event::PointerLeft => clicked,
             Event::PointerDown => clicked || self.released || !self.typed.is_empty(),
             Event::PointerUp | Event::PointerCanceled | Event::Focus(false) => self.pressed,
-            Event::Key(Key::Tab) | Event::Repeat(Key::Tab) => self.typed.iter().any(|t| !matches!(t, Typed::Key(Key::Tab, _))),
+            Event::Key(Key::Tab) | Event::Repeat(Key::Tab) => self
+                .typed
+                .iter()
+                .any(|t| !matches!(t, Typed::Key(Key::Tab, _))),
             // Keys belong to an input method while it composes.
             Event::Preedit(t, _) => !t.is_empty() && !self.keys.is_empty(),
             _ => false,
@@ -345,7 +370,12 @@ impl Input {
 
     /// The end of the press waits for the next frame.
     pub(crate) fn pending(&self) -> bool {
-        self.waiting.iter().any(|e| matches!(e, Event::PointerUp | Event::PointerCanceled | Event::Focus(false)))
+        self.waiting.iter().any(|e| {
+            matches!(
+                e,
+                Event::PointerUp | Event::PointerCanceled | Event::Focus(false)
+            )
+        })
     }
 
     /// Another frame is needed to deliver everything.
@@ -384,7 +414,14 @@ mod tests {
     #[test]
     fn click_within_one_frame_is_not_lost() {
         let mut i = Input::new();
-        i.begin(&[Event::PointerMoved(vec2(1.0, 1.0)), Event::PointerDown, Event::PointerUp], 0.0);
+        i.begin(
+            &[
+                Event::PointerMoved(vec2(1.0, 1.0)),
+                Event::PointerDown,
+                Event::PointerUp,
+            ],
+            0.0,
+        );
         assert!(i.pressed && i.down && !i.released && i.pending());
         i.begin(&[], 0.016);
         assert!(!i.pressed && !i.down && i.released);
@@ -396,7 +433,10 @@ mod tests {
         // Up in a later frame, and in the frame of the press.
         for same in [false, true] {
             let mut i = Input::new();
-            let (down, up) = ([Event::PointerMoved(at), Event::PointerDown], [Event::PointerUp, Event::PointerLeft]);
+            let (down, up) = (
+                [Event::PointerMoved(at), Event::PointerDown],
+                [Event::PointerUp, Event::PointerLeft],
+            );
             if same {
                 i.begin(&[down, up].concat(), 0.0);
                 i.begin(&[], 0.016);
@@ -404,7 +444,10 @@ mod tests {
                 i.begin(&down, 0.0);
                 i.begin(&up, 0.1);
             }
-            assert!(i.released && !i.canceled && i.pointer == Some(at) && i.unfinished(), "same frame: {same}");
+            assert!(
+                i.released && !i.canceled && i.pointer == Some(at) && i.unfinished(),
+                "same frame: {same}"
+            );
             i.begin(&[], 0.2);
             assert!(!i.released && i.pointer.is_none() && !i.unfinished());
         }
@@ -414,7 +457,10 @@ mod tests {
     fn a_press_that_loses_the_window_is_canceled() {
         for end in [Event::Focus(false), Event::PointerCanceled] {
             let mut i = Input::new();
-            i.begin(&[Event::PointerMoved(vec2(1.0, 1.0)), Event::PointerDown], 0.0);
+            i.begin(
+                &[Event::PointerMoved(vec2(1.0, 1.0)), Event::PointerDown],
+                0.0,
+            );
             i.begin(&[end], 0.1);
             assert!(i.released && i.canceled && !i.down);
             i.begin(&[], 0.2);
@@ -422,7 +468,10 @@ mod tests {
         }
         // Let go before: a click.
         let mut i = Input::new();
-        i.begin(&[Event::PointerDown, Event::PointerUp, Event::Focus(false)], 0.0);
+        i.begin(
+            &[Event::PointerDown, Event::PointerUp, Event::Focus(false)],
+            0.0,
+        );
         i.begin(&[], 0.1);
         assert!(i.released && !i.canceled);
     }
@@ -431,7 +480,16 @@ mod tests {
     fn a_press_stays_where_it_was() {
         let (a, b) = (vec2(1.0, 1.0), vec2(50.0, 1.0));
         let mut i = Input::new();
-        i.begin(&[Event::PointerMoved(a), Event::PointerDown, Event::PointerMoved(b), Event::PointerUp, Event::PointerMoved(a)], 0.0);
+        i.begin(
+            &[
+                Event::PointerMoved(a),
+                Event::PointerDown,
+                Event::PointerMoved(b),
+                Event::PointerUp,
+                Event::PointerMoved(a),
+            ],
+            0.0,
+        );
         assert!(i.pressed && i.pointer == Some(a) && i.pending());
         i.begin(&[], 0.1);
         assert!(i.released && i.pointer == Some(b) && i.delta == b - a);
@@ -443,7 +501,10 @@ mod tests {
     fn two_clicks_in_one_frame_are_two() {
         let click = [Event::PointerDown, Event::PointerUp];
         let mut i = Input::new();
-        i.begin(&[&[Event::PointerMoved(vec2(1.0, 1.0))][..], &click, &click].concat(), 0.0);
+        i.begin(
+            &[&[Event::PointerMoved(vec2(1.0, 1.0))][..], &click, &click].concat(),
+            0.0,
+        );
         let (mut presses, mut releases, mut doubles) = (0, 0, 0);
         for n in 1..9 {
             presses += i.pressed as u8;
@@ -458,12 +519,24 @@ mod tests {
     #[test]
     fn taken_keys_leave_the_order_alone() {
         let mut i = Input::new();
-        i.begin(&[Event::Key(Key::Left), Event::Text("a".into()), Event::Key(Key::Escape), Event::Text("b".into())], 0.0);
+        i.begin(
+            &[
+                Event::Key(Key::Left),
+                Event::Text("a".into()),
+                Event::Key(Key::Escape),
+                Event::Text("b".into()),
+            ],
+            0.0,
+        );
         i.take_key(Key::Escape);
-        let told: Vec<_> = i.typing().iter().map(|t| match t {
-            Typed::Key(k, _) => format!("{k:?}"),
-            Typed::Text(t, _) => t.clone(),
-        }).collect();
+        let told: Vec<_> = i
+            .typing()
+            .iter()
+            .map(|t| match t {
+                Typed::Key(k, _) => format!("{k:?}"),
+                Typed::Text(t, _) => t.clone(),
+            })
+            .collect();
         assert_eq!(told, ["Left", "a", "b"]);
     }
 
@@ -471,7 +544,10 @@ mod tests {
     fn double_click() {
         let mut i = Input::new();
         for (t, want) in [(0.0, false), (0.2, true), (0.3, false)] {
-            i.begin(&[Event::PointerMoved(vec2(1.0, 1.0)), Event::PointerDown], t);
+            i.begin(
+                &[Event::PointerMoved(vec2(1.0, 1.0)), Event::PointerDown],
+                t,
+            );
             assert_eq!(i.double_clicked, want);
             i.begin(&[Event::PointerUp], t + 0.05);
         }
@@ -495,7 +571,9 @@ mod swipes {
         assert_eq!(step(1.0, 0.0), Vec2::ZERO);
         assert_eq!(step(-5.0, -8.0), vec2(0.0, -8.0));
         // Now the fingers go sideways without a pause.
-        let turned = (0..12).find(|_| step(-14.0, -1.0) != vec2(0.0, -1.0)).expect("it never turns");
+        let turned = (0..12)
+            .find(|_| step(-14.0, -1.0) != vec2(0.0, -1.0))
+            .expect("it never turns");
         assert!(turned > 0 && turned < 6, "{turned}");
         assert_eq!(step(-14.0, 3.0), vec2(-14.0, 0.0));
         // After a pause the first step decides.

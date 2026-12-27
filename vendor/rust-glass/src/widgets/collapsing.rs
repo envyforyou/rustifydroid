@@ -34,7 +34,10 @@ impl<'a> Collapsing<'a> {
             open: bool,
             h: f32,
         }
-        let mut s: State = ui.ctx.try_get(id).unwrap_or(State { open: self.open, h: 0.0 });
+        let mut s: State = ui.ctx.try_get(id).unwrap_or(State {
+            open: self.open,
+            h: 0.0,
+        });
         let w = ui.available_width();
         let rect = ui.allocate(vec2(w, 30.0));
         let r = ui.interact(id, rect, Sense::Click);
@@ -48,7 +51,9 @@ impl<'a> Collapsing<'a> {
         if r.hovered {
             ui.ctx.cursor = Cursor::Pointer;
         }
-        let t = ui.ctx.animate_bool(id.with("t"), s.open, Tuning::new(0.40, 0.84));
+        let t = ui
+            .ctx
+            .animate_bool(id.with("t"), s.open, Tuning::new(0.40, 0.84));
         let st = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Semibold);
         let l = ui.layout_text(self.title, &st);
         let c = ui.surface.text_color();
@@ -59,17 +64,26 @@ impl<'a> Collapsing<'a> {
         let mut p = ui.painter();
         p.line(m + rot(vec2(-2.4, -5.0)), m + rot(vec2(2.8, 0.0)), 2.1, cc);
         p.line(m + rot(vec2(2.8, 0.0)), m + rot(vec2(-2.4, 5.0)), 2.1, cc);
-        p.text(vec2(rect.min.x + 22.0, rect.center().y - l.size.y * 0.5), &l, c);
+        p.text(
+            vec2(rect.min.x + 22.0, rect.center().y - l.size.y * 0.5),
+            &l,
+            c,
+        );
         ui.focus_ring(id, rect, 8.0);
 
         if t > 0.002 || s.h == 0.0 {
             let shown = s.h * t.max(0.0);
-            let body =
-                Rect::from_min_size(vec2(rect.min.x + 22.0, rect.max.y + 4.0), vec2(w - 22.0, 10_000.0));
+            let body = Rect::from_min_size(
+                vec2(rect.min.x + 22.0, rect.max.y + 4.0),
+                vec2(w - 22.0, 10_000.0),
+            );
             let (old_clip, old_op) = (ui.clip, ui.opacity);
             ui.clip = ui.clip.intersect(Rect {
                 min: vec2(-1e6, rect.max.y),
-                max: vec2(1e6, rect.max.y + 4.0 + shown + if t > 0.98 { 40.0 } else { 0.0 }),
+                max: vec2(
+                    1e6,
+                    rect.max.y + 4.0 + shown + if t > 0.98 { 40.0 } else { 0.0 },
+                ),
             });
             ui.opacity *= ((t - 0.15) / 0.85).clamp(0.0, 1.0);
             let (_, size) = ui.in_rect_sized(id.with("body"), body, f);
@@ -101,20 +115,30 @@ mod tests {
         ctx.set_accessibility(true);
         let mut frame = |ctx: &mut Context, ev: &[Event]| {
             ctx.begin_frame(vec2(400.0, 400.0), 1.0, ctx.time + 1.0 / 60.0, ev);
-            region(ctx, "page", crate::geometry::rect(0.0, 0.0, 400.0, 400.0), |ui| {
-                for (title, on) in ["A", "B"].iter().zip(&mut on) {
-                    Collapsing::new(title).default_open(true).show(ui, |ui| {
-                        ui.checkbox(on, title);
-                    });
-                }
-            });
+            region(
+                ctx,
+                "page",
+                crate::geometry::rect(0.0, 0.0, 400.0, 400.0),
+                |ui| {
+                    for (title, on) in ["A", "B"].iter().zip(&mut on) {
+                        Collapsing::new(title).default_open(true).show(ui, |ui| {
+                            ui.checkbox(on, title);
+                        });
+                    }
+                },
+            );
             ctx.end_frame();
             on
         };
         for _ in 0..60 {
             frame(&mut ctx, &[]);
         }
-        let boxes: Vec<_> = ctx.access_nodes().iter().filter(|n| n.role == Role::CheckBox).map(|n| (n.id, n.rect)).collect();
+        let boxes: Vec<_> = ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.role == Role::CheckBox)
+            .map(|n| (n.id, n.rect))
+            .collect();
         assert_eq!(boxes.len(), 2);
         assert_ne!(boxes[0].0, boxes[1].0);
         for ev in [Event::PointerMoved(boxes[1].1.center()), Event::PointerDown] {

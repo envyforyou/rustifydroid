@@ -26,7 +26,8 @@ impl Widget for ColorPicker<'_> {
         let mut r = ui.allocate_response(vec2(46.0, 30.0), Sense::Click);
         ui.focusable(r.id);
         if let Some(n) = ui.access(r.id, Role::ColorWell, r.rect) {
-            n.label("Color").value(format!("#{:06X}", self.color.to_hex()));
+            n.label("Color")
+                .value(format!("#{:06X}", self.color.to_hex()));
         }
         if r.hovered {
             ui.ctx.cursor = Cursor::Pointer;
@@ -73,8 +74,20 @@ impl Widget for ColorPicker<'_> {
             let lens = ui.ctx.theme.lens;
             let mut p = ui.painter();
             p.fill(pad.rect, 14.0, base);
-            p.gradient(pad.rect, 14.0, Color::WHITE, Color::white(0.0), vec2(1.0, 0.0));
-            p.gradient(pad.rect, 14.0, Color::black(0.0), Color::BLACK, vec2(0.0, 1.0));
+            p.gradient(
+                pad.rect,
+                14.0,
+                Color::WHITE,
+                Color::white(0.0),
+                vec2(1.0, 0.0),
+            );
+            p.gradient(
+                pad.rect,
+                14.0,
+                Color::black(0.0),
+                Color::BLACK,
+                vec2(0.0, 1.0),
+            );
             let d = Rect::from_center_size(dot, Vec2::splat(20.0 + 14.0 * lift));
             p.stroke(d, Corner::Capsule, 2.0, Color::white(0.95));
             p.glass(&Glass::new(d, Corner::Capsule, lens));

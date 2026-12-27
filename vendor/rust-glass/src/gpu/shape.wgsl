@@ -169,8 +169,8 @@ fn fs(in: VOut) -> @location(0) vec4f {
         // Full-range BT.709, matching the native video processor.
         let y = textureSampleLevel(image, samp, xy / vec2f(dims), 0.0).r;
         let uv = vec2i(i32(xy.x * 0.5)*2, i32(dims.y / 3u * 2u) + i32(xy.y * 0.5));
-        let u = textureLoad(image, uv, 0).r - 128.0/255.0;
-        let v = textureLoad(image, uv + vec2i(1,0), 0).r - 128.0/255.0;
+        let u = textureSampleLevel(image, samp, (vec2f(uv) + vec2f(0.5)) / vec2f(dims), 0.0).r - 128.0/255.0;
+        let v = textureSampleLevel(image, samp, (vec2f(uv + vec2i(1, 0)) + vec2f(0.5)) / vec2f(dims), 0.0).r - 128.0/255.0;
         let rgb = clamp(vec3f(y + 1.5748*v, y - 0.187324*u - 0.468124*v, y + 1.8556*u), vec3f(0.), vec3f(1.));
         return vec4f(rgb, 1.) * s.color.a * clip_coverage(s.clip, p) * mask_coverage(s.mask, p);
     }
@@ -204,7 +204,8 @@ fn fs(in: VOut) -> @location(0) vec4f {
                 t = textureSampleLevel(image, samp, in.t, 0.0);
             }
         } else {
-            let max_lod_u = max(textureNumLevels(image), 1u) - 1u;
+            let max_dim = max(textureDimensions(image).x, textureDimensions(image).y);
+            let max_lod_u = u32(floor(log2(f32(max_dim))));
             let max_lod = f32(max_lod_u);
             let lod = clamp(log2(max(ratio, 0.001) * (1.0 + r_px * 0.95)), 0.0, max_lod);
             if (G.quality > 1.5) {

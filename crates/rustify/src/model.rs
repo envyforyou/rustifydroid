@@ -58,7 +58,12 @@ impl Route {
     }
     /// The page of a genre. Its address has two forms, and which of them Spotify answers is told by the id.
     pub fn genre(id: &str) -> Self {
-        let plain = |id: &str| id.len() == 22 && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
+        let plain = |id: &str| {
+            id.len() == 22
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
+        };
         Self::Genre(match id.strip_prefix("section") {
             Some(id) if plain(id) => format!("spotify:section:{id}"),
             _ if plain(id) => format!("spotify:page:{id}"),
@@ -77,11 +82,31 @@ impl Route {
         Self::link(&s.uri).filter(|r| matches!(r, Self::Genre(_) | Self::Section(_)))
     }
     pub fn link(raw: &str) -> Option<Self> {
-        const KINDS: [&str; 14] = ["author", "track", "playlist", "artist", "album", "episode", "show", "collection", "audiobook", "chapter", "user", "genre", "page", "section"];
+        const KINDS: [&str; 14] = [
+            "author",
+            "track",
+            "playlist",
+            "artist",
+            "album",
+            "episode",
+            "show",
+            "collection",
+            "audiobook",
+            "chapter",
+            "user",
+            "genre",
+            "page",
+            "section",
+        ];
         let raw = raw.trim();
         let uri = if let Some(link) = raw.strip_prefix("https://open.spotify.com/") {
             // A language or the word "embed" may come first.
-            let parts: Vec<&str> = link.split(['?', '#']).next()?.trim_matches('/').split('/').collect();
+            let parts: Vec<&str> = link
+                .split(['?', '#'])
+                .next()?
+                .trim_matches('/')
+                .split('/')
+                .collect();
             let at = parts.iter().position(|p| KINDS.contains(p))?;
             format!("spotify:{}", parts[at..].join(":"))
         } else {
@@ -99,7 +124,12 @@ impl Route {
         if k == "user" && parts.clone().next().is_none() {
             return Some(Self::User(format!("spotify:user:{}", person(id)?)));
         }
-        let plain = |id: &str| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+        let plain = |id: &str| {
+            !id.is_empty()
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        };
         if !plain(id) {
             return None;
         }
@@ -107,7 +137,10 @@ impl Route {
         Some(match (k, parts.next()) {
             ("user", Some("folder")) => Self::Library(uri),
             // The lists of a listener used to have their name in the address.
-            ("user", Some("playlist")) => Self::item(&format!("spotify:playlist:{}", parts.next().filter(|id| plain(id))?)),
+            ("user", Some("playlist")) => Self::item(&format!(
+                "spotify:playlist:{}",
+                parts.next().filter(|id| plain(id))?
+            )),
             ("user", Some("collection")) => Self::item(LIKED),
             ("user", _) => Self::User(format!("spotify:user:{id}")),
             ("genre" | "page", _) => Self::genre(id),
@@ -119,7 +152,9 @@ impl Route {
             ("artist", Some("discography")) => Self::Records(artist()),
             ("audiobook", _) => Self::item(&format!("spotify:show:{id}")),
             ("chapter", _) => Self::item(&format!("spotify:episode:{id}")),
-            ("track" | "playlist" | "artist" | "album" | "episode" | "show" | "collection", _) => Self::item(&format!("spotify:{k}:{id}")),
+            ("track" | "playlist" | "artist" | "album" | "episode" | "show" | "collection", _) => {
+                Self::item(&format!("spotify:{k}:{id}"))
+            }
             _ => return None,
         })
     }
@@ -138,7 +173,9 @@ fn person(id: &str) -> Option<String> {
         });
     }
     let name = String::from_utf8(out).ok()?;
-    (!name.is_empty() && !name.contains(|c: char| c.is_control() || c.is_whitespace() || "/:?#%".contains(c))).then_some(name)
+    (!name.is_empty()
+        && !name.contains(|c: char| c.is_control() || c.is_whitespace() || "/:?#%".contains(c)))
+    .then_some(name)
 }
 
 #[derive(Clone)]
@@ -227,7 +264,9 @@ impl Page {
     pub fn first_list(&self) -> Option<&str> {
         let Self::Genre(g) = self else { return None };
         let mut cards = g.sections.iter().flat_map(|s| &s.shelf.cards);
-        cards.find(|c| matches!(Route::link(&c.uri), Some(Route::Item(..)))).map(|c| c.uri.as_str())
+        cards
+            .find(|c| matches!(Route::link(&c.uri), Some(Route::Item(..))))
+            .map(|c| c.uri.as_str())
     }
 }
 
@@ -317,7 +356,11 @@ impl WholeScreen {
                 (Some(true), true)
             }
             (true, false, true) => {
-                *self = Self { has: true, sent: false, was: !self.sent };
+                *self = Self {
+                    has: true,
+                    sent: false,
+                    was: !self.sent,
+                };
                 (None, true)
             }
             (true, true, true) => (None, true),
@@ -333,16 +376,32 @@ impl WholeScreen {
 #[test]
 fn the_whole_screen_belongs_to_who_asked_for_it() {
     let mut s = WholeScreen::default();
-    assert_eq!(s.step(false, true), (None, false), "the green button may have it");
+    assert_eq!(
+        s.step(false, true),
+        (None, false),
+        "the green button may have it"
+    );
     assert_eq!(s.step(true, true), (None, true));
-    assert_eq!(s.step(false, true), (None, false), "and keeps it after the player");
+    assert_eq!(
+        s.step(false, true),
+        (None, false),
+        "and keeps it after the player"
+    );
     s.step(false, false);
     assert_eq!(s.step(true, false), (Some(true), true));
     assert_eq!(s.step(true, true), (None, true));
-    assert_eq!(s.step(false, true), (Some(false), false), "the player gives back what it took");
+    assert_eq!(
+        s.step(false, true),
+        (Some(false), false),
+        "the player gives back what it took"
+    );
     assert_eq!(s.step(false, false), (None, false));
     (s.step(true, false), s.step(true, true));
-    assert_eq!(s.step(true, false), (None, false), "the green button took it back");
+    assert_eq!(
+        s.step(true, false),
+        (None, false),
+        "the green button took it back"
+    );
     assert_eq!(s, WholeScreen::default());
 }
 #[derive(Clone, Copy, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -450,10 +509,16 @@ pub enum Appearance {
     Dark,
 }
 impl Appearance {
-    pub const ALL: [(Self, &'static str); 3] = [(Self::System, "System"), (Self::Light, "Light"), (Self::Dark, "Dark")];
+    pub const ALL: [(Self, &'static str); 3] = [
+        (Self::System, "System"),
+        (Self::Light, "Light"),
+        (Self::Dark, "Dark"),
+    ];
 }
 /// The versions of the interface.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Skin {
     #[default]
     Glass,
@@ -461,7 +526,11 @@ pub enum Skin {
     Apple,
 }
 impl Skin {
-    pub const ALL: [(Self, &'static str); 3] = [(Self::Apple, "Apple Music"), (Self::Spotify, "Spotify"), (Self::Glass, "Liquid Glass")];
+    pub const ALL: [(Self, &'static str); 3] = [
+        (Self::Apple, "Apple Music"),
+        (Self::Spotify, "Spotify"),
+        (Self::Glass, "Liquid Glass"),
+    ];
 }
 /// How the line that is being sung lights up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -472,7 +541,11 @@ pub enum LyricMode {
     Fill,
 }
 impl LyricMode {
-    pub const ALL: [(Self, &'static str); 3] = [(Self::Word, "By word"), (Self::Line, "By line"), (Self::Fill, "Fill")];
+    pub const ALL: [(Self, &'static str); 3] = [
+        (Self::Word, "By word"),
+        (Self::Line, "By line"),
+        (Self::Fill, "Fill"),
+    ];
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CloseBehavior {
@@ -490,7 +563,9 @@ pub enum DiscordSource {
     Spotify,
 }
 /// How the library column shows what is saved.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum LibraryView {
     CompactList,
     #[default]
@@ -513,7 +588,9 @@ impl LibraryView {
     }
 }
 /// Order of the library. Pinned entries stay on top in all of them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum LibrarySort {
     #[default]
     Recents,
@@ -524,7 +601,12 @@ pub enum LibrarySort {
     Year,
 }
 impl LibrarySort {
-    pub const ALL: [(Self, &'static str); 4] = [(Self::Recents, "Recents"), (Self::Added, "Recently added"), (Self::Name, "Alphabetical"), (Self::Creator, "Creator")];
+    pub const ALL: [(Self, &'static str); 4] = [
+        (Self::Recents, "Recents"),
+        (Self::Added, "Recently added"),
+        (Self::Name, "Alphabetical"),
+        (Self::Creator, "Creator"),
+    ];
 }
 /// The order of the page of albums or of playlists in the Apple Music version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -537,7 +619,14 @@ pub struct CardOrder {
 impl CardOrder {
     /// What was used, saved or released last comes first.
     pub fn new(key: LibrarySort) -> Self {
-        Self { key, by_year: false, desc: matches!(key, LibrarySort::Recents | LibrarySort::Added | LibrarySort::Year) }
+        Self {
+            key,
+            by_year: false,
+            desc: matches!(
+                key,
+                LibrarySort::Recents | LibrarySort::Added | LibrarySort::Year
+            ),
+        }
     }
 }
 /// The chips with moods and genres above the liked songs.
@@ -559,7 +648,11 @@ pub type ListLook = (PlaylistSortSetting, Option<String>);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sorted {
     /// `plays` tells whether Spotify counted how often these songs were played.
-    Songs { uri: String, liked: bool, plays: bool },
+    Songs {
+        uri: String,
+        liked: bool,
+        plays: bool,
+    },
     Cards(apple::Place),
     /// The discography of an artist.
     Records,
@@ -574,7 +667,9 @@ pub const ZOOM_STEPS: i8 = 3;
 pub fn zoom(steps: i8) -> f32 {
     ZOOM[(ZOOM_STEPS + steps.clamp(-ZOOM_STEPS, ZOOM_STEPS)) as usize]
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaylistSort {
     #[default]
@@ -608,7 +703,12 @@ impl PlaylistSortSetting {
     /// The order after a press on the name of the column `key`: first one way, then the other, and then
     /// back to `usual`. After the titles come the artists, who have no column of their own in most lists.
     pub fn after_press(self, key: PlaylistSort, usual: Self) -> Self {
-        let both = |key: PlaylistSort| [false, true].map(|turn| Self { key, desc: key.default_desc() != turn });
+        let both = |key: PlaylistSort| {
+            [false, true].map(|turn| Self {
+                key,
+                desc: key.default_desc() != turn,
+            })
+        };
         let steps = match key {
             PlaylistSort::Title => [both(key), both(PlaylistSort::Artist)].concat(),
             _ => both(key).to_vec(),
@@ -637,7 +737,9 @@ pub struct SideHidden {
     pub label: String,
 }
 /// Order of a podcast's episodes. Oldest first unless the listener picks otherwise.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum EpisodeSort {
     #[default]
@@ -677,14 +779,32 @@ fn a_column_sorts_both_ways_and_then_not_at_all() {
     use PlaylistSort::*;
     let steps = |from: PlaylistSortSetting, key| {
         let next = |s: &PlaylistSortSetting| Some(s.after_press(key, from));
-        std::iter::successors(next(&from), next).take_while(|s| *s != from).map(|s| (s.key, s.desc)).collect::<Vec<_>>()
+        std::iter::successors(next(&from), next)
+            .take_while(|s| *s != from)
+            .map(|s| (s.key, s.desc))
+            .collect::<Vec<_>>()
     };
     let own = PlaylistSortSetting::default();
-    assert_eq!(steps(own, Title), [(Title, false), (Title, true), (Artist, false), (Artist, true)]);
+    assert_eq!(
+        steps(own, Title),
+        [
+            (Title, false),
+            (Title, true),
+            (Artist, false),
+            (Artist, true)
+        ]
+    );
     assert_eq!(steps(own, Artist), [(Artist, false), (Artist, true)]);
-    assert_eq!(steps(own, Plays), [(Plays, true), (Plays, false)], "the most played ones first");
+    assert_eq!(
+        steps(own, Plays),
+        [(Plays, true), (Plays, false)],
+        "the most played ones first"
+    );
     // Liked Songs are in the order of their dates anyway.
-    assert_eq!(steps(PlaylistSortSetting::new(Added), Added), [(Added, false)]);
+    assert_eq!(
+        steps(PlaylistSortSetting::new(Added), Added),
+        [(Added, false)]
+    );
 }
 pub fn playlist_sort_order(tracks: &[Track], setting: PlaylistSortSetting) -> Vec<usize> {
     let mut order: Vec<usize> = (0..tracks.len()).collect();
@@ -831,7 +951,8 @@ pub struct Extras {
     pub theme_background: bool,
     /// What the listener changed about each theme, by the names in [`appearance::settings_of`]. Ask
     /// [`Extras::theme_switch`] and the like, which know what is usual.
-    pub theme_settings: std::collections::BTreeMap<String, std::collections::BTreeMap<String, serde_json::Value>>,
+    pub theme_settings:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, serde_json::Value>>,
     /// Element color overrides shared by both interface versions.
     #[serde(default)]
     pub colors: crate::css::ThemeColors,
@@ -1295,7 +1416,10 @@ pub struct View {
 pub enum ListKind {
     Tracks,
     /// Covers close to `wish` wide, `gap` apart.
-    Cards { wish: f32, gap: f32 },
+    Cards {
+        wish: f32,
+        gap: f32,
+    },
 }
 impl ListKind {
     /// Items in a row and the height of a row, in a list this wide.
@@ -1418,7 +1542,10 @@ fn parse_iso_seconds(s: &str) -> Option<i64> {
         return None;
     }
     let num = |start: usize, len: usize| -> Option<i64> {
-        std::str::from_utf8(&b[start..start + len]).ok()?.parse().ok()
+        std::str::from_utf8(&b[start..start + len])
+            .ok()?
+            .parse()
+            .ok()
     };
     let (y, m, d) = (num(0, 4)?, num(5, 2)?, num(8, 2)?);
     let (hh, mm, ss) = (num(11, 2)?, num(14, 2)?, num(17, 2)?);
@@ -1454,7 +1581,9 @@ fn ago_key(lang: Language, n: i64, unit: &str) -> String {
     match i18n::plural(lang, n.unsigned_abs()) {
         i18n::Plural::One => format!("{{count}} {unit} ago"),
         i18n::Plural::Few => format!("{{count}} {unit}s few ago"),
-        i18n::Plural::Many if matches!(lang, Language::Russian | Language::Polish) => format!("{{count}} {unit}s many ago"),
+        i18n::Plural::Many if matches!(lang, Language::Russian | Language::Polish) => {
+            format!("{{count}} {unit}s many ago")
+        }
         i18n::Plural::Many => format!("{{count}} {unit}s ago"),
     }
 }
@@ -1509,7 +1638,10 @@ pub fn sidebar_index(route: &Route) -> Option<usize> {
 pub fn item_title<'a>(uri: &str, title: &'a str) -> &'a str {
     if matches!(uri, COLLECTION_TRACKS_URI | LIKED_SONGS_URI) {
         tr("Liked Songs")
-    } else if matches!(title, "Your Episodes" | "Unavailable track" | "Unknown track") {
+    } else if matches!(
+        title,
+        "Your Episodes" | "Unavailable track" | "Unknown track"
+    ) {
         tr(title)
     } else {
         title
@@ -1552,7 +1684,12 @@ pub fn recent_item_from_track(t: &Track) -> RecentItem {
         art: t.art.clone(),
         color: t.color,
         added_at: String::new(),
-        artists: t.artists.iter().filter(|a| a.uri.starts_with("spotify:artist:")).cloned().collect(),
+        artists: t
+            .artists
+            .iter()
+            .filter(|a| a.uri.starts_with("spotify:artist:"))
+            .cloned()
+            .collect(),
     }
 }
 #[cfg(test)]
@@ -1560,9 +1697,15 @@ mod tests {
     use super::*;
     #[test]
     fn a_place_stays_at_its_item_through_widths() {
-        let cards = ListKind::Cards { wish: 168., gap: 18. };
+        let cards = ListKind::Cards {
+            wish: 168.,
+            gap: 18.,
+        };
         let (count, height) = cards.rows(1000.);
-        assert!(count == 5 && (height - 251.6).abs() < 0.01, "as the page draws them: {count}, {height}");
+        assert!(
+            count == 5 && (height - 251.6).abs() < 0.01,
+            "as the page draws them: {count}, {height}"
+        );
         let list = Some((cards, 57.));
         let mut p = Place::default();
         p.scrolled(4000.);
@@ -1663,42 +1806,109 @@ mod tests {
         assert_eq!(Route::link("other:track:abc"), None);
         // Search and Browse name one page in two ways.
         let genre = Some(Route::Genre("spotify:page:0JQ5DAqbMKFC7do0jUgBzi".into()));
-        for link in ["spotify:genre:0JQ5DAqbMKFC7do0jUgBzi", "spotify:page:0JQ5DAqbMKFC7do0jUgBzi", "https://open.spotify.com/genre/0JQ5DAqbMKFC7do0jUgBzi?si=x"] {
+        for link in [
+            "spotify:genre:0JQ5DAqbMKFC7do0jUgBzi",
+            "spotify:page:0JQ5DAqbMKFC7do0jUgBzi",
+            "https://open.spotify.com/genre/0JQ5DAqbMKFC7do0jUgBzi?si=x",
+        ] {
             assert_eq!(Route::link(link), genre, "{link}");
         }
         let person = |name: &str| Some(Route::User(format!("spotify:user:{name}")));
-        assert_eq!(Route::link("https://open.spotify.com/user/electropos%C3%A9?si=x"), person("electroposé"));
-        assert_eq!(Route::link("spotify:user:electroposé"), person("electroposé"));
+        assert_eq!(
+            Route::link("https://open.spotify.com/user/electropos%C3%A9?si=x"),
+            person("electroposé")
+        );
+        assert_eq!(
+            Route::link("spotify:user:electroposé"),
+            person("electroposé")
+        );
         assert_eq!(Route::link("spotify:user:some.one_1"), person("some.one_1"));
-        for bad in ["spotify:user:", "spotify:user:a%2Fb", "spotify:user:a%4", "spotify:user:a%FF"] {
+        for bad in [
+            "spotify:user:",
+            "spotify:user:a%2Fb",
+            "spotify:user:a%4",
+            "spotify:user:a%FF",
+        ] {
             assert_eq!(Route::link(bad), None, "{bad}");
         }
         assert_eq!(
             Route::link("spotify:user:a:folder:b"),
             Some(Route::Library("spotify:user:a:folder:b".into()))
         );
-        assert_eq!(Route::link("spotify:user:a:playlist:b"), Some(Route::item("spotify:playlist:b")));
-        assert_eq!(Route::link("https://open.spotify.com/user/a/playlist/b"), Some(Route::item("spotify:playlist:b")));
-        assert_eq!(Route::link("spotify:user:a:collection"), Some(Route::item(LIKED)));
-        assert_eq!(Route::link("https://open.spotify.com/collection/tracks"), Some(Route::item(LIKED)));
-        assert_eq!(Route::link("https://open.spotify.com/user/a"), Some(Route::User("spotify:user:a".into())));
-        assert_eq!(Route::link("https://open.spotify.com/embed/track/b"), Some(Route::item("spotify:track:b")));
-        assert_eq!(Route::link("https://open.spotify.com/artist/a/related"), Some(Route::Shelf("spotify:artist:a".into(), ArtistShelf::Related)));
+        assert_eq!(
+            Route::link("spotify:user:a:playlist:b"),
+            Some(Route::item("spotify:playlist:b"))
+        );
+        assert_eq!(
+            Route::link("https://open.spotify.com/user/a/playlist/b"),
+            Some(Route::item("spotify:playlist:b"))
+        );
+        assert_eq!(
+            Route::link("spotify:user:a:collection"),
+            Some(Route::item(LIKED))
+        );
+        assert_eq!(
+            Route::link("https://open.spotify.com/collection/tracks"),
+            Some(Route::item(LIKED))
+        );
+        assert_eq!(
+            Route::link("https://open.spotify.com/user/a"),
+            Some(Route::User("spotify:user:a".into()))
+        );
+        assert_eq!(
+            Route::link("https://open.spotify.com/embed/track/b"),
+            Some(Route::item("spotify:track:b"))
+        );
+        assert_eq!(
+            Route::link("https://open.spotify.com/artist/a/related"),
+            Some(Route::Shelf(
+                "spotify:artist:a".into(),
+                ArtistShelf::Related
+            ))
+        );
     }
     #[test]
     fn genres_have_two_addresses() {
         let page = Some(Route::Genre("spotify:page:0JQ5DAqbMKFEC4WFtoNRpw".into()));
-        for link in ["spotify:page:0JQ5DAqbMKFEC4WFtoNRpw", "spotify:genre:0JQ5DAqbMKFEC4WFtoNRpw", "https://open.spotify.com/genre/0JQ5DAqbMKFEC4WFtoNRpw"] {
+        for link in [
+            "spotify:page:0JQ5DAqbMKFEC4WFtoNRpw",
+            "spotify:genre:0JQ5DAqbMKFEC4WFtoNRpw",
+            "https://open.spotify.com/genre/0JQ5DAqbMKFEC4WFtoNRpw",
+        ] {
             assert_eq!(Route::link(link), page, "{link}")
         }
-        assert_eq!(Route::link("spotify:genre:rock"), Some(Route::Genre("spotify:genre:rock".into())));
-        assert_eq!(Route::link("https://open.spotify.com/genre/section0JQ5DAqbMKFEC4WFtoNRpw"), Some(Route::Genre("spotify:section:0JQ5DAqbMKFEC4WFtoNRpw".into())));
-        assert_eq!(Route::link("https://open.spotify.com/section/0JQ5"), Some(Route::Section("spotify:section:0JQ5".into())));
-        let shelf = |uri: &str, recent| HomeSection { uri: uri.into(), recent, ..Default::default() };
-        assert_eq!(Route::whole(&shelf("spotify:section:a", true)), Some(Route::Recents(0)));
-        assert_eq!(Route::whole(&shelf("spotify:section:a", false)), Some(Route::Section("spotify:section:a".into())));
+        assert_eq!(
+            Route::link("spotify:genre:rock"),
+            Some(Route::Genre("spotify:genre:rock".into()))
+        );
+        assert_eq!(
+            Route::link("https://open.spotify.com/genre/section0JQ5DAqbMKFEC4WFtoNRpw"),
+            Some(Route::Genre(
+                "spotify:section:0JQ5DAqbMKFEC4WFtoNRpw".into()
+            ))
+        );
+        assert_eq!(
+            Route::link("https://open.spotify.com/section/0JQ5"),
+            Some(Route::Section("spotify:section:0JQ5".into()))
+        );
+        let shelf = |uri: &str, recent| HomeSection {
+            uri: uri.into(),
+            recent,
+            ..Default::default()
+        };
+        assert_eq!(
+            Route::whole(&shelf("spotify:section:a", true)),
+            Some(Route::Recents(0))
+        );
+        assert_eq!(
+            Route::whole(&shelf("spotify:section:a", false)),
+            Some(Route::Section("spotify:section:a".into()))
+        );
         assert_eq!(Route::whole(&shelf("", false)), None);
-        assert_eq!(Route::link("https://open.spotify.com/author/a"), Some(Route::Author("spotify:author:a".into())));
+        assert_eq!(
+            Route::link("https://open.spotify.com/author/a"),
+            Some(Route::Author("spotify:author:a".into()))
+        );
     }
     #[test]
     fn what_was_removed_last_stays_out_of_the_history() {
@@ -1730,11 +1940,20 @@ mod tests {
     }
     #[test]
     fn podcast_order_defaults_to_oldest_and_persists_per_show() {
-        let extras: Extras = serde_json::from_str(r#"{"show_sort":{"spotify:show:x":"newest"}}"#).unwrap();
-        assert_eq!(extras.show_sort.get("spotify:show:x"), Some(&EpisodeSort::Newest));
-        let None = extras.show_sort.get("spotify:show:other") else { panic!("unexpected order") };
+        let extras: Extras =
+            serde_json::from_str(r#"{"show_sort":{"spotify:show:x":"newest"}}"#).unwrap();
+        assert_eq!(
+            extras.show_sort.get("spotify:show:x"),
+            Some(&EpisodeSort::Newest)
+        );
+        let None = extras.show_sort.get("spotify:show:other") else {
+            panic!("unexpected order")
+        };
         assert_eq!(EpisodeSort::default(), EpisodeSort::Oldest);
-        assert_eq!(EpisodeSort::ALL.map(EpisodeSort::label), ["Oldest first", "Newest first"]);
+        assert_eq!(
+            EpisodeSort::ALL.map(EpisodeSort::label),
+            ["Oldest first", "Newest first"]
+        );
     }
     #[test]
     fn history() {

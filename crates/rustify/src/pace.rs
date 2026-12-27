@@ -46,7 +46,20 @@ pub struct Pace {
 }
 impl Default for Pace {
     fn default() -> Self {
-        Self { gpu: 0., cpu: 0., every: 1, simple: false, half: false, over: 0., under: 0., patience: 4., late: 0., refresh: 0., limit: 0., fed: -1. }
+        Self {
+            gpu: 0.,
+            cpu: 0.,
+            every: 1,
+            simple: false,
+            half: false,
+            over: 0.,
+            under: 0.,
+            patience: 4.,
+            late: 0.,
+            refresh: 0.,
+            limit: 0.,
+            fed: -1.,
+        }
     }
 }
 impl Pace {
@@ -56,18 +69,39 @@ impl Pace {
         if std::mem::replace(&mut self.fed, time) == time {
             return;
         }
-        let (last, refresh, limit) = (info.last, info.refresh_hz, limit.map_or(0., |l| l.as_secs_f32() * 1000.));
+        let (last, refresh, limit) = (
+            info.last,
+            info.refresh_hz,
+            limit.map_or(0., |l| l.as_secs_f32() * 1000.),
+        );
         if (refresh, limit) != (self.refresh, self.limit) {
-            *self = Self { gpu: self.gpu, cpu: self.cpu, refresh, limit, fed: time, ..Default::default() }
+            *self = Self {
+                gpu: self.gpu,
+                cpu: self.cpu,
+                refresh,
+                limit,
+                fed: time,
+                ..Default::default()
+            }
         }
         // A window that rests costs nothing, however long its next frame takes.
-        if last.interval_ms <= 0. || last.interval_ms > 250. || info.gpu.redrawn_px == 0 || refresh <= 0. {
+        if last.interval_ms <= 0.
+            || last.interval_ms > 250.
+            || info.gpu.redrawn_px == 0
+            || refresh <= 0.
+        {
             return;
         }
         let dt = last.interval_ms / 1000.;
         let mix = 1. - (-dt / 0.25).exp();
         // One slow frame, as when a page is laid out for the first time, says little.
-        let smooth = |old: f32, new: f32| if old == 0. { new } else { old + (new.min(old * 3. + 0.5) - old) * mix };
+        let smooth = |old: f32, new: f32| {
+            if old == 0. {
+                new
+            } else {
+                old + (new.min(old * 3. + 0.5) - old) * mix
+            }
+        };
         let (step, cpu) = (1000. / refresh, last.ui_ms + last.encode_ms);
         // A limit ends somewhere between two refreshes, and the next one shows the frame.
         let due = (self.every as f32 * step).max(if limit > 0. { limit + step } else { 0. });
@@ -76,7 +110,15 @@ impl Pace {
         // Not every card tells how long it takes. Then only frames that come too late do, when nothing
         // else explains them.
         let known = last.gpu_ms.is_some();
-        self.gpu = smooth(self.gpu, last.gpu_ms.unwrap_or(if late && cpu < last.interval_ms * 0.5 { last.interval_ms } else { 0.01 }));
+        self.gpu = smooth(
+            self.gpu,
+            last.gpu_ms
+                .unwrap_or(if late && cpu < last.interval_ms * 0.5 {
+                    last.interval_ms
+                } else {
+                    0.01
+                }),
+        );
         self.cpu = smooth(self.cpu, cpu);
 
         let most = (refresh / LEAST).floor().max(1.);
@@ -84,18 +126,27 @@ impl Pace {
         // With `room` below 1 the load has to stay clearly under the limit.
         let wanted = |room: f32| {
             let every = |gpu: f32, cpu: f32| {
-                let fps = (gpu * 1000. / (self.gpu + HANDOVER)).min(cpu * 1000. / self.cpu.max(0.01)) * room;
+                let fps = (gpu * 1000. / (self.gpu + HANDOVER))
+                    .min(cpu * 1000. / self.cpu.max(0.01))
+                    * room;
                 (refresh / fps).ceil()
             };
-            every(GPU, CPU).min(unseen).max(every(GPU_SEEN, CPU_SEEN)).clamp(1., most) as u32
+            every(GPU, CPU)
+                .min(unseen)
+                .max(every(GPU_SEEN, CPU_SEEN))
+                .clamp(1., most) as u32
         };
         // Simpler glass may spare the frames that are seen.
-        let tight = |room: f32| known && most > unseen && self.gpu + HANDOVER > GPU * room * (unseen * step).max(limit);
+        let tight = |room: f32| {
+            known && most > unseen && self.gpu + HANDOVER > GPU * room * (unseen * step).max(limit)
+        };
         let (now, later) = (wanted(1.), wanted(0.75));
         // Milliseconds between two frames when as many are left out as nobody sees.
         let slowest = (most * step).max(limit);
         let full = |share: f32| self.gpu > slowest * share;
-        let less = now > self.every || !self.simple && (full(0.55) || self.every >= unseen as u32 && tight(1.)) || self.simple && !self.half && full(0.85) && self.late > LATE;
+        let less = now > self.every
+            || !self.simple && (full(0.55) || self.every >= unseen as u32 && tight(1.))
+            || self.simple && !self.half && full(0.85) && self.late > LATE;
         let light = self.simple && !self.half && !full(0.25) && !tight(0.75);
         let more = later < self.every || self.half && !full(0.8) || light;
         self.over = if less { self.over + dt } else { 0. };
@@ -113,7 +164,13 @@ impl Pace {
             if !frames || !known {
                 self.patience = (self.patience * 2.).min(240.)
             }
-        } else if self.under > if self.half || self.simple && later >= self.every || !known { self.patience } else { 2. } {
+        } else if self.under
+            > if self.half || self.simple && later >= self.every || !known {
+                self.patience
+            } else {
+                2.
+            }
+        {
             self.under = 0.;
             if self.half {
                 self.half = false
@@ -127,7 +184,8 @@ impl Pace {
     /// The least time between two frames.
     pub fn interval(&self) -> Option<Duration> {
         // A little less than whole refreshes, or a late timer would miss the one it is meant for.
-        ((self.every > 1 || self.half) && self.refresh > 0.).then(|| Duration::from_secs_f32(self.gap() - 0.3 / self.refresh))
+        ((self.every > 1 || self.half) && self.refresh > 0.)
+            .then(|| Duration::from_secs_f32(self.gap() - 0.3 / self.refresh))
     }
     /// The least time to the next frame while something small moves on and on, as the light in the lyrics.
     /// It leaves out what only a very fast display shows. A fixed time would not go into the refreshes of
@@ -137,20 +195,35 @@ impl Pace {
             return Duration::from_millis(8);
         }
         let every = (self.refresh / SEEN).floor();
-        if every > 1. { Duration::from_secs_f32((every - 0.3) / self.refresh) } else { Duration::ZERO }
+        if every > 1. {
+            Duration::from_secs_f32((every - 0.3) / self.refresh)
+        } else {
+            Duration::ZERO
+        }
     }
     /// Seconds from one frame to the next.
     fn gap(&self) -> f32 {
         let gap = self.every as f32 / self.refresh;
-        if self.half { 2. * gap.max(self.limit / 1000.) } else { gap }
+        if self.half {
+            2. * gap.max(self.limit / 1000.)
+        } else {
+            gap
+        }
     }
     pub fn simple(&self) -> bool {
         self.simple
     }
     /// For a bug report.
     pub fn summary(&self) -> String {
-        let fps = if self.refresh > 0. { format!("up to {:.0} fps", 1. / self.gap().max(self.limit / 1000.)) } else { "refresh rate unknown".into() };
-        format!("{fps}, {} glass", if self.simple { "simple" } else { "fine" })
+        let fps = if self.refresh > 0. {
+            format!("up to {:.0} fps", 1. / self.gap().max(self.limit / 1000.))
+        } else {
+            "refresh rate unknown".into()
+        };
+        format!(
+            "{fps}, {} glass",
+            if self.simple { "simple" } else { "fine" }
+        )
     }
 }
 
@@ -163,15 +236,30 @@ mod tests {
         run_with(pace, refresh, cost, seconds, true, None)
     }
     /// `known`: the card tells how long it takes. `limit` in frames per second.
-    fn run_with(pace: &mut Pace, refresh: f32, (gpu, simple, cpu): (f32, f32, f32), seconds: f32, known: bool, limit: Option<f32>) {
+    fn run_with(
+        pace: &mut Pace,
+        refresh: f32,
+        (gpu, simple, cpu): (f32, f32, f32),
+        seconds: f32,
+        known: bool,
+        limit: Option<f32>,
+    ) {
         let limit = limit.map(|fps| Duration::from_secs_f32(1. / fps));
         let mut t = 0.;
         while t < seconds {
             let gpu = if pace.simple() { simple } else { gpu };
-            let least = pace.interval().max(limit).map_or(0., |i| i.as_secs_f32() * 1000.).max(gpu).max(cpu);
+            let least = pace
+                .interval()
+                .max(limit)
+                .map_or(0., |i| i.as_secs_f32() * 1000.)
+                .max(gpu)
+                .max(cpu);
             // The display shows a frame at the next refresh.
             let interval = (least * refresh / 1000. - 0.01).ceil().max(1.) * 1000. / refresh;
-            let mut info = FrameInfo { refresh_hz: refresh, ..Default::default() };
+            let mut info = FrameInfo {
+                refresh_hz: refresh,
+                ..Default::default()
+            };
             info.last.interval_ms = interval;
             info.last.gpu_ms = known.then_some(gpu);
             info.last.ui_ms = cpu;
@@ -198,7 +286,10 @@ mod tests {
         run(&mut p, 540., (0.45, 0.4, 1.1), 10.);
         assert_eq!((fps(&p), p.simple()), (270., false));
         let ms = p.interval().unwrap().as_secs_f32() * 1000.;
-        assert!(ms > 1000. / 540. && ms < 2000. / 540., "{ms}: in time for the second refresh");
+        assert!(
+            ms > 1000. / 540. && ms < 2000. / 540.,
+            "{ms}: in time for the second refresh"
+        );
     }
     #[test]
     fn a_slow_card_gives_up_what_is_seen_last() {
@@ -213,7 +304,11 @@ mod tests {
         for refresh in [120., 144.] {
             let mut p = Pace::default();
             run(&mut p, refresh, (4., 3., 2.), 10.);
-            assert_eq!((fps(&p), p.simple()), (refresh, true), "a laptop with {refresh} Hz");
+            assert_eq!(
+                (fps(&p), p.simple()),
+                (refresh, true),
+                "a laptop with {refresh} Hz"
+            );
             run(&mut p, refresh, (11., 9., 2.), 10.);
             assert_eq!((fps(&p), p.simple()), (refresh / 2., true));
             // It is not the glass when the processor is slow.
@@ -252,7 +347,11 @@ mod tests {
     }
     #[test]
     fn a_card_that_tells_nothing_is_judged_by_its_frames() {
-        for (refresh, cost, least) in [(60., (24., 24., 1.), (30., true)), (60., (24., 12., 1.), (60., true)), (144., (8., 8., 1.), (72., false))] {
+        for (refresh, cost, least) in [
+            (60., (24., 24., 1.), (30., true)),
+            (60., (24., 12., 1.), (60., true)),
+            (144., (8., 8., 1.), (72., false)),
+        ] {
             let mut p = Pace::default();
             run_with(&mut p, refresh, cost, 6., false, None);
             assert_eq!((fps(&p), p.simple()), least, "{refresh} Hz, {cost:?}");
@@ -264,7 +363,10 @@ mod tests {
                 changes += (before != p.simple()) as u32;
                 good += ((fps(&p), p.simple()) == least) as u32
             }
-            assert!(changes <= 14 && good > 560, "{refresh} Hz, {cost:?}: {changes} changes, {good} seconds");
+            assert!(
+                changes <= 14 && good > 560,
+                "{refresh} Hz, {cost:?}: {changes} changes, {good} seconds"
+            );
         }
         let mut p = Pace::default();
         run_with(&mut p, 144., (3., 3., 1.), 20., false, None);
@@ -278,7 +380,10 @@ mod tests {
     fn a_frame_counts_once_and_a_display_for_itself() {
         let mut p = Pace::default();
         run(&mut p, 60., (12., 12., 1.), 0.05);
-        let mut info = FrameInfo { refresh_hz: 60., ..Default::default() };
+        let mut info = FrameInfo {
+            refresh_hz: 60.,
+            ..Default::default()
+        };
         (info.last.interval_ms, info.last.gpu_ms, info.gpu.redrawn_px) = (140., Some(12.), 1);
         let time = p.fed + 1.;
         (0..4).for_each(|_| p.feed(&info, None, time));
@@ -287,20 +392,39 @@ mod tests {
         run(&mut p, 144., (30., 22., 2.), 10.);
         assert!(p.interval().is_some() && p.simple());
         p.feed(&FrameInfo::default(), None, p.fed + 1.);
-        assert_eq!((p.interval(), p.simple()), (None, false), "nothing is known about this display");
+        assert_eq!(
+            (p.interval(), p.simple()),
+            (None, false),
+            "nothing is known about this display"
+        );
         assert_eq!(p.summary(), "refresh rate unknown, fine glass");
     }
     #[test]
     fn light_in_the_lyrics_keeps_step_with_the_display() {
-        let refreshes = |hz: f32| Pace { refresh: hz, ..Default::default() }.calm().as_secs_f32() * hz;
+        let refreshes = |hz: f32| {
+            Pace {
+                refresh: hz,
+                ..Default::default()
+            }
+            .calm()
+            .as_secs_f32()
+                * hz
+        };
         for hz in [59.94, 60., 75., 100., 120., 144., 165.] {
             assert_eq!(refreshes(hz), 0., "{hz} Hz shows all of them")
         }
         for (hz, every) in [(240., 2.), (360., 3.), (540., 4.)] {
             let gap = refreshes(hz);
-            assert!(gap < every && gap > every - 0.5, "{gap} refreshes at {hz} Hz")
+            assert!(
+                gap < every && gap > every - 0.5,
+                "{gap} refreshes at {hz} Hz"
+            )
         }
-        assert_eq!(Pace::default().calm(), Duration::from_millis(8), "nothing is known about this display");
+        assert_eq!(
+            Pace::default().calm(),
+            Duration::from_millis(8),
+            "nothing is known about this display"
+        );
     }
     #[test]
     fn it_comes_back_and_does_not_waver() {
@@ -320,7 +444,10 @@ mod tests {
             run(&mut p, 60., (10., 4., 1.), 1.);
             changes += (before != p.simple()) as u32;
         }
-        assert!(changes <= 14, "{changes} changes of the glass in ten minutes");
+        assert!(
+            changes <= 14,
+            "{changes} changes of the glass in ten minutes"
+        );
     }
     #[test]
     fn single_slow_frames_and_rest_change_nothing() {
@@ -328,7 +455,10 @@ mod tests {
         for _ in 0..40 {
             run(&mut p, 144., (0.45, 0.4, 1.), 1.);
             run(&mut p, 144., (30., 30., 60.), 0.01);
-            let mut rest = FrameInfo { refresh_hz: 144., ..Default::default() };
+            let mut rest = FrameInfo {
+                refresh_hz: 144.,
+                ..Default::default()
+            };
             rest.last.ui_ms = 300.;
             p.feed(&rest, None, p.fed + 1.);
             assert_eq!((p.interval(), p.simple()), (None, false));

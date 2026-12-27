@@ -84,7 +84,9 @@ impl<'a> Ui<'a> {
     /// instead.
     pub fn new(ctx: &'a mut Context, layer: usize, id: Id, max: Rect) -> Self {
         let spacing = ctx.theme.spacing;
-        let surface = Surface::Content { dark: ctx.theme.dark };
+        let surface = Surface::Content {
+            dark: ctx.theme.dark,
+        };
         Ui {
             ctx,
             layer,
@@ -147,7 +149,10 @@ impl<'a> Ui<'a> {
     }
     /// Returns the space left in this layout.
     pub fn available(&self) -> Rect {
-        Rect { min: self.cursor, max: self.max_rect.max.max(self.cursor) }
+        Rect {
+            min: self.cursor,
+            max: self.max_rect.max.max(self.cursor),
+        }
     }
     /// Returns the space used so far.
     pub fn used(&self) -> Rect {
@@ -187,7 +192,10 @@ impl<'a> Ui<'a> {
         // Whole pixels keep edges and text crisp.
         let p = self.ctx.pixels_per_point;
         let snap = |v: f32| (v * p).round() / p;
-        Rect { min: vec2(snap(r.min.x), snap(r.min.y)), max: vec2(snap(r.max.x), snap(r.max.y)) }
+        Rect {
+            min: vec2(snap(r.min.x), snap(r.min.y)),
+            max: vec2(snap(r.max.x), snap(r.max.y)),
+        }
     }
 
     /// Returns where the next widget will start.
@@ -210,7 +218,9 @@ impl<'a> Ui<'a> {
     pub fn interact(&mut self, id: Id, rect: Rect, sense: Sense) -> Response {
         if !self.enabled {
             // It still covers what is below it.
-            let res = self.ctx.interact(id, rect, self.clip, self.layer, Sense::Hover);
+            let res = self
+                .ctx
+                .interact(id, rect, self.clip, self.layer, Sense::Hover);
             return Response::idle(id, rect, res.pointer);
         }
         self.ctx.interact(id, rect, self.clip, self.layer, sense)
@@ -260,8 +270,16 @@ impl<'a> Ui<'a> {
             Dir::Horizontal { .. } => self.cursor.x += amount,
         }
         self.content.max = self.content.max.max(vec2(
-            if self.is_horizontal() { self.cursor.x } else { self.content.max.x },
-            if self.is_horizontal() { self.content.max.y } else { self.cursor.y },
+            if self.is_horizontal() {
+                self.cursor.x
+            } else {
+                self.content.max.x
+            },
+            if self.is_horizontal() {
+                self.content.max.y
+            } else {
+                self.cursor.y
+            },
         ));
     }
 
@@ -355,7 +373,12 @@ impl<'a> Ui<'a> {
         let prev = self.size_of(id);
         let avail = self.available_width();
         let gap = if self.first { 0.0 } else { self.spacing };
-        let start = self.cursor + if self.is_horizontal() { vec2(gap, 0.0) } else { vec2(0.0, gap) };
+        let start = self.cursor
+            + if self.is_horizontal() {
+                vec2(gap, 0.0)
+            } else {
+                vec2(0.0, gap)
+            };
         let x = match align {
             Align::Start => start.x,
             Align::Center => start.x + ((avail - prev.x) * 0.5).max(0.0),
@@ -367,7 +390,10 @@ impl<'a> Ui<'a> {
             Dir::Horizontal { row: outer } => self.max_rect.min.y + ((outer - row) * 0.5).max(0.0),
             Dir::Vertical => start.y,
         };
-        let max = Rect { min: vec2(x, y), max: vec2(self.max_rect.max.x.max(x), self.max_rect.max.y) };
+        let max = Rect {
+            min: vec2(x, y),
+            max: vec2(self.max_rect.max.x.max(x), self.max_rect.max.y),
+        };
         let mut ui = self.sub(id, max, Dir::Horizontal { row });
         ui.align = Align::Start;
         let out = f(&mut ui);
@@ -387,12 +413,16 @@ impl<'a> Ui<'a> {
         let prev = self.size_of(id);
         let gap = if self.first { 0.0 } else { self.spacing };
         let start = match self.dir {
-            Dir::Horizontal { row } => {
-                vec2(self.cursor.x + gap, self.max_rect.min.y + ((row - prev.y) * 0.5).max(0.0))
-            }
+            Dir::Horizontal { row } => vec2(
+                self.cursor.x + gap,
+                self.max_rect.min.y + ((row - prev.y) * 0.5).max(0.0),
+            ),
             Dir::Vertical => self.cursor + vec2(0.0, gap),
         };
-        let max = Rect { min: start, max: vec2(start.x + width, self.max_rect.max.y) };
+        let max = Rect {
+            min: start,
+            max: vec2(start.x + width, self.max_rect.max.y),
+        };
         let mut ui = self.sub(id, max, Dir::Vertical);
         let out = f(&mut ui);
         let used = ui.content.size();
@@ -414,12 +444,18 @@ impl<'a> Ui<'a> {
             Dir::Horizontal { .. } => vec2(self.cursor.x + gap, self.max_rect.min.y),
             Dir::Vertical => self.cursor + vec2((avail - width) * 0.5, gap),
         };
-        let max = Rect { min: start, max: vec2(start.x + width, self.max_rect.max.y) };
+        let max = Rect {
+            min: start,
+            max: vec2(start.x + width, self.max_rect.max.y),
+        };
         let mut ui = self.sub(id, max, Dir::Vertical);
         let out = f(&mut ui);
         let used = ui.content.size();
         let align = std::mem::replace(&mut self.align, Align::Start);
-        self.allocate(vec2(if self.is_horizontal() { width } else { avail }, used.y));
+        self.allocate(vec2(
+            if self.is_horizontal() { width } else { avail },
+            used.y,
+        ));
         self.align = align;
         out
     }
@@ -437,12 +473,16 @@ impl<'a> Ui<'a> {
         let prev = self.size_of(id);
         let gap = if self.first { 0.0 } else { self.spacing };
         let start = match self.dir {
-            Dir::Horizontal { row } => {
-                vec2(self.cursor.x + gap, self.max_rect.min.y + ((row - prev.y) * 0.5).max(0.0))
-            }
+            Dir::Horizontal { row } => vec2(
+                self.cursor.x + gap,
+                self.max_rect.min.y + ((row - prev.y) * 0.5).max(0.0),
+            ),
             Dir::Vertical => self.cursor + vec2(0.0, gap),
         };
-        let max = Rect { min: start, max: self.max_rect.max.max(start) };
+        let max = Rect {
+            min: start,
+            max: self.max_rect.max.max(start),
+        };
         let mut ui = self.sub(id, max, Dir::Vertical);
         let out = f(&mut ui);
         let used = ui.content.size();
@@ -465,7 +505,10 @@ impl<'a> Ui<'a> {
         let mut h: f32 = 0.0;
         for i in 0..n {
             let min = vec2(left + i as f32 * (w + gap), top);
-            let max = Rect { min, max: vec2(min.x + w, self.max_rect.max.y) };
+            let max = Rect {
+                min,
+                max: vec2(min.x + w, self.max_rect.max.y),
+            };
             let mut ui = self.sub(id.with(i), max, Dir::Vertical);
             f(&mut ui, i);
             h = h.max(ui.content.height());
@@ -477,9 +520,16 @@ impl<'a> Ui<'a> {
     pub fn padded<R>(&mut self, padding: Vec2, f: impl FnOnce(&mut Ui) -> R) -> R {
         let pad = padding;
         let id = self.next_id();
-        let gap = if self.first || self.is_horizontal() { 0.0 } else { self.spacing };
+        let gap = if self.first || self.is_horizontal() {
+            0.0
+        } else {
+            self.spacing
+        };
         let start = self.cursor + vec2(0.0, gap);
-        let max = Rect { min: start + pad, max: vec2(self.max_rect.max.x - pad.x, self.max_rect.max.y) };
+        let max = Rect {
+            min: start + pad,
+            max: vec2(self.max_rect.max.x - pad.x, self.max_rect.max.y),
+        };
         let mut ui = self.sub(id, max, Dir::Vertical);
         let out = f(&mut ui);
         let used = ui.content.size();
@@ -496,7 +546,12 @@ impl<'a> Ui<'a> {
     }
 
     /// Like [`Self::in_rect`], and also returns the size used.
-    pub fn in_rect_sized<R>(&mut self, id: impl Hash, rect: Rect, f: impl FnOnce(&mut Ui) -> R) -> (R, Vec2) {
+    pub fn in_rect_sized<R>(
+        &mut self,
+        id: impl Hash,
+        rect: Rect,
+        f: impl FnOnce(&mut Ui) -> R,
+    ) -> (R, Vec2) {
         let r = rect;
         let id = self.id.with(id);
         let mut ui = self.sub(id, r, Dir::Vertical);
@@ -513,7 +568,12 @@ impl<'a> Ui<'a> {
         f(&mut ui)
     }
 
-    pub(crate) fn row_sized<R>(&mut self, id: Id, r: Rect, f: impl FnOnce(&mut Ui) -> R) -> (R, Vec2) {
+    pub(crate) fn row_sized<R>(
+        &mut self,
+        id: Id,
+        r: Rect,
+        f: impl FnOnce(&mut Ui) -> R,
+    ) -> (R, Vec2) {
         let mut ui = self.sub(id, r, Dir::Horizontal { row: r.height() });
         let out = f(&mut ui);
         (out, ui.content.size())
@@ -524,14 +584,24 @@ impl<'a> Ui<'a> {
     pub fn card<R>(&mut self, f: impl FnOnce(&mut Ui) -> R) -> R {
         let id = self.next_id();
         let w = self.available_width();
-        let gap = if self.first || self.is_horizontal() { 0.0 } else { self.spacing };
+        let gap = if self.first || self.is_horizontal() {
+            0.0
+        } else {
+            self.spacing
+        };
         let start = self.cursor + vec2(0.0, gap);
         let h = self.size_of(id.with("card")).y;
         let r = Rect::from_min_size(start, vec2(w, h));
-        let fill =
-            if self.surface.darkness() > 0.5 { Color::gray(0.13).alpha(0.88) } else { Color::white(0.86) };
+        let fill = if self.surface.darkness() > 0.5 {
+            Color::gray(0.13).alpha(0.88)
+        } else {
+            Color::white(0.86)
+        };
         self.painter().fill(r, 20.0, fill);
-        let max = Rect { min: start + vec2(18.0, 16.0), max: vec2(start.x + w - 18.0, self.max_rect.max.y) };
+        let max = Rect {
+            min: start + vec2(18.0, 16.0),
+            max: vec2(start.x + w - 18.0, self.max_rect.max.y),
+        };
         let mut ui = self.sub(id, max, Dir::Vertical);
         let out = f(&mut ui);
         let used = ui.content.height() + 32.0;
@@ -545,12 +615,19 @@ impl<'a> Ui<'a> {
     pub fn glass_panel<R>(&mut self, material: Material, f: impl FnOnce(&mut Ui) -> R) -> R {
         let id = self.next_id();
         let w = self.available_width();
-        let gap = if self.first || self.is_horizontal() { 0.0 } else { self.spacing };
+        let gap = if self.first || self.is_horizontal() {
+            0.0
+        } else {
+            self.spacing
+        };
         let start = self.cursor + vec2(0.0, gap);
         let h = self.size_of(id.with("card")).y;
         let r = Rect::from_min_size(start, vec2(w, h));
         let surface = self.glass(id, r, Corner::Radius(24.0), material, false);
-        let max = Rect { min: start + vec2(18.0, 16.0), max: vec2(start.x + w - 18.0, self.max_rect.max.y) };
+        let max = Rect {
+            min: start + vec2(18.0, 16.0),
+            max: vec2(start.x + w - 18.0, self.max_rect.max.y),
+        };
         let mut ui = self.sub(id, max, Dir::Vertical);
         ui.surface = surface;
         let out = f(&mut ui);
@@ -596,7 +673,11 @@ impl<'a> Ui<'a> {
     /// Adds bold text in the body size.
     pub fn strong(&mut self, text: &str) -> Response {
         let c = self.surface.text_color();
-        self.styled_text(text, TextStyle::new(self.ctx.theme.body_size).weight(Weight::Semibold), c)
+        self.styled_text(
+            text,
+            TextStyle::new(self.ctx.theme.body_size).weight(Weight::Semibold),
+            c,
+        )
     }
     /// Adds a large title.
     pub fn heading(&mut self, text: &str) -> Response {
@@ -627,7 +708,8 @@ impl<'a> Ui<'a> {
             n.label(text);
         }
         let mut res = Response::idle(id, r, self.ctx.input.pointer);
-        res.hovered = !self.ctx.is_hidden() && self.ctx.input.pointer.is_some_and(|p| r.contains(p));
+        res.hovered =
+            !self.ctx.is_hidden() && self.ctx.input.pointer.is_some_and(|p| r.contains(p));
         res
     }
 
@@ -653,7 +735,8 @@ impl<'a> Ui<'a> {
     pub fn focus_ring(&mut self, id: Id, rect: Rect, corner: impl Into<Corner>) {
         if self.ctx.theme.focus_ring && self.ctx.shows_focus(id) {
             let c = self.ctx.theme.accent;
-            self.painter().stroke(rect.expand(3.5), corner, 2.5, c.alpha(0.85));
+            self.painter()
+                .stroke(rect.expand(3.5), corner, 2.5, c.alpha(0.85));
         }
     }
 }

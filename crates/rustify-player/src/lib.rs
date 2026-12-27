@@ -5,21 +5,27 @@
 mod ab_repeat;
 mod level;
 mod loader;
-mod preview;
 mod paces;
+mod preview;
 mod transpose;
 pub use ab_repeat::{AbRepeat, AbRepeatAction, MIN_AB_GAP_MS};
 pub use paces::{Paces, SONG_PACE};
 pub use transpose::{Transpose, MAX_TRANSPOSE};
 
 use loader::{Load, Loaded, Loader};
+pub use rustify_audio::{
+    eq::{EqConfig, EqEffect, EqShared, BASIC, PRO_FREQ},
+    Spectrum,
+};
+pub use rustify_audio::{Blend, Curve, CurvePoint, EqBlend, FilterBlend, VolumeBlend};
 use rustify_audio::{DecodedAudio, Player as AudioOutput, StreamDecoder};
 pub use rustify_audio::{EQ_BANDS, EQ_FREQUENCIES, EQ_MAX_DB};
-pub use rustify_audio::{Blend, Curve, CurvePoint, EqBlend, FilterBlend, VolumeBlend};
-pub use rustify_audio::{eq::{EqConfig, EqEffect, EqShared, BASIC, PRO_FREQ}, Spectrum};
 use rustify_core::catalog::{self, Track};
 pub use rustify_core::VolumeLevel;
-use rustify_core::{loudness::Levels, ApiClient, AudioCache, AuthSession, Loudness, SongLoudness, SpClient, SpotifyError};
+use rustify_core::{
+    loudness::Levels, ApiClient, AudioCache, AuthSession, Loudness, SongLoudness, SpClient,
+    SpotifyError,
+};
 
 /// How many consecutive license-restricted tracks auto-advance may skip before
 /// stopping with the last error.
@@ -220,7 +226,11 @@ impl Default for PlayerState {
 impl PlayerState {
     /// How fast what plays now goes on.
     pub fn speed(&self) -> f32 {
-        if self.now_playing.as_ref().is_some_and(is_speech) { self.pace } else { self.song_pace }
+        if self.now_playing.as_ref().is_some_and(is_speech) {
+            self.pace
+        } else {
+            self.song_pace
+        }
     }
     pub fn is_playing(&self) -> bool {
         self.playing && !self.paused && self.now_playing.is_some()
@@ -232,7 +242,11 @@ impl PlayerState {
     }
 
     fn ab_output_available(&self, duration_ms: u64) -> bool {
-        duration_ms >= MIN_AB_GAP_MS && self.now_playing.as_ref().is_some_and(|t| t.narration.is_none())
+        duration_ms >= MIN_AB_GAP_MS
+            && self
+                .now_playing
+                .as_ref()
+                .is_some_and(|t| t.narration.is_none())
     }
 
     pub fn is_context_active(&self, uri: &str) -> bool {
@@ -270,7 +284,10 @@ pub enum PlayerCommand {
     Next,
     Previous,
     SeekMs(u64),
-    SetAbRepeat { generation: u64, action: AbRepeatAction },
+    SetAbRepeat {
+        generation: u64,
+        action: AbRepeatAction,
+    },
     SetVolume(f32),
     SetEqualizer {
         enabled: bool,
@@ -293,8 +310,14 @@ pub enum PlayerCommand {
     SetAutoplay(bool),
     /// How the songs of a context go over into each other, by the uris of the outgoing and the
     /// incoming one. An empty map turns it off.
-    SetMix { context_uri: String, blends: HashMap<(String, String), Blend> },
-    PreviewMix { songs: [(String, u64); 2], blend: Blend },
+    SetMix {
+        context_uri: String,
+        blends: HashMap<(String, String), Blend>,
+    },
+    PreviewMix {
+        songs: [(String, u64); 2],
+        blend: Blend,
+    },
     /// Update an audible pair in place. Discard restores the saved blend without
     /// starting another audition.
     EditMix {
@@ -307,7 +330,10 @@ pub enum PlayerCommand {
     /// Silence a preview while a control is being dragged; release is played later.
     HoldMixPreview,
     /// Plays a short MP3 file over and over, next to the queue, which it leaves alone.
-    PlayClip { data: Arc<Vec<u8>>, muted: bool },
+    PlayClip {
+        data: Arc<Vec<u8>>,
+        muted: bool,
+    },
     MuteClip(bool),
     StopClip,
     SetBlockedArtists(Vec<String>),
@@ -318,8 +344,14 @@ pub enum PlayerCommand {
     /// Plays the item at this index of the published `upcoming` snapshot.
     PlayUpcoming(usize),
     /// Moves a track within the user queue, context order or autoplay tail.
-    MoveUpcoming { from: usize, to: usize },
-    AppendDj { revision: u64, tracks: Vec<Track> },
+    MoveUpcoming {
+        from: usize,
+        to: usize,
+    },
+    AppendDj {
+        revision: u64,
+        tracks: Vec<Track>,
+    },
     SkipDjSpeech(bool),
     /// How fast podcasts are played.
     SetPace(f32),
@@ -382,7 +414,10 @@ impl Player {
 
     /// Cheap snapshot of the full player state.
     pub fn snapshot(&self) -> Arc<PlayerState> {
-        self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.shared
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn send(&self, cmd: PlayerCommand) {
@@ -617,9 +652,12 @@ impl QueueModel {
         let mut start = start.min(len - 1);
         if uri == rustify_core::dj::URI {
             if self.skip_dj_speech {
-                start = (start..len).find(|i| tracks[*i].narration.is_none()).unwrap_or(start);
+                start = (start..len)
+                    .find(|i| tracks[*i].narration.is_none())
+                    .unwrap_or(start);
             }
-            self.before_dj.get_or_insert((self.shuffle, self.repeat, self.auto_advance));
+            self.before_dj
+                .get_or_insert((self.shuffle, self.repeat, self.auto_advance));
             self.shuffle = false;
             self.repeat = RepeatMode::Off;
             self.auto_advance = true;
@@ -679,7 +717,10 @@ impl QueueModel {
 
     /// Takes out the songs of the continuation that did not play yet.
     fn drop_autoplay(&mut self) {
-        for t in self.autoplay_tracks.drain(self.autoplay_next.min(self.autoplay_tracks.len())..) {
+        for t in self
+            .autoplay_tracks
+            .drain(self.autoplay_next.min(self.autoplay_tracks.len())..)
+        {
             self.seen_uris.remove(&t.uri);
         }
     }
@@ -737,13 +778,22 @@ impl QueueModel {
         if self.context_index < own {
             return None;
         }
-        let (played, ahead) = self.shuffle_order.split_at(self.shuffle_pos.min(self.shuffle_order.len()));
-        played.iter().rev().chain(ahead).find(|i| **i < own).copied()
+        let (played, ahead) = self
+            .shuffle_order
+            .split_at(self.shuffle_pos.min(self.shuffle_order.len()));
+        played
+            .iter()
+            .rev()
+            .chain(ahead)
+            .find(|i| **i < own)
+            .copied()
     }
 
     #[cfg(test)]
     fn is_pick(&self, uri: &str) -> bool {
-        self.context_tracks[self.own_len()..].iter().any(|t| t.uri == uri)
+        self.context_tracks[self.own_len()..]
+            .iter()
+            .any(|t| t.uri == uri)
     }
 
     /// A new shuffled order from `first` on, with the suggestions spread evenly.
@@ -752,10 +802,18 @@ impl QueueModel {
         if self.picks == 0 || own == 0 {
             return shuffle_with_seed(len, first, seed);
         }
-        let from = if first < own { first } else { seed as usize % own };
+        let from = if first < own {
+            first
+        } else {
+            seed as usize % own
+        };
         let mut songs = shuffle_with_seed(own, from, seed).into_iter();
         let mut order = Vec::with_capacity(len);
-        order.extend(if first < own { songs.next() } else { Some(first) });
+        order.extend(if first < own {
+            songs.next()
+        } else {
+            Some(first)
+        });
         for pick in (own..len).filter(|i| *i != first) {
             order.extend(songs.by_ref().take(SONGS_PER_PICK));
             order.push(pick);
@@ -782,14 +840,22 @@ impl QueueModel {
             return 0;
         }
         let own = self.own_len();
-        let last = self.shuffle_order.iter().rposition(|i| *i >= own).unwrap_or(0);
+        let last = self
+            .shuffle_order
+            .iter()
+            .rposition(|i| *i >= own)
+            .unwrap_or(0);
         let mut at = last.max(self.shuffle_pos);
         let before = self.picks;
         for t in tracks {
             if at + SONGS_PER_PICK >= self.shuffle_order.len() {
                 break;
             }
-            if t.uri.is_empty() || !t.is_playable() || self.is_blocked(&t) || !self.seen_uris.insert(t.uri.clone()) {
+            if t.uri.is_empty()
+                || !t.is_playable()
+                || self.is_blocked(&t)
+                || !self.seen_uris.insert(t.uri.clone())
+            {
                 continue;
             }
             at += SONGS_PER_PICK + 1;
@@ -807,10 +873,18 @@ impl QueueModel {
         }
         let own = self.own_len();
         let played = &self.shuffle_order[..self.shuffle_order.len().min(self.shuffle_pos + 1)];
-        self.shuffle_pos = played.iter().filter(|i| **i < own).count().saturating_sub(1);
+        self.shuffle_pos = played
+            .iter()
+            .filter(|i| **i < own)
+            .count()
+            .saturating_sub(1);
         self.shuffle_order.retain(|i| *i < own);
         if self.context_index >= own {
-            self.context_index = self.shuffle_order.get(self.shuffle_pos).copied().unwrap_or(0);
+            self.context_index = self
+                .shuffle_order
+                .get(self.shuffle_pos)
+                .copied()
+                .unwrap_or(0);
         }
         for t in self.context_tracks.drain(own..) {
             self.seen_uris.remove(&t.uri);
@@ -916,25 +990,44 @@ impl QueueModel {
         let len = self.context_tracks.len();
         let wraps = self.repeat == RepeatMode::Context;
         let song = |i: usize| {
-            self.context_tracks.get(i).filter(plays).filter(|t| !(self.skip_dj_speech && t.narration.is_some()))
+            self.context_tracks
+                .get(i)
+                .filter(plays)
+                .filter(|t| !(self.skip_dj_speech && t.narration.is_some()))
         };
         let next = if self.shuffle {
-            let next = self.shuffle_order.iter().skip(self.shuffle_pos + 1).find_map(|&i| song(i));
+            let next = self
+                .shuffle_order
+                .iter()
+                .skip(self.shuffle_pos + 1)
+                .find_map(|&i| song(i));
             if next.is_none() && wraps || self.shuffle_order.len() != len {
                 return None;
             }
             next
         } else {
-            let again = if wraps { 0..len.min(self.context_index + 1) } else { 0..0 };
+            let again = if wraps {
+                0..len.min(self.context_index + 1)
+            } else {
+                0..0
+            };
             (self.context_index + 1..len).chain(again).find_map(song)
         };
-        next.or_else(|| self.autoplay_tracks.iter().skip(self.autoplay_next).find(plays))
+        next.or_else(|| {
+            self.autoplay_tracks
+                .iter()
+                .skip(self.autoplay_next)
+                .find(plays)
+        })
     }
 
     /// The song `current` is to be blended into, and how.
     fn next_blend(&self, current: &Track) -> Option<(&Track, Blend)> {
-        if !self.auto_advance || self.repeat == RepeatMode::Track
-            || self.blends.is_empty() || self.context_uri != self.mix_context {
+        if !self.auto_advance
+            || self.repeat == RepeatMode::Track
+            || self.blends.is_empty()
+            || self.context_uri != self.mix_context
+        {
             return None;
         }
         let next = self.peek_next().filter(|t| t.narration.is_none())?;
@@ -946,7 +1039,11 @@ impl QueueModel {
     fn advance_to(&mut self, uri: &str) {
         if self.peek_next().is_some_and(|t| t.uri == uri) {
             self.next_track(true);
-        } else if let Some(i) = self.upcoming(usize::MAX).iter().position(|u| u.track.uri == uri) {
+        } else if let Some(i) = self
+            .upcoming(usize::MAX)
+            .iter()
+            .position(|u| u.track.uri == uri)
+        {
             self.select_upcoming(i);
         }
     }
@@ -1378,7 +1475,10 @@ impl Engine {
     }
 
     fn can_autoplay(&self) -> bool {
-        self.state.autoplay && self.queue.before_dj.is_none() && self.queue.auto_advance && self.queue.repeat == RepeatMode::Off
+        self.state.autoplay
+            && self.queue.before_dj.is_none()
+            && self.queue.auto_advance
+            && self.queue.repeat == RepeatMode::Off
     }
 
     /// Playback context used for autoplay resolution: the real context URI,
@@ -1432,7 +1532,9 @@ impl Engine {
         self.loader.spawn(async move {
             let mut res = catalog::load_autoplay(&sp, &api, &context, &recent).await;
             // Where the context leads to nothing new, the radio of its last song goes on.
-            let new = res.as_ref().is_ok_and(|ts| ts.iter().any(|t| !seen.contains(&t.uri)));
+            let new = res
+                .as_ref()
+                .is_ok_and(|ts| ts.iter().any(|t| !seen.contains(&t.uri)));
             if !new && context != recent {
                 res = catalog::load_autoplay(&sp, &api, &recent, &recent).await;
             }
@@ -1447,10 +1549,16 @@ impl Engine {
         if self.picks.is_some() || !self.queue.wants_picks() {
             return;
         }
-        let Some(key) = self.autoplay_seed().filter(|key| self.picks_suppress.as_ref() != Some(key)) else {
+        let Some(key) = self
+            .autoplay_seed()
+            .filter(|key| self.picks_suppress.as_ref() != Some(key))
+        else {
             return;
         };
-        self.picks = Some(PicksJob { revision: self.queue.revision, job: self.request_similar(key) });
+        self.picks = Some(PicksJob {
+            revision: self.queue.revision,
+            job: self.request_similar(key),
+        });
     }
 
     /// Mixes the suggestions in when they are there. Without them the context just goes on, and the next
@@ -1630,7 +1738,11 @@ impl Engine {
             return;
         }
         if self.state.is_playing()
-            && self.state.now_playing.as_ref().is_some_and(|t| t.uri == uri)
+            && self
+                .state
+                .now_playing
+                .as_ref()
+                .is_some_and(|t| t.uri == uri)
         {
             return;
         }
@@ -1659,9 +1771,16 @@ impl Engine {
     }
 
     fn publish(&self) {
-        let song_pace = self.state.now_playing.as_ref().map_or(1., |t| self.paces.pace(t));
+        let song_pace = self
+            .state
+            .now_playing
+            .as_ref()
+            .map_or(1., |t| self.paces.pace(t));
         let mut g = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-        *g = Arc::new(PlayerState { song_pace, ..self.state.clone() });
+        *g = Arc::new(PlayerState {
+            song_pace,
+            ..self.state.clone()
+        });
     }
 
     fn sync_queue_state(&mut self) {
@@ -1703,11 +1822,18 @@ impl Engine {
     /// How long the player bar shows for a song: cut at the point where a mix takes over, so
     /// the outgoing song's scale ends when the incoming one starts, while its tail blends under.
     fn display_duration(&self, track: &Track, full: u64) -> u64 {
-        if full == 0 || self.state.ab_repeat != AbRepeat::Off
-            || !self.queue.current_track().is_some_and(|c| c.uri == track.uri) {
+        if full == 0
+            || self.state.ab_repeat != AbRepeat::Off
+            || !self
+                .queue
+                .current_track()
+                .is_some_and(|c| c.uri == track.uri)
+        {
             return full;
         }
-        self.queue.next_blend(track).map_or(full, |(_, blend)| blend.leave_ms.clamp(1, full))
+        self.queue
+            .next_blend(track)
+            .map_or(full, |(_, blend)| blend.leave_ms.clamp(1, full))
     }
 
     /// The length the bar should show now, when it differs from the one it has.
@@ -1760,9 +1886,7 @@ impl Engine {
         let (format, file) = self.cache.open(uri)?;
         self.cache.touch(uri);
         match cached_decoder(file) {
-            Ok(decoder) => {
-                Some((format, decoder))
-            }
+            Ok(decoder) => Some((format, decoder)),
             Err(e) => {
                 eprintln!("dropping broken cache entry {uri}: {e}");
                 self.cache.remove(uri);
@@ -1774,10 +1898,7 @@ impl Engine {
 
     /// Waits for a download to become playable while commands keep working.
     /// `None` means another command took over.
-    fn wait_for_load(
-        &mut self,
-        load: &Load,
-    ) -> Option<Result<Loaded, SpotifyError>> {
+    fn wait_for_load(&mut self, load: &Load) -> Option<Result<Loaded, SpotifyError>> {
         loop {
             if self.drain_during_load() {
                 return None;
@@ -1817,7 +1938,10 @@ impl Engine {
         if self.state.mixing || self.bypassed_from.is_some() {
             return;
         }
-        let wanted = self.state.now_playing.as_ref()
+        let wanted = self
+            .state
+            .now_playing
+            .as_ref()
             .filter(|_| self.state.ab_repeat == AbRepeat::Off)
             .and_then(|current| self.queue.next_blend(current))
             // At `leave_ms` itself the output is just about to begin.
@@ -1826,8 +1950,11 @@ impl Engine {
             (Some(coming), Some((track, blend))) if coming.track.uri == track.uri => {
                 if coming.blend == *blend {
                     true
-                } else if matches!(coming.stage, ComingStage::Fetching | ComingStage::Opening(_))
-                    || matches!(coming.stage, ComingStage::Ready(..)) && player.update_blend(*blend, false)
+                } else if matches!(
+                    coming.stage,
+                    ComingStage::Fetching | ComingStage::Opening(_)
+                ) || matches!(coming.stage, ComingStage::Ready(..))
+                    && player.update_blend(*blend, false)
                 {
                     coming.blend = *blend;
                     true
@@ -1847,15 +1974,24 @@ impl Engine {
             self.coming = None;
             if let Some((track, blend)) = wanted {
                 self.prefetch_uri(&track.uri);
-                self.coming = Some(ComingSong { track, blend, stage: ComingStage::Fetching });
+                self.coming = Some(ComingSong {
+                    track,
+                    blend,
+                    stage: ComingStage::Fetching,
+                });
             }
         }
         let gain = self.coming.as_ref().map_or(1., |c| self.gain(&c.track.uri));
-        let (Some(coming), Some(player)) = (&mut self.coming, &self.player) else { return };
+        let (Some(coming), Some(player)) = (&mut self.coming, &self.player) else {
+            return;
+        };
         match &coming.stage {
             ComingStage::Fetching if coming.blend.leave_ms - pos <= BLEND_OPEN_MS => {
                 let uri = coming.track.uri.clone();
-                let cached = self.cache.open(&uri).or_else(|| self.cache.open(&known_relink(&uri)?));
+                let cached = self
+                    .cache
+                    .open(&uri)
+                    .or_else(|| self.cache.open(&known_relink(&uri)?));
                 if cached.is_none() && !rustify_core::local_files::is_local_uri(&uri) {
                     return;
                 }
@@ -1876,12 +2012,16 @@ impl Engine {
                 Ok(Ok((format, audio))) => {
                     let rate = audio.sample_rate();
                     let label = Self::audio_format_label(format, rate);
-                    let audio = audio.transposed(self.transpose.shift(&coming.track)).paced(self.paces.pace(&coming.track)).levelled(gain);
-                    coming.stage = if player.blend_into(audio, coming.track.duration_ms, coming.blend) {
-                        ComingStage::Ready(label, format, rate)
-                    } else {
-                        ComingStage::Failed
-                    };
+                    let audio = audio
+                        .transposed(self.transpose.shift(&coming.track))
+                        .paced(self.paces.pace(&coming.track))
+                        .levelled(gain);
+                    coming.stage =
+                        if player.blend_into(audio, coming.track.duration_ms, coming.blend) {
+                            ComingStage::Ready(label, format, rate)
+                        } else {
+                            ComingStage::Failed
+                        };
                 }
                 Err(TryRecvError::Empty) => {}
                 Ok(Err(_)) | Err(TryRecvError::Disconnected) => coming.stage = ComingStage::Failed,
@@ -1892,8 +2032,14 @@ impl Engine {
 
     /// Keeps up with a blend in the output. `true` when the incoming song has become the current one.
     fn follow_blend(&mut self) -> bool {
-        let Some(player) = &self.player else { return false };
-        let coming = if player.take_handover() { self.coming.take() } else { None };
+        let Some(player) = &self.player else {
+            return false;
+        };
+        let coming = if player.take_handover() {
+            self.coming.take()
+        } else {
+            None
+        };
         let mixing = player.is_mixing();
         if self.bypassed_from.is_some() {
             if mixing {
@@ -1909,15 +2055,29 @@ impl Engine {
         }
         self.state.mixing = mixing;
         let handed_over = coming.is_some();
-        if let Some(ComingSong { track, blend, stage: ComingStage::Ready(format_label, format, sample_rate) }) = coming {
-            self.state.mixing_from = self.state.now_playing.as_ref().filter(|_| mixing).map(|a| (a.uri.clone(), blend));
+        if let Some(ComingSong {
+            track,
+            blend,
+            stage: ComingStage::Ready(format_label, format, sample_rate),
+        }) = coming
+        {
+            self.state.mixing_from = self
+                .state
+                .now_playing
+                .as_ref()
+                .filter(|_| mixing)
+                .map(|a| (a.uri.clone(), blend));
             self.queue.advance_to(&track.uri);
             self.auto_skips = 0;
             self.state.playback_generation = self.state.playback_generation.wrapping_add(1);
             self.state.finished_serial = self.state.finished_serial.wrapping_add(1);
             self.state.position_ms = player.position_ms();
             self.state.now_playing = Some(track.clone());
-            let full = if track.duration_ms == 0 { player.total_ms() } else { track.duration_ms };
+            let full = if track.duration_ms == 0 {
+                player.total_ms()
+            } else {
+                track.duration_ms
+            };
             self.state.duration_ms = self.display_duration(&track, full);
             self.state.ab_repeat.clear();
             self.state.ab_repeat_available = self.state.ab_output_available(self.state.duration_ms);
@@ -1939,14 +2099,24 @@ impl Engine {
     }
 
     fn apply_transpose(&self) {
-        let (Some(player), Some(now)) = (&self.player, &self.state.now_playing) else { return };
-        let next = self.coming.as_ref().map_or(0., |c| self.transpose.shift(&c.track));
+        let (Some(player), Some(now)) = (&self.player, &self.state.now_playing) else {
+            return;
+        };
+        let next = self
+            .coming
+            .as_ref()
+            .map_or(0., |c| self.transpose.shift(&c.track));
         player.transpose(self.transpose.shift(now), next);
     }
 
     fn apply_paces(&self) {
-        let (Some(player), Some(now)) = (&self.player, &self.state.now_playing) else { return };
-        let next = self.coming.as_ref().map_or(1., |c| self.paces.pace(&c.track));
+        let (Some(player), Some(now)) = (&self.player, &self.state.now_playing) else {
+            return;
+        };
+        let next = self
+            .coming
+            .as_ref()
+            .map_or(1., |c| self.paces.pace(&c.track));
         player.set_tempo(self.paces.pace(now), next);
     }
 
@@ -1987,11 +2157,17 @@ impl Engine {
             if let Some(clip) = &track.narration {
                 match clip.decode() {
                     Ok(audio) => {
-                        let window = (audio.sample_rate as usize / 40 * audio.channels as usize).max(1);
-                        self.dj_levels = audio.samples.chunks(window).map(|samples| {
-                            let energy = samples.iter().map(|s| s*s).sum::<f32>() / samples.len() as f32;
-                            (energy.sqrt() * 5.).min(1.)
-                        }).collect();
+                        let window =
+                            (audio.sample_rate as usize / 40 * audio.channels as usize).max(1);
+                        self.dj_levels = audio
+                            .samples
+                            .chunks(window)
+                            .map(|samples| {
+                                let energy = samples.iter().map(|s| s * s).sum::<f32>()
+                                    / samples.len() as f32;
+                                (energy.sqrt() * 5.).min(1.)
+                            })
+                            .collect();
                         self.play_audio(track, 101, audio)
                     }
                     Err(_) => {
@@ -2045,22 +2221,26 @@ impl Engine {
                 (None, Some(load)) => match self.wait_for_load(&load) {
                     Some(res) => {
                         opened = Some(match res {
-                            Ok(Loaded::Cached(uri)) => self.open_cached(&uri).map(Ok).unwrap_or_else(|| {
-                                Err(SpotifyError::Io(std::io::Error::other(
-                                    "cache entry is not playable",
-                                )))
-                            }),
-                            Ok(Loaded::Stream(format, audio)) => match StreamDecoder::growing(audio) {
-                                Ok(decoder) => Ok((format, decoder)),
-                                Err(e) => {
-                                    // The stream cannot be decoded; stop feeding it.
-                                    self.release_load(None);
-                                    self.cache.remove(&track.uri);
-                                    self.cache.remove_pin(&track.uri);
-                                    self.fail(format!("Decode error: {e}"));
-                                    return;
+                            Ok(Loaded::Cached(uri)) => {
+                                self.open_cached(&uri).map(Ok).unwrap_or_else(|| {
+                                    Err(SpotifyError::Io(std::io::Error::other(
+                                        "cache entry is not playable",
+                                    )))
+                                })
+                            }
+                            Ok(Loaded::Stream(format, audio)) => {
+                                match StreamDecoder::growing(audio) {
+                                    Ok(decoder) => Ok((format, decoder)),
+                                    Err(e) => {
+                                        // The stream cannot be decoded; stop feeding it.
+                                        self.release_load(None);
+                                        self.cache.remove(&track.uri);
+                                        self.cache.remove_pin(&track.uri);
+                                        self.fail(format!("Decode error: {e}"));
+                                        return;
+                                    }
                                 }
-                            },
+                            }
                             Err(e) => Err(e),
                         });
                         false
@@ -2126,12 +2306,26 @@ impl Engine {
         let sample_rate = audio.sample_rate();
         self.measure(&track.uri);
         let output = AudioOutput::play_decoder(
-            audio.transposed(self.transpose.shift(&track)).paced(self.paces.pace(&track)).levelled(self.gain(&track.uri)), track.duration_ms, self.output.as_deref(), self.eq.clone(), self.state.volume, &stream_title(&track),
+            audio
+                .transposed(self.transpose.shift(&track))
+                .paced(self.paces.pace(&track))
+                .levelled(self.gain(&track.uri)),
+            track.duration_ms,
+            self.output.as_deref(),
+            self.eq.clone(),
+            self.state.volume,
+            &stream_title(&track),
         );
         self.start_output(output, track.duration_ms, format, sample_rate);
     }
 
-    fn start_output(&mut self, output: Result<AudioOutput, String>, duration_ms: u64, format: u32, sample_rate: u32) {
+    fn start_output(
+        &mut self,
+        output: Result<AudioOutput, String>,
+        duration_ms: u64,
+        format: u32,
+        sample_rate: u32,
+    ) {
         let player = match output {
             Ok(p) => p,
             Err(e) => {
@@ -2143,7 +2337,11 @@ impl Engine {
         if paused {
             player.pause();
         }
-        let duration_ms = if duration_ms == 0 { player.total_ms() } else { duration_ms };
+        let duration_ms = if duration_ms == 0 {
+            player.total_ms()
+        } else {
+            duration_ms
+        };
         let shown_ms = self
             .state
             .now_playing
@@ -2166,7 +2364,11 @@ impl Engine {
         self.state.audio_backend = player.backend();
         self.state.error = None;
         if let Some((at, base, uri)) = self.transfer_sync.take() {
-            if self.state.now_playing.as_ref().is_some_and(|t| t.uri == uri)
+            if self
+                .state
+                .now_playing
+                .as_ref()
+                .is_some_and(|t| t.uri == uri)
                 && self.pending_seek.unwrap_or(0) == base
             {
                 self.pending_seek = Some(
@@ -2282,9 +2484,7 @@ impl Engine {
                 }
                 // Pausing a track that has not started yet keeps it from
                 // starting; pressing again continues.
-                PlayerCommand::TogglePause | PlayerCommand::SetPaused(false)
-                    if held.is_some() =>
-                {
+                PlayerCommand::TogglePause | PlayerCommand::SetPaused(false) if held.is_some() => {
                     self.pending = held.take();
                     self.pending_auto = false;
                     self.state.paused = false;
@@ -2296,7 +2496,11 @@ impl Engine {
                 }
                 PlayerCommand::ReloadAudio => {
                     // Drop the old quality's download and start this track again.
-                    if let Some(t) = self.queue.current_track().or_else(|| self.state.now_playing.clone()) {
+                    if let Some(t) = self
+                        .queue
+                        .current_track()
+                        .or_else(|| self.state.now_playing.clone())
+                    {
                         self.pending_paused = self.state.paused;
                         self.pending = Some(t);
                         self.pending_auto = false;
@@ -2307,7 +2511,10 @@ impl Engine {
                     }
                 }
                 PlayerCommand::TogglePause | PlayerCommand::SetPaused(true) => {
-                    held = self.pending.take().or_else(|| self.state.now_playing.clone());
+                    held = self
+                        .pending
+                        .take()
+                        .or_else(|| self.state.now_playing.clone());
                     self.state.now_playing = held.clone();
                     self.state.duration_ms = held.as_ref().map_or(0, |t| t.duration_ms);
                     self.state.playing = false;
@@ -2349,7 +2556,12 @@ impl Engine {
         }
         match cmd {
             PlayerCommand::PreviewMix { songs, blend } => self.cue_preview(songs, blend, true),
-            PlayerCommand::EditMix { context_uri, songs, blend, audition } => {
+            PlayerCommand::EditMix {
+                context_uri,
+                songs,
+                blend,
+                audition,
+            } => {
                 self.edit_mix(context_uri, songs, blend, audition);
             }
             PlayerCommand::StopMixPreview => self.stop_preview(),
@@ -2370,14 +2582,22 @@ impl Engine {
                 self.queue.append_dj(revision, tracks);
                 self.sync_queue_state();
                 self.publish();
-                if self.player.is_none() && self.pending.is_none() && !self.state.paused
-                    && !self.state.audio_loading && self.state.duration_ms > 0
-                    && self.state.position_ms >= self.state.duration_ms {
+                if self.player.is_none()
+                    && self.pending.is_none()
+                    && !self.state.paused
+                    && !self.state.audio_loading
+                    && self.state.duration_ms > 0
+                    && self.state.position_ms >= self.state.duration_ms
+                {
                     return self.apply_meta_command(PlayerCommand::Next);
                 }
             }
-            PlayerCommand::ToggleShuffle | PlayerCommand::SetShuffle(_) | PlayerCommand::SetSmartShuffle(_)
-            | PlayerCommand::SetRepeat(_) | PlayerCommand::CycleRepeat | PlayerCommand::SetAutoAdvance(_)
+            PlayerCommand::ToggleShuffle
+            | PlayerCommand::SetShuffle(_)
+            | PlayerCommand::SetSmartShuffle(_)
+            | PlayerCommand::SetRepeat(_)
+            | PlayerCommand::CycleRepeat
+            | PlayerCommand::SetAutoAdvance(_)
                 if self.queue.before_dj.is_some() => {}
             PlayerCommand::SetBlockedArtists(artists) => {
                 self.queue.set_blocked_artists(artists);
@@ -2439,14 +2659,24 @@ impl Engine {
                 self.publish();
             }
             PlayerCommand::SetPace(pace) => {
-                self.state.pace = if pace.is_finite() { pace.clamp(0.5, 3.) } else { 1. };
-                if let Some(player) = self.player.as_ref().filter(|_| self.state.now_playing.as_ref().is_some_and(is_speech)) {
+                self.state.pace = if pace.is_finite() {
+                    pace.clamp(0.5, 3.)
+                } else {
+                    1.
+                };
+                if let Some(player) = self
+                    .player
+                    .as_ref()
+                    .filter(|_| self.state.now_playing.as_ref().is_some_and(is_speech))
+                {
                     player.set_pace(self.state.pace);
                 }
                 self.publish();
             }
             PlayerCommand::SetOutput(id) => {
-                if self.output == id { return false; }
+                if self.output == id {
+                    return false;
+                }
                 self.output = id;
                 if let Some(stream) = self.player.take() {
                     self.pending_seek = Some(stream.position_ms());
@@ -2458,9 +2688,15 @@ impl Engine {
                     return true;
                 }
             }
-            PlayerCommand::SetMix { context_uri, mut blends } => {
+            PlayerCommand::SetMix {
+                context_uri,
+                mut blends,
+            } => {
                 // NaN equals nothing, so it would look like a change all the time.
-                blends.values_mut().filter(|b| b.speed.is_nan()).for_each(|b| b.speed = 1.);
+                blends
+                    .values_mut()
+                    .filter(|b| b.speed.is_nan())
+                    .for_each(|b| b.speed = 1.);
                 self.queue.mix_context = context_uri;
                 self.queue.blends = blends;
                 if self.refresh_duration() {
@@ -2579,7 +2815,14 @@ impl Engine {
             }
             PlayerCommand::ReloadAudio => {}
             PlayerCommand::SeekMs(_) | PlayerCommand::SetAbRepeat { .. } => {}
-            PlayerCommand::Transfer { label, uri, tracks, index, position_ms, paused } => {
+            PlayerCommand::Transfer {
+                label,
+                uri,
+                tracks,
+                index,
+                position_ms,
+                paused,
+            } => {
                 if tracks.is_empty() {
                     return false;
                 }
@@ -2591,9 +2834,18 @@ impl Engine {
                 self.state.stream_format = None;
                 self.state.sample_rate = 0;
                 self.apply_meta_command(PlayerCommand::Restore {
-                    label, uri, tracks, index, position_ms, volume: self.state.volume,
+                    label,
+                    uri,
+                    tracks,
+                    index,
+                    position_ms,
+                    volume: self.state.volume,
                 });
-                self.pending = if paused { None } else { self.queue.current_track() };
+                self.pending = if paused {
+                    None
+                } else {
+                    self.queue.current_track()
+                };
                 if !paused {
                     if let Some(uri) = self.queue.current_track().map(|t| t.uri) {
                         self.transfer_sync = Some((Instant::now(), position_ms, uri));
@@ -2619,7 +2871,11 @@ impl Engine {
                 self.state.position_ms = position_ms;
                 self.state.now_playing = self.queue.current_track();
                 self.state.duration_ms = self.state.now_playing.as_ref().map_or(0, |t| {
-                    let full = if t.duration_ms == 0 { self.player.as_ref().map_or(0, |p| p.total_ms()) } else { t.duration_ms };
+                    let full = if t.duration_ms == 0 {
+                        self.player.as_ref().map_or(0, |p| p.total_ms())
+                    } else {
+                        t.duration_ms
+                    };
                     self.display_duration(t, full)
                 });
                 self.state.ab_repeat_available = false;
@@ -2639,8 +2895,15 @@ impl Engine {
         level_narration(&mut audio.samples);
         let gain = self.voice_gain();
         audio.samples.iter_mut().for_each(|x| *x *= gain);
-        let output = AudioOutput::play_owned(audio.samples, audio.sample_rate, audio.channels,
-            self.output.as_deref(), Arc::new(EqShared::new()), self.state.volume, &stream_title(&track));
+        let output = AudioOutput::play_owned(
+            audio.samples,
+            audio.sample_rate,
+            audio.channels,
+            self.output.as_deref(),
+            Arc::new(EqShared::new()),
+            self.state.volume,
+            &stream_title(&track),
+        );
         self.start_output(output, track.duration_ms, format, audio.sample_rate);
     }
 
@@ -2660,17 +2923,23 @@ impl Engine {
                 };
                 self.before_command(&cmd);
                 if self.follow_blend() {
-                    duration_ms = self
-                        .state
-                        .now_playing
-                        .as_ref()
-                        .map_or(duration_ms, |t| if t.duration_ms > 0 { t.duration_ms } else { self.player.as_ref().map_or(duration_ms, |p| p.total_ms()) });
+                    duration_ms = self.state.now_playing.as_ref().map_or(duration_ms, |t| {
+                        if t.duration_ms > 0 {
+                            t.duration_ms
+                        } else {
+                            self.player.as_ref().map_or(duration_ms, |p| p.total_ms())
+                        }
+                    });
                     warmed = false;
                 }
                 match cmd {
                     PlayerCommand::SetPaused(paused) => {
                         if let Some(player) = self.player.as_ref() {
-                            if paused { player.pause(); } else { player.resume(); }
+                            if paused {
+                                player.pause();
+                            } else {
+                                player.resume();
+                            }
                             self.state.paused = paused;
                             self.state.playing = !paused;
                             self.publish();
@@ -2696,7 +2965,9 @@ impl Engine {
                         self.publish();
                     }
                     PlayerCommand::SetAbRepeat { generation, action } => {
-                        if generation == self.state.playback_generation && self.state.ab_repeat_available {
+                        if generation == self.state.playback_generation
+                            && self.state.ab_repeat_available
+                        {
                             if let Some(player) = self.player.as_ref() {
                                 let position = player.position_ms();
                                 if self.state.ab_repeat.apply(action, position, duration_ms) {
@@ -2715,9 +2986,20 @@ impl Engine {
                         }
                     }
                     PlayerCommand::SeekMs(ms) => {
-                        let target = self.state.ab_repeat.seek_target(ms.min(self.state.duration_ms).min(duration_ms));
-                        if target == self.state.duration_ms && target < duration_ms && self.state.ab_repeat == AbRepeat::Off {
-                            if let Some((_, blend)) = self.state.now_playing.as_ref().and_then(|t| self.queue.next_blend(t)) {
+                        let target = self
+                            .state
+                            .ab_repeat
+                            .seek_target(ms.min(self.state.duration_ms).min(duration_ms));
+                        if target == self.state.duration_ms
+                            && target < duration_ms
+                            && self.state.ab_repeat == AbRepeat::Off
+                        {
+                            if let Some((_, blend)) = self
+                                .state
+                                .now_playing
+                                .as_ref()
+                                .and_then(|t| self.queue.next_blend(t))
+                            {
                                 if let Some(next) = self.queue.next_track(true) {
                                     self.pending = Some(next);
                                     self.pending_seek = Some(blend.enter_ms);
@@ -2728,7 +3010,9 @@ impl Engine {
                             }
                         }
                         if let Some(player) = self.player.as_ref() {
-                            if player.seek_ms(target).is_err() && self.state.ab_repeat != AbRepeat::Off {
+                            if player.seek_ms(target).is_err()
+                                && self.state.ab_repeat != AbRepeat::Off
+                            {
                                 self.state.ab_repeat.clear();
                                 self.refresh_duration();
                                 self.publish();
@@ -2760,7 +3044,10 @@ impl Engine {
                         if let Some(player) = self.player.as_ref() {
                             self.pending_seek = Some(player.position_ms());
                             self.pending_paused = self.state.paused;
-                            self.pending = self.queue.current_track().or_else(|| self.state.now_playing.clone());
+                            self.pending = self
+                                .queue
+                                .current_track()
+                                .or_else(|| self.state.now_playing.clone());
                             self.pending_auto = false;
                             self.auto_skips = 0;
                             self.release_load(None);
@@ -2784,11 +3071,7 @@ impl Engine {
                     }
                     PlayerCommand::Previous => {
                         self.state.ab_repeat.clear();
-                        let pos = self
-                            .player
-                            .as_ref()
-                            .map(|p| p.position_ms())
-                            .unwrap_or(0);
+                        let pos = self.player.as_ref().map(|p| p.position_ms()).unwrap_or(0);
                         if pos > 3000 {
                             if let Some(player) = self.player.as_ref() {
                                 let _ = player.seek_ms(0);
@@ -2837,11 +3120,13 @@ impl Engine {
             };
             let mut pos = player.position_ms();
             if self.follow_blend() {
-                duration_ms = self
-                    .state
-                    .now_playing
-                    .as_ref()
-                    .map_or(duration_ms, |t| if t.duration_ms > 0 { t.duration_ms } else { self.player.as_ref().map_or(duration_ms, |p| p.total_ms()) });
+                duration_ms = self.state.now_playing.as_ref().map_or(duration_ms, |t| {
+                    if t.duration_ms > 0 {
+                        t.duration_ms
+                    } else {
+                        self.player.as_ref().map_or(duration_ms, |p| p.total_ms())
+                    }
+                });
                 warmed = false;
                 pos = self.state.position_ms;
             }
@@ -2864,7 +3149,12 @@ impl Engine {
                 }
                 self.publish();
             }
-            if let Some(target) = self.state.ab_repeat.loop_target(pos, duration_ms, self.state.is_playing(), finished) {
+            if let Some(target) = self.state.ab_repeat.loop_target(
+                pos,
+                duration_ms,
+                self.state.is_playing(),
+                finished,
+            ) {
                 if player.stream_error().is_none() && player.seek_ms(target).is_ok() {
                     player.resume();
                     self.state.position_ms = target;
@@ -2972,10 +3262,17 @@ impl Engine {
             if pos > self.state.duration_ms && self.state.duration_ms < duration_ms {
                 self.state.duration_ms = duration_ms;
                 changed = true;
-            } else if pos < self.state.duration_ms && self.state.duration_ms == duration_ms
-                && !self.queue.blends.is_empty() && self.state.ab_repeat == AbRepeat::Off
+            } else if pos < self.state.duration_ms
+                && self.state.duration_ms == duration_ms
+                && !self.queue.blends.is_empty()
+                && self.state.ab_repeat == AbRepeat::Off
             {
-                if let Some((_, b)) = self.state.now_playing.as_ref().and_then(|t| self.queue.next_blend(t)) {
+                if let Some((_, b)) = self
+                    .state
+                    .now_playing
+                    .as_ref()
+                    .and_then(|t| self.queue.next_blend(t))
+                {
                     if pos <= b.leave_ms && b.leave_ms < duration_ms {
                         self.state.duration_ms = b.leave_ms.max(1);
                         changed = true;
@@ -2983,15 +3280,22 @@ impl Engine {
                 }
             }
             if !self.dj_levels.is_empty() {
-                self.state.dj_level = self.dj_levels.get((pos / 25) as usize).copied().unwrap_or_default();
+                self.state.dj_level = self
+                    .dj_levels
+                    .get((pos / 25) as usize)
+                    .copied()
+                    .unwrap_or_default();
             }
             // Wait out rapid skips, then warm the next track early enough to
             // cover slower links (especially Linux/WSL) before this one ends.
             // Its download comes first: two at a time are slower, and need more memory.
             let arrived = self.active.as_ref().is_none_or(|load| load.is_done());
-            if !warmed && self.state.playing && self.queue.auto_advance
+            if !warmed
+                && self.state.playing
+                && self.queue.auto_advance
                 && self.queue.repeat != RepeatMode::Track
-                && (pos >= 1500 && arrived || duration_ms.saturating_sub(pos) <= 12000) {
+                && (pos >= 1500 && arrived || duration_ms.saturating_sub(pos) <= 12000)
+            {
                 warmed = true;
                 self.prefetch_next();
             }
@@ -3076,8 +3380,13 @@ impl Engine {
                         // A paused track may still be loading. Start it again
                         // for the new quality and stay paused where it was.
                         if self.state.paused {
-                            if let Some(track) = self.queue.current_track().or_else(|| self.state.now_playing.clone()) {
-                                self.pending_seek = Some(self.pending_seek.unwrap_or(self.state.position_ms));
+                            if let Some(track) = self
+                                .queue
+                                .current_track()
+                                .or_else(|| self.state.now_playing.clone())
+                            {
+                                self.pending_seek =
+                                    Some(self.pending_seek.unwrap_or(self.state.position_ms));
                                 self.pending_paused = true;
                                 self.pending = Some(track);
                                 self.pending_auto = false;
@@ -3190,12 +3499,28 @@ mod tests {
 
     #[test]
     fn a_song_that_loads_is_not_stopped() {
-        let state = |playing, audio_loading, paused| PlayerState { playing, audio_loading, paused, now_playing: Some(Track::default()), ..Default::default() };
+        let state = |playing, audio_loading, paused| PlayerState {
+            playing,
+            audio_loading,
+            paused,
+            now_playing: Some(Track::default()),
+            ..Default::default()
+        };
         assert!(state(true, false, false).is_on());
         assert!(state(false, true, false).is_on() && !state(false, true, false).is_playing());
-        assert!(!state(false, true, true).is_on() && !state(true, false, true).is_on(), "paused, also while it loads");
+        assert!(
+            !state(false, true, true).is_on() && !state(true, false, true).is_on(),
+            "paused, also while it loads"
+        );
         assert!(!state(false, false, false).is_on());
-        assert!(!PlayerState { audio_loading: true, ..Default::default() }.is_on(), "nothing to play");
+        assert!(
+            !PlayerState {
+                audio_loading: true,
+                ..Default::default()
+            }
+            .is_on(),
+            "nothing to play"
+        );
     }
     #[test]
     fn blocked_artists_are_skipped_everywhere() {
@@ -3218,10 +3543,18 @@ mod tests {
         assert_eq!(q.previous_track().unwrap().title, "2");
         assert!(q.previous_track().is_none());
         q.set_single(artist_track("5", "b"));
-        assert_eq!(q.append_autoplay(vec![artist_track("x", "a"), artist_track("y", "b")]), 1);
+        assert_eq!(
+            q.append_autoplay(vec![artist_track("x", "a"), artist_track("y", "b")]),
+            1
+        );
         assert_eq!(q.next_track(true).unwrap().title, "y");
         q.set_blocked_artists(vec![]);
-        q.set_context("Mix".into(), "spotify:playlist:1".into(), vec![artist_track("1", "a"), artist_track("2", "b")], 0);
+        q.set_context(
+            "Mix".into(),
+            "spotify:playlist:1".into(),
+            vec![artist_track("1", "a"), artist_track("2", "b")],
+            0,
+        );
         assert_eq!(q.next_track(true).unwrap().title, "2");
     }
 
@@ -3252,7 +3585,12 @@ mod tests {
         q.repeat = RepeatMode::Track;
         q.set_shuffle(true);
         q.auto_advance = false;
-        q.set_context("DJ".into(), rustify_core::dj::URI.into(), vec![track("speech"), track("a")], 0);
+        q.set_context(
+            "DJ".into(),
+            rustify_core::dj::URI.into(),
+            vec![track("speech"), track("a")],
+            0,
+        );
         assert!(q.auto_advance && !q.shuffle);
         assert_eq!(q.repeat, RepeatMode::Off);
         let revision = q.revision;
@@ -3338,14 +3676,22 @@ mod tests {
     fn smart(n: usize) -> QueueModel {
         let mut q = QueueModel::new();
         q.set_smart(true);
-        q.set_context("ctx".into(), "spotify:playlist:p".into(), (0..n).map(|i| track(&i.to_string())).collect(), 0);
+        q.set_context(
+            "ctx".into(),
+            "spotify:playlist:p".into(),
+            (0..n).map(|i| track(&i.to_string())).collect(),
+            0,
+        );
         q
     }
     fn picks(n: usize) -> Vec<Track> {
         (0..n).map(|i| track(&format!("x{i}"))).collect()
     }
     fn titles(q: &QueueModel) -> Vec<String> {
-        q.upcoming(usize::MAX).into_iter().map(|u| u.track.title).collect()
+        q.upcoming(usize::MAX)
+            .into_iter()
+            .map(|u| u.track.title)
+            .collect()
     }
 
     #[test]
@@ -3372,10 +3718,24 @@ mod tests {
     fn suggestions_are_new_and_not_blocked() {
         let mut q = smart(13);
         q.set_blocked_artists(vec!["spotify:artist:a".into()]);
-        let gone = Track { playable: false, ..track("gone") };
-        let offered = vec![track("5"), artist_track("b", "a"), gone, track("x"), track("x"), track("y")];
+        let gone = Track {
+            playable: false,
+            ..track("gone")
+        };
+        let offered = vec![
+            track("5"),
+            artist_track("b", "a"),
+            gone,
+            track("x"),
+            track("x"),
+            track("y"),
+        ];
         assert_eq!(q.insert_picks(offered), 2);
-        assert!(q.is_pick("spotify:track:x") && q.is_pick("spotify:track:y") && !q.is_pick("spotify:track:5"));
+        assert!(
+            q.is_pick("spotify:track:x")
+                && q.is_pick("spotify:track:y")
+                && !q.is_pick("spotify:track:5")
+        );
     }
 
     #[test]
@@ -3414,11 +3774,19 @@ mod tests {
             q.insert_picks(picks(9));
             let before = titles(&q);
             while !q.next_track(true).unwrap().title.starts_with('x') {}
-            if keep_shuffle { q.set_smart(false) } else { q.set_shuffle(false) }
+            if keep_shuffle {
+                q.set_smart(false)
+            } else {
+                q.set_shuffle(false)
+            }
             assert_eq!(q.shuffle, keep_shuffle);
             assert!(!q.smart);
             assert_eq!(q.context_tracks.len(), 13);
-            assert_eq!(q.current_track().unwrap().title, before[2], "the last song of the list");
+            assert_eq!(
+                q.current_track().unwrap().title,
+                before[2],
+                "the last song of the list"
+            );
             assert!(titles(&q).iter().all(|t| !t.starts_with('x')));
             if keep_shuffle {
                 assert_eq!(q.next_track(true).unwrap().title, before[4]);
@@ -3431,11 +3799,21 @@ mod tests {
     #[test]
     fn suggestions_stay_spread_when_the_order_is_new() {
         let spread = |q: &QueueModel| {
-            let names: Vec<_> = q.shuffle_order.iter().map(|i| q.context_tracks[*i].title.clone()).collect();
+            let names: Vec<_> = q
+                .shuffle_order
+                .iter()
+                .map(|i| q.context_tracks[*i].title.clone())
+                .collect();
             let mut all = q.shuffle_order.clone();
             all.sort();
-            assert_eq!(all, (0..q.context_tracks.len()).collect::<Vec<_>>(), "each once");
-            let at: Vec<_> = (0..names.len()).filter(|n| names[*n].starts_with('x')).collect();
+            assert_eq!(
+                all,
+                (0..q.context_tracks.len()).collect::<Vec<_>>(),
+                "each once"
+            );
+            let at: Vec<_> = (0..names.len())
+                .filter(|n| names[*n].starts_with('x'))
+                .collect();
             assert!(at.windows(2).all(|w| w[1] - w[0] > 3), "{names:?}");
         };
         // Repeat starts over.
@@ -3448,7 +3826,11 @@ mod tests {
         }
         // Another line was clicked: a song, then a suggestion.
         for x in [false, true] {
-            let n = q.upcoming(usize::MAX).iter().position(|u| u.track.title.starts_with('x') == x).unwrap();
+            let n = q
+                .upcoming(usize::MAX)
+                .iter()
+                .position(|u| u.track.title.starts_with('x') == x)
+                .unwrap();
             let chosen = q.select_upcoming(n).unwrap();
             assert_eq!(q.current_track().unwrap().title, chosen.title);
             spread(&q);
@@ -3464,7 +3846,10 @@ mod tests {
         q.insert_picks(picks(9));
         let mut own = q.current_track().unwrap().uri;
         for _ in 0..12 {
-            assert_eq!(q.next_track(true).unwrap().uri, q.current_track().unwrap().uri);
+            assert_eq!(
+                q.next_track(true).unwrap().uri,
+                q.current_track().unwrap().uri
+            );
             let now = q.current_track().unwrap().uri;
             if q.is_pick(&now) {
                 assert_eq!(q.context_tracks[q.before_pick().unwrap()].uri, own);
@@ -3474,7 +3859,11 @@ mod tests {
             }
         }
         // One that was clicked begins a new order, with no song before it.
-        let n = q.upcoming(usize::MAX).iter().position(|u| u.track.title.starts_with('x')).unwrap();
+        let n = q
+            .upcoming(usize::MAX)
+            .iter()
+            .position(|u| u.track.title.starts_with('x'))
+            .unwrap();
         q.select_upcoming(n).unwrap();
         assert_eq!(q.before_pick(), Some(q.shuffle_order[1]));
         assert!(QueueModel::new().before_pick().is_none());
@@ -3484,7 +3873,12 @@ mod tests {
     fn another_list_begins_without_the_old_suggestions() {
         let mut q = smart(13);
         q.insert_picks(picks(9));
-        q.set_context("next".into(), "spotify:playlist:q".into(), (20..30).map(|i| track(&i.to_string())).collect(), 2);
+        q.set_context(
+            "next".into(),
+            "spotify:playlist:q".into(),
+            (20..30).map(|i| track(&i.to_string())).collect(),
+            2,
+        );
         assert!(q.smart && !q.is_pick("spotify:track:x0"));
         assert_eq!(titles(&q).len(), 9);
         assert!(q.wants_picks());
@@ -3493,7 +3887,12 @@ mod tests {
     #[test]
     fn select_upcoming_user_and_context() {
         let mut q = QueueModel::new();
-        q.set_context("ctx".into(), "c".into(), vec![track("a"), track("b"), track("c")], 0);
+        q.set_context(
+            "ctx".into(),
+            "c".into(),
+            vec![track("a"), track("b"), track("c")],
+            0,
+        );
         q.add_to_queue(track("u"));
         let up = q.upcoming(10);
         assert_eq!(up.len(), 3); // u, b, c (context index 0 => next b)
@@ -3508,7 +3907,12 @@ mod tests {
     #[test]
     fn autoplay_continues_after_context_end() {
         let mut q = QueueModel::new();
-        q.set_context("ctx".into(), "spotify:playlist:p".into(), vec![track("a"), track("b")], 0);
+        q.set_context(
+            "ctx".into(),
+            "spotify:playlist:p".into(),
+            vec![track("a"), track("b")],
+            0,
+        );
         assert_eq!(q.next_track(true).unwrap().title, "b");
         assert!(q.next_track(true).is_none());
         assert_eq!(q.append_autoplay(vec![track("x"), track("y")]), 2);
@@ -3552,7 +3956,12 @@ mod tests {
     #[test]
     fn select_upcoming_autoplay_track() {
         let mut q = QueueModel::new();
-        q.set_context("ctx".into(), "spotify:playlist:p".into(), vec![track("a")], 0);
+        q.set_context(
+            "ctx".into(),
+            "spotify:playlist:p".into(),
+            vec![track("a")],
+            0,
+        );
         q.append_autoplay(vec![track("x"), track("y"), track("z")]);
         let up = q.upcoming(10);
         assert_eq!(up[0].track.title, "x");
@@ -3573,19 +3982,35 @@ mod blends {
 
     fn blend(leave_ms: u64) -> Blend {
         Blend {
-            leave_ms, enter_ms: 500, length_ms: 800, speed: 1.,
-            volume: VolumeBlend::Smooth, eq: EqBlend::None, filter: FilterBlend::None,
+            leave_ms,
+            enter_ms: 500,
+            length_ms: 800,
+            speed: 1.,
+            volume: VolumeBlend::Smooth,
+            eq: EqBlend::None,
+            filter: FilterBlend::None,
             ..Default::default()
         }
     }
     fn pairs(tracks: &[Track]) -> HashMap<(String, String), Blend> {
-        tracks.windows(2).map(|t| ((t[0].uri.clone(), t[1].uri.clone()), blend(1500))).collect()
+        tracks
+            .windows(2)
+            .map(|t| ((t[0].uri.clone(), t[1].uri.clone()), blend(1500)))
+            .collect()
     }
     fn mix(tracks: &[Track]) -> PlayerCommand {
-        PlayerCommand::SetMix { context_uri: CONTEXT.into(), blends: pairs(tracks) }
+        PlayerCommand::SetMix {
+            context_uri: CONTEXT.into(),
+            blends: pairs(tracks),
+        }
     }
     fn track(id: &str) -> Track {
-        Track { uri: format!("spotify:track:{id}"), title: id.into(), playable: true, ..Default::default() }
+        Track {
+            uri: format!("spotify:track:{id}"),
+            title: id.into(),
+            playable: true,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -3599,7 +4024,8 @@ mod blends {
             q.blends = pairs(&tracks);
             q
         };
-        let next = |q: &QueueModel, current: &Track| q.next_blend(current).map(|(t, _)| t.title.clone());
+        let next =
+            |q: &QueueModel, current: &Track| q.next_blend(current).map(|(t, _)| t.title.clone());
         let mut q = queue();
         assert_eq!(next(&q, &a).as_deref(), Some("b"));
         assert_eq!(next(&q, &tracks[1]), None, "not the current song");
@@ -3618,12 +4044,18 @@ mod blends {
         let mut q = queue();
         q.play_next(track("x"));
         assert_eq!(next(&q, &a), None, "the user queue comes first");
-        q.blends.insert((a.uri.clone(), "spotify:track:x".into()), blend(1500));
+        q.blends
+            .insert((a.uri.clone(), "spotify:track:x".into()), blend(1500));
         assert_eq!(next(&q, &a).as_deref(), Some("x"));
         let mut q = queue();
         q.context_tracks[1].playable = false;
-        assert_eq!(next(&q, &a), None, "c comes next, and nothing is known about that");
-        q.blends.insert((a.uri.clone(), tracks[2].uri.clone()), blend(1500));
+        assert_eq!(
+            next(&q, &a),
+            None,
+            "c comes next, and nothing is known about that"
+        );
+        q.blends
+            .insert((a.uri.clone(), tracks[2].uri.clone()), blend(1500));
         assert_eq!(next(&q, &a).as_deref(), Some("c"));
         // After the last song it goes on into what autoplay found.
         let mut q = queue();
@@ -3644,7 +4076,10 @@ mod blends {
                 q.set_shuffle(shuffle);
                 let mut tracks: Vec<Track> = ["a", "b", "c", "d", "e", "f"].map(track).into();
                 tracks[2].playable = false;
-                tracks[4].artists = vec![catalog::ArtistRef { uri: "spotify:artist:x".into(), name: "X".into() }];
+                tracks[4].artists = vec![catalog::ArtistRef {
+                    uri: "spotify:artist:x".into(),
+                    name: "X".into(),
+                }];
                 q.set_blocked_artists(vec!["spotify:artist:x".into()]);
                 q.set_context("Mix".into(), CONTEXT.into(), tracks.clone(), 1);
                 q.add_to_queue(tracks[2].clone());
@@ -3654,7 +4089,10 @@ mod blends {
                     let expected = q.peek_next().map(|t| t.title.clone());
                     let wraps = shuffle && repeat == RepeatMode::Context && expected.is_none();
                     let next = q.next_track(true).map(|t| t.title);
-                    assert!(wraps || next == expected, "{next:?} instead of {expected:?}");
+                    assert!(
+                        wraps || next == expected,
+                        "{next:?} instead of {expected:?}"
+                    );
                 }
             }
         }
@@ -3670,11 +4108,17 @@ mod blends {
         // Queued while c was already mixed in.
         q.play_next(track("x"));
         q.advance_to(&tracks[2].uri);
-        assert_eq!((q.context_index, q.peek_next().unwrap().title.as_str()), (2, "x"));
+        assert_eq!(
+            (q.context_index, q.peek_next().unwrap().title.as_str()),
+            (2, "x")
+        );
     }
 
     fn no_cache() -> AudioCache {
-        AudioCache::new(std::env::current_exe().unwrap().with_extension("no-cache"), 0)
+        AudioCache::new(
+            std::env::current_exe().unwrap().with_extension("no-cache"),
+            0,
+        )
     }
 
     /// Four local songs of three seconds, and a player that is neither heard nor signed in.
@@ -3688,23 +4132,35 @@ mod blends {
             std::env::set_var("RUSTIFY_FIXTURE", &dir);
             std::fs::create_dir_all(&dir).unwrap();
             let _ = std::fs::remove_dir_all(no_cache().dir());
-            let files: Vec<_> = ["a", "b", "c", "d"].map(|title| {
-                let path = dir.join(format!("{title}.wav"));
-                let mut wav = b"RIFF\xa4\xbb\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
-                wav.extend([8000u32, 16_000].map(u32::to_le_bytes).concat());
-                wav.extend(b"\x02\0\x10\0data\x80\xbb\0\0");
-                wav.extend((0..24_000).flat_map(|n| ((n % 80 - 40) as i16 * 200).to_le_bytes()));
-                std::fs::write(&path, wav).unwrap();
-                rustify_core::local_files::LocalFile {
-                    uri: format!("spotify:local:x:x:{title}:3"), path, title: title.into(),
-                    artist: String::new(), album: String::new(), duration_ms: 3000, playable: true, disk: None,
-                }
-            }).into();
+            let files: Vec<_> = ["a", "b", "c", "d"]
+                .map(|title| {
+                    let path = dir.join(format!("{title}.wav"));
+                    let mut wav = b"RIFF\xa4\xbb\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
+                    wav.extend([8000u32, 16_000].map(u32::to_le_bytes).concat());
+                    wav.extend(b"\x02\0\x10\0data\x80\xbb\0\0");
+                    wav.extend(
+                        (0..24_000).flat_map(|n| ((n % 80 - 40) as i16 * 200).to_le_bytes()),
+                    );
+                    std::fs::write(&path, wav).unwrap();
+                    rustify_core::local_files::LocalFile {
+                        uri: format!("spotify:local:x:x:{title}:3"),
+                        path,
+                        title: title.into(),
+                        artist: String::new(),
+                        album: String::new(),
+                        duration_ms: 3000,
+                        playable: true,
+                        disk: None,
+                    }
+                })
+                .into();
             rustify_core::local_files::save_registry(&files).unwrap();
             files.iter().map(|f| f.as_track()).collect()
         });
         let tracks = SONGS.clone();
-        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
         let session = rt.block_on(AuthSession::from_default()).unwrap();
         let player = Player::spawn_with(session, no_cache());
         player.play_context("Mix".into(), CONTEXT.into(), tracks.clone(), start);
@@ -3720,7 +4176,10 @@ mod blends {
                 return state;
             }
             assert!(state.error.is_none(), "{:?}", state.error);
-            assert!(start.elapsed() < Duration::from_secs(10), "waited in vain: {what}");
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "waited in vain: {what}"
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -3732,10 +4191,15 @@ mod blends {
     fn songs_on_this_computer_are_measured_when_they_play_and_when_they_are_next() {
         let (player, tracks) = play(0);
         let levels = no_cache().levels();
-        until(&player, "both levels", |_| tracks[..2].iter().all(|t| levels.get(&t.uri).is_some()));
+        until(&player, "both levels", |_| {
+            tracks[..2].iter().all(|t| levels.get(&t.uri).is_some())
+        });
         let song = levels.get(&tracks[0].uri).unwrap().song;
         // A saw of 100 Hz with peaks at a quarter of full scale.
-        assert!((-20. ..-14.).contains(&song.level) && (song.peak + 12.2).abs() < 0.1, "{song:?}");
+        assert!(
+            (-20. ..-14.).contains(&song.level) && (song.peak + 12.2).abs() < 0.1,
+            "{song:?}"
+        );
         assert_eq!(levels.get(&tracks[1].uri).unwrap().song, song);
     }
 
@@ -3745,13 +4209,17 @@ mod blends {
         player.set_repeat(RepeatMode::Track);
         player.set_shuffle(true);
         player.send(PlayerCommand::SetPaused(true));
-        let before = until(&player, "paused", |s| s.paused && s.shuffle && s.repeat == RepeatMode::Track);
+        let before = until(&player, "paused", |s| {
+            s.paused && s.shuffle && s.repeat == RepeatMode::Track
+        });
         let preview = || PlayerCommand::PreviewMix {
             songs: [1, 2].map(|i| (tracks[i].uri.clone(), tracks[i].duration_ms)),
             blend: blend(100),
         };
         player.send(preview());
-        let during = until(&player, "overlap", |s| s.mix_preview.is_some_and(|p| p > 0.1));
+        let during = until(&player, "overlap", |s| {
+            s.mix_preview.is_some_and(|p| p > 0.1)
+        });
         assert_eq!(title(&during), "a");
         assert_eq!(during.playback_generation, before.playback_generation);
         assert_eq!(during.finished_serial, before.finished_serial);
@@ -3760,13 +4228,27 @@ mod blends {
         let after = until(&player, "stop preview", |s| s.mix_preview.is_none());
         assert!(after.paused && !after.playing);
         assert_eq!(after.context_revision, before.context_revision);
-        assert_eq!(after.upcoming.iter().map(|u| &u.track.uri).collect::<Vec<_>>(),
-            before.upcoming.iter().map(|u| &u.track.uri).collect::<Vec<_>>());
+        assert_eq!(
+            after
+                .upcoming
+                .iter()
+                .map(|u| &u.track.uri)
+                .collect::<Vec<_>>(),
+            before
+                .upcoming
+                .iter()
+                .map(|u| &u.track.uri)
+                .collect::<Vec<_>>()
+        );
         player.send(PlayerCommand::SetPaused(false));
         until(&player, "playing", |s| s.is_playing());
         player.send(preview());
-        let overlap = until(&player, "another preview", |s| s.mix_preview.is_some_and(|p| p > 0.1));
-        let done = until(&player, "automatic stop", |s| s.mix_preview.is_none() && s.position_ms > overlap.position_ms);
+        let overlap = until(&player, "another preview", |s| {
+            s.mix_preview.is_some_and(|p| p > 0.1)
+        });
+        let done = until(&player, "automatic stop", |s| {
+            s.mix_preview.is_none() && s.position_ms > overlap.position_ms
+        });
         assert_eq!(title(&done), "a");
         assert_eq!(done.playback_generation, before.playback_generation);
     }
@@ -3778,11 +4260,21 @@ mod blends {
         let before = until(&player, "paused", |s| s.paused);
         let path = rustify_core::local_files::path_for_uri(&tracks[1].uri).unwrap();
         let data = Arc::new(std::fs::read(path).unwrap());
-        player.send(PlayerCommand::PlayClip { data: data.clone(), muted: true });
+        player.send(PlayerCommand::PlayClip {
+            data: data.clone(),
+            muted: true,
+        });
         until(&player, "the clip", |s| s.clip.is_some_and(|c| c > 0.5));
-        let again = until(&player, "its start again", |s| s.clip.is_some_and(|c| c < 0.3));
-        assert!(again.paused && again.position_ms < before.position_ms + 300 && title(&again) == "a");
-        assert_eq!((again.playback_generation, again.finished_serial), (before.playback_generation, before.finished_serial));
+        let again = until(&player, "its start again", |s| {
+            s.clip.is_some_and(|c| c < 0.3)
+        });
+        assert!(
+            again.paused && again.position_ms < before.position_ms + 300 && title(&again) == "a"
+        );
+        assert_eq!(
+            (again.playback_generation, again.finished_serial),
+            (before.playback_generation, before.finished_serial)
+        );
         player.send(PlayerCommand::StopClip);
         assert!(until(&player, "silence", |s| s.clip.is_none()).paused);
         // To play the song again ends the clip, and so does its own command.
@@ -3798,29 +4290,45 @@ mod blends {
         player.send(mix(&tracks[..2]));
         let before = until(&player, "overlap", |s| s.mixing && s.position_ms >= 300);
         let edit = |blend, audition| PlayerCommand::EditMix {
-            context_uri: CONTEXT.into(), songs: [0, 1].map(|i| (tracks[i].uri.clone(), tracks[i].duration_ms)),
-            blend, audition,
+            context_uri: CONTEXT.into(),
+            songs: [0, 1].map(|i| (tracks[i].uri.clone(), tracks[i].duration_ms)),
+            blend,
+            audition,
         };
         // The UI can already have scheduled B -> C. A -> B is still editable.
         player.send(mix(&tracks[1..]));
-        let changed = Blend { enter_ms: 900, loop_ms: 100, filter: FilterBlend::HighPass, ..blend(1500) };
+        let changed = Blend {
+            enter_ms: 900,
+            loop_ms: 100,
+            filter: FilterBlend::HighPass,
+            ..blend(1500)
+        };
         player.send(edit(Some(changed), true));
         let after = until(&player, "live timing", |s| {
             assert!(s.mix_preview.is_none());
-            s.mixing_from.as_ref().is_some_and(|(a, b)| a == &tracks[0].uri && *b == changed) && s.position_ms >= 700
+            s.mixing_from
+                .as_ref()
+                .is_some_and(|(a, b)| a == &tracks[0].uri && *b == changed)
+                && s.position_ms >= 700
         });
         assert_eq!(title(&after), "b");
         assert_eq!(before.playback_generation, after.playback_generation);
         assert_eq!(before.finished_serial, after.finished_serial);
         assert_eq!(after.duration_ms, 1500);
         player.send(edit(Some(blend(1500)), false));
-        until(&player, "discard", |s| s.mixing_from.as_ref().is_some_and(|(_, b)| *b == blend(1500)));
+        until(&player, "discard", |s| {
+            s.mixing_from
+                .as_ref()
+                .is_some_and(|(_, b)| *b == blend(1500))
+        });
         player.send(edit(None, true));
         let dry = until(&player, "no transition", |s| !s.mixing);
         assert!(dry.mixing_from.is_none() && dry.mix_preview.is_none() && dry.is_playing());
         assert_eq!(dry.playback_generation, before.playback_generation);
         player.send(edit(Some(blend(1500)), false));
-        let restored = until(&player, "discard no transition", |s| s.mixing && s.position_ms > dry.position_ms);
+        let restored = until(&player, "discard no transition", |s| {
+            s.mixing && s.position_ms > dry.position_ms
+        });
         assert!(restored.mix_preview.is_none() && restored.is_playing());
         assert_eq!(restored.playback_generation, before.playback_generation);
     }
@@ -3829,23 +4337,40 @@ mod blends {
     fn editing_an_audition_keeps_its_clock_and_main_transport() {
         let (player, tracks) = play(0);
         let edit = |b| PlayerCommand::EditMix {
-            context_uri: CONTEXT.into(), songs: [1, 2].map(|i| (tracks[i].uri.clone(), tracks[i].duration_ms)),
-            blend: Some(b), audition: true,
+            context_uri: CONTEXT.into(),
+            songs: [1, 2].map(|i| (tracks[i].uri.clone(), tracks[i].duration_ms)),
+            blend: Some(b),
+            audition: true,
         };
-        let b = Blend { length_ms: 2000, ..blend(500) };
+        let b = Blend {
+            length_ms: 2000,
+            ..blend(500)
+        };
         player.send(edit(b));
-        let started = until(&player, "audition", |s| s.mix_preview.is_some_and(|p| p > 0.15));
+        let started = until(&player, "audition", |s| {
+            s.mix_preview.is_some_and(|p| p > 0.15)
+        });
         let before = started.mix_preview.unwrap();
         for i in 1..=12 {
-            player.send(edit(Blend { enter_ms: b.enter_ms + i * 10, loop_ms: 100, ..b }));
+            player.send(edit(Blend {
+                enter_ms: b.enter_ms + i * 10,
+                loop_ms: 100,
+                ..b
+            }));
         }
         until(&player, "continued audition", |s| {
-            assert!(s.mix_preview.is_some_and(|p| p + 0.001 >= before), "restarted: {:?}", s.mix_preview);
+            assert!(
+                s.mix_preview.is_some_and(|p| p + 0.001 >= before),
+                "restarted: {:?}",
+                s.mix_preview
+            );
             assert_eq!(s.position_ms, started.position_ms);
             s.mix_preview.unwrap() > before + 0.1
         });
         player.send(PlayerCommand::StopMixPreview);
-        let resumed = until(&player, "resume", |s| s.mix_preview.is_none() && s.position_ms > started.position_ms);
+        let resumed = until(&player, "resume", |s| {
+            s.mix_preview.is_none() && s.position_ms > started.position_ms
+        });
         assert!(resumed.is_playing());
         assert_eq!(resumed.playback_generation, started.playback_generation);
     }
@@ -3856,9 +4381,15 @@ mod blends {
         player.send(mix(&tracks));
         let shortened = until(&player, "the shortened scale", |s| s.duration_ms == 1500);
         player.seek_ms(shortened.duration_ms);
-        let next = until(&player, "the incoming song", |s| title(s) == "b" && s.playing && !s.audio_loading);
+        let next = until(&player, "the incoming song", |s| {
+            title(s) == "b" && s.playing && !s.audio_loading
+        });
         assert_eq!(next.playback_generation, shortened.playback_generation + 1);
-        assert!((500..800).contains(&next.position_ms), "{}", next.position_ms);
+        assert!(
+            (500..800).contains(&next.position_ms),
+            "{}",
+            next.position_ms
+        );
     }
 
     #[test]
@@ -3878,10 +4409,17 @@ mod blends {
             assert!(s.mixing, "handed over without a blend");
             true
         });
-        assert!((500..1500).contains(&after.position_ms), "{}", after.position_ms);
+        assert!(
+            (500..1500).contains(&after.position_ms),
+            "{}",
+            after.position_ms
+        );
         assert_eq!(after.playback_generation, before.playback_generation + 1);
         assert_eq!(after.finished_serial, before.finished_serial + 1);
-        assert_eq!((after.context_index, after.upcoming.len(), after.duration_ms), (1, 2, 3000));
+        assert_eq!(
+            (after.context_index, after.upcoming.len(), after.duration_ms),
+            (1, 2, 3000)
+        );
         assert_eq!(after.format_label, "Local file · 8.0 kHz");
         assert!(after.ab_repeat_available);
         until(&player, "the end of the blend", |s| {
@@ -3904,12 +4442,24 @@ mod blends {
         until(&player, "the blend", |s| s.mixing);
         player.seek_ms(200);
         let state = until(&player, "the seek", |s| !s.mixing);
-        assert!(title(&state) == "b" && state.position_ms < 1500, "{} at {}", title(&state), state.position_ms);
+        assert!(
+            title(&state) == "b" && state.position_ms < 1500,
+            "{} at {}",
+            title(&state),
+            state.position_ms
+        );
         until(&player, "the blend again", |s| s.mixing);
         until(&player, "the handover", |s| title(s) == "c" && s.mixing);
         player.send(PlayerCommand::SetOutput(Some("Speakers".into())));
-        let state = until(&player, "the other output", |s| !s.mixing && s.playing && !s.audio_loading);
-        assert!(title(&state) == "c" && state.position_ms >= 500 && state.position_ms < 2500, "{} at {}", title(&state), state.position_ms);
+        let state = until(&player, "the other output", |s| {
+            !s.mixing && s.playing && !s.audio_loading
+        });
+        assert!(
+            title(&state) == "c" && state.position_ms >= 500 && state.position_ms < 2500,
+            "{} at {}",
+            title(&state),
+            state.position_ms
+        );
         player.next();
         let state = until(&player, "next", |s| title(s) == "d" && s.playing);
         assert!(!state.mixing && state.position_ms < 1500);
@@ -3929,7 +4479,10 @@ mod blends {
         };
         player.send(mix(&tracks));
         ready(&player);
-        player.send(PlayerCommand::SetMix { context_uri: CONTEXT.into(), blends: HashMap::new() });
+        player.send(PlayerCommand::SetMix {
+            context_uri: CONTEXT.into(),
+            blends: HashMap::new(),
+        });
         no_blend(&player, "b");
         // A file that is not there.
         let mut gone = tracks[2].clone();
@@ -3946,7 +4499,10 @@ mod blends {
         player.send(mix(&tracks));
         ready(&player);
         let generation = player.snapshot().playback_generation;
-        player.send(PlayerCommand::SetAbRepeat { generation, action: AbRepeatAction::SetStart });
+        player.send(PlayerCommand::SetAbRepeat {
+            generation,
+            action: AbRepeatAction::SetStart,
+        });
         no_blend(&player, "d");
     }
 
@@ -3955,7 +4511,13 @@ mod blends {
         let dir = std::env::temp_dir().join(format!("rustify-engine-{}", std::process::id()));
         let cache = AudioCache::new(dir, 1 << 20);
         let loader = Loader::new(ApiClient::new("test"), cache.clone()).unwrap();
-        let engine = Engine::new(Default::default(), rx, loader, cache, Arc::new(EqShared::new()));
+        let engine = Engine::new(
+            Default::default(),
+            rx,
+            loader,
+            cache,
+            Arc::new(EqShared::new()),
+        );
         (engine, tx)
     }
 
@@ -3963,7 +4525,9 @@ mod blends {
     fn loading() -> (Engine, Sender<PlayerCommand>, Arc<Load>) {
         let (mut engine, tx) = engine();
         let tracks = vec![track("a"), track("b")];
-        engine.queue.set_context("list".into(), "spotify:album:x".into(), tracks, 0);
+        engine
+            .queue
+            .set_context("list".into(), "spotify:album:x".into(), tracks, 0);
         engine.begin_track(track("a"));
         let load = engine.loader.stalled("spotify:track:a");
         engine.active = Some(load.clone());
@@ -4028,7 +4592,10 @@ mod blends {
     #[test]
     fn a_broken_cache_entry_is_removed() {
         let (engine, _tx) = engine();
-        engine.cache.put("spotify:track:broken", 2, &[9; 500]).unwrap();
+        engine
+            .cache
+            .put("spotify:track:broken", 2, &[9; 500])
+            .unwrap();
         assert!(engine.open_cached("spotify:track:broken").is_none());
         assert!(engine.cache.open("spotify:track:broken").is_none());
         let _ = std::fs::remove_dir_all(engine.cache.dir());
@@ -4037,12 +4604,9 @@ mod blends {
     #[test]
     fn a_broken_stream_releases_its_download() {
         let (mut engine, _tx) = engine();
-        engine.queue.set_context(
-            "list".into(),
-            "spotify:album:x".into(),
-            vec![track("a")],
-            0,
-        );
+        engine
+            .queue
+            .set_context("list".into(), "spotify:album:x".into(), vec![track("a")], 0);
         let audio = rustify_audio::GrowingAudio::in_memory();
         audio
             .push(&vec![9; rustify_audio::growing::START_BYTES as usize])
@@ -4086,7 +4650,9 @@ mod blends {
         let (mut engine, _tx) = engine();
         engine.queue.auto_advance = true;
         let tracks = vec![track("a"), track("b")];
-        engine.queue.set_context("list".into(), "spotify:album:x".into(), tracks, 0);
+        engine
+            .queue
+            .set_context("list".into(), "spotify:album:x".into(), tracks, 0);
         assert!(engine.skip_broken(false).is_none());
         assert_eq!(engine.skip_broken(true).unwrap().title, "b");
     }
@@ -4094,30 +4660,50 @@ mod blends {
     #[test]
     fn without_autoplay_the_context_still_plays_to_its_end() {
         let (mut engine, _tx) = engine();
-        engine.queue.set_context("artist".into(), "spotify:artist:x".into(), vec![track("a"), track("b")], 0);
+        engine.queue.set_context(
+            "artist".into(),
+            "spotify:artist:x".into(),
+            vec![track("a"), track("b")],
+            0,
+        );
         assert!(engine.can_autoplay());
         engine.queue.append_autoplay(vec![track("c"), track("d")]);
         engine.apply_meta_command(PlayerCommand::SetAutoplay(false));
         assert!(!engine.can_autoplay());
         assert!(engine.queue.auto_advance, "that is another setting");
         assert_eq!(engine.queue.next_track(true).unwrap().title, "b");
-        assert!(engine.queue.next_track(true).is_none(), "the radio is gone from the queue");
+        assert!(
+            engine.queue.next_track(true).is_none(),
+            "the radio is gone from the queue"
+        );
         engine.apply_meta_command(PlayerCommand::SetAutoplay(true));
-        assert_eq!(engine.queue.append_autoplay(vec![track("c")]), 1, "and may come back");
+        assert_eq!(
+            engine.queue.append_autoplay(vec![track("c")]),
+            1,
+            "and may come back"
+        );
     }
 
     #[test]
     fn suggestions_come_only_to_the_list_they_were_asked_for() {
         let (mut engine, _tx) = engine();
         let list = || (0..13).map(|i| track(&i.to_string())).collect::<Vec<_>>();
-        engine.queue.set_context("a".into(), "spotify:playlist:a".into(), list(), 0);
+        engine
+            .queue
+            .set_context("a".into(), "spotify:playlist:a".into(), list(), 0);
         engine.apply_meta_command(PlayerCommand::SetSmartShuffle(true));
         assert!(engine.state.shuffle && engine.state.smart_shuffle);
         let answer = |engine: &mut Engine, res| {
             let (tx, rx) = mpsc::channel();
             tx.send(res).unwrap();
-            let key = ("spotify:playlist:a".to_string(), "spotify:track:0".to_string());
-            engine.picks = Some(PicksJob { revision: engine.queue.revision, job: AutoplayJob { key, rx } });
+            let key = (
+                "spotify:playlist:a".to_string(),
+                "spotify:track:0".to_string(),
+            );
+            engine.picks = Some(PicksJob {
+                revision: engine.queue.revision,
+                job: AutoplayJob { key, rx },
+            });
         };
         answer(&mut engine, Ok(vec![track("x")]));
         engine.absorb_picks();
@@ -4129,17 +4715,31 @@ mod blends {
         assert_eq!(engine.state.context_len, 13);
         assert_eq!(engine.queue.context_index, 13);
         assert!(engine.state.context_index < 13);
-        assert_eq!(engine.state.before_suggested, Some(format!("spotify:track:{}", engine.state.context_index)));
+        assert_eq!(
+            engine.state.before_suggested,
+            Some(format!("spotify:track:{}", engine.state.context_index))
+        );
 
         answer(&mut engine, Ok(vec![track("y")]));
-        engine.queue.set_context("b".into(), "spotify:playlist:b".into(), list(), 0);
+        engine
+            .queue
+            .set_context("b".into(), "spotify:playlist:b".into(), list(), 0);
         engine.absorb_picks();
-        assert!(engine.picks.is_none() && !engine.queue.is_pick("spotify:track:y"), "too late");
+        assert!(
+            engine.picks.is_none() && !engine.queue.is_pick("spotify:track:y"),
+            "too late"
+        );
 
         answer(&mut engine, Err("offline".into()));
         engine.absorb_picks();
-        assert!(engine.picks_suppress.is_some(), "not asked again for the same song");
-        assert!(engine.queue.next_track(true).is_some(), "the shuffled list goes on");
+        assert!(
+            engine.picks_suppress.is_some(),
+            "not asked again for the same song"
+        );
+        assert!(
+            engine.queue.next_track(true).is_some(),
+            "the shuffled list goes on"
+        );
 
         engine.apply_meta_command(PlayerCommand::SetShuffle(false));
         assert!(!engine.state.shuffle && !engine.state.smart_shuffle);
@@ -4149,17 +4749,30 @@ mod blends {
     fn suggestions_come_while_nothing_plays() {
         let (mut engine, commands) = engine();
         let list = (0..13).map(|i| track(&i.to_string())).collect();
-        engine.queue.set_context("a".into(), "spotify:playlist:a".into(), list, 0);
+        engine
+            .queue
+            .set_context("a".into(), "spotify:playlist:a".into(), list, 0);
         engine.apply_meta_command(PlayerCommand::SetSmartShuffle(true));
         let (answer, rx) = mpsc::channel();
-        let key = ("spotify:playlist:a".to_string(), "spotify:track:0".to_string());
-        engine.picks = Some(PicksJob { revision: engine.queue.revision, job: AutoplayJob { key, rx } });
+        let key = (
+            "spotify:playlist:a".to_string(),
+            "spotify:track:0".to_string(),
+        );
+        engine.picks = Some(PicksJob {
+            revision: engine.queue.revision,
+            job: AutoplayJob { key, rx },
+        });
         let shared = engine.shared.clone();
         let idle = std::thread::spawn(move || engine.run());
-        answer.send(Ok(["w", "x", "y", "z"].map(track).to_vec())).unwrap();
+        answer
+            .send(Ok(["w", "x", "y", "z"].map(track).to_vec()))
+            .unwrap();
         let start = Instant::now();
         while !shared.lock().unwrap().is_suggested("spotify:track:x") {
-            assert!(start.elapsed() < Duration::from_secs(5), "they wait for the next song");
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "they wait for the next song"
+            );
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(!shared.lock().unwrap().playing);
@@ -4173,7 +4786,13 @@ mod blends {
         tx.send(PlayerCommand::PlayTrack(track("b"))).unwrap();
         tx.send(PlayerCommand::SeekMs(12_000)).unwrap();
         assert!(engine.drain_during_load());
-        assert_eq!((engine.pending.as_ref().unwrap().title.as_str(), engine.pending_seek), ("b", Some(12_000)));
+        assert_eq!(
+            (
+                engine.pending.as_ref().unwrap().title.as_str(),
+                engine.pending_seek
+            ),
+            ("b", Some(12_000))
+        );
     }
 
     #[test]

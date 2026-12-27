@@ -22,7 +22,10 @@ fn pose(time: f32) -> (f32, f32) {
 fn settled(time: f32, rest: f32) -> (f32, f32) {
     let (tilt, turn) = pose(time);
     let near = |v: f32, to: f32, round: f32| to + ((v - to) / round).round() * round;
-    (lerp(tilt, near(tilt, REST.0, PI), rest), lerp(turn, near(turn, REST.1, TAU), rest))
+    (
+        lerp(tilt, near(tilt, REST.0, PI), rest),
+        lerp(turn, near(turn, REST.1, TAU), rest),
+    )
 }
 
 /// A point of the ring at `angle`: where it is seen, and how near it is, from -1 to 1.
@@ -37,7 +40,11 @@ fn point((tilt, turn): (f32, f32), angle: f32) -> (Vec2, f32) {
 /// Draws the ring `size` points wide. `rest` takes it from tumbling to standing still.
 pub(super) fn ring(ui: &mut Ui, c: Vec2, size: f32, time: f32, rest: f32) {
     let still = ui.ctx.theme.reduce_motion;
-    let (time, rest) = if still { (0., 1.) } else { (time, rest.clamp(0., 1.)) };
+    let (time, rest) = if still {
+        (0., 1.)
+    } else {
+        (time, rest.clamp(0., 1.))
+    };
     let radius = size * 0.41;
     let width = (size * 0.085).max(1.5);
     let steps = (radius * TAU * ui.ctx.pixels_per_point / 1.6).clamp(36., 96.) as usize;
@@ -47,11 +54,20 @@ pub(super) fn ring(ui: &mut Ui, c: Vec2, size: f32, time: f32, rest: f32) {
     let mut p = ui.painter();
     if rest < 1. {
         let halo = Rect::from_center_size(c, Vec2::splat(size * 0.62));
-        p.shadow(halo, Corner::Capsule, size * 0.3, SKY.fade(0.17 * (1. - rest)));
+        p.shadow(
+            halo,
+            Corner::Capsule,
+            size * 0.3,
+            SKY.fade(0.17 * (1. - rest)),
+        );
     }
     let mut draw = |pose: (f32, f32), time: f32, k: f32| {
         // `k` is 0 for the ring itself and grows to 1 at the end of its trail.
-        let alpha = if k > 0. { 1. - (1. - 0.42 * (1. - k).powf(1.35) * (1. - rest)).powf(1. / over) } else { 1. };
+        let alpha = if k > 0. {
+            1. - (1. - 0.42 * (1. - k).powf(1.35) * (1. - rest)).powf(1. / over)
+        } else {
+            1.
+        };
         if alpha <= 0.002 {
             return;
         }
@@ -64,8 +80,15 @@ pub(super) fn ring(ui: &mut Ui, c: Vec2, size: f32, time: f32, rest: f32) {
             let light = 0.5 + 0.5 * (angle + 1.7 * time).sin();
             let color = MINT.lerp(SKY, light).lerp(DEEP, 0.5 * k);
             // The far side lies in the shade.
-            let color = color.lerp(DEEP, 0.42 * (0.5 - 0.5 * near)).lerp(Color::WHITE, 0.3 * light * near.max(0.) * (1. - k));
-            p.line(c + last * radius, c + next * radius, width * (1. + 0.26 * near) * (1. - 0.3 * k), color.fade(alpha));
+            let color = color
+                .lerp(DEEP, 0.42 * (0.5 - 0.5 * near))
+                .lerp(Color::WHITE, 0.3 * light * near.max(0.) * (1. - k));
+            p.line(
+                c + last * radius,
+                c + next * radius,
+                width * (1. + 0.26 * near) * (1. - 0.3 * k),
+                color.fade(alpha),
+            );
             last = next;
         }
     };
@@ -88,10 +111,25 @@ mod tests {
             let (tilt, turn) = pose(time);
             [tilt.sin() * turn.cos(), tilt.sin() * turn.sin(), tilt.cos()]
         };
-        let apart = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum::<f32>().sqrt();
-        let steps: Vec<f32> = (0..1800).map(|n| apart(facing(n as f32 / 60.), facing((n + 1) as f32 / 60.))).collect();
-        assert!(steps.iter().all(|s| (0.008..0.07).contains(s)), "neither stops nor jumps");
-        let round = |from: f32| (0..60).map(|n| apart(facing(from + n as f32 / 20.), facing(n as f32 / 20.))).fold(0f32, f32::max);
+        let apart = |a: [f32; 3], b: [f32; 3]| {
+            a.iter()
+                .zip(b)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f32>()
+                .sqrt()
+        };
+        let steps: Vec<f32> = (0..1800)
+            .map(|n| apart(facing(n as f32 / 60.), facing((n + 1) as f32 / 60.)))
+            .collect();
+        assert!(
+            steps.iter().all(|s| (0.008..0.07).contains(s)),
+            "neither stops nor jumps"
+        );
+        let round = |from: f32| {
+            (0..60)
+                .map(|n| apart(facing(from + n as f32 / 20.), facing(n as f32 / 20.)))
+                .fold(0f32, f32::max)
+        };
         assert!((2..9).all(|n| round(n as f32 * 3.3) > 0.4));
     }
 
@@ -108,9 +146,17 @@ mod tests {
             let (rest, _) = point(REST, 0.8);
             let (behind, _) = point(REST, 0.8 + PI);
             let mirrored = point((REST.0 + PI, REST.1), 0.8).0;
-            assert!([rest, behind, mirrored].iter().any(|p| (at - *p).length() < 0.02), "{time}: {at:?}");
+            assert!(
+                [rest, behind, mirrored]
+                    .iter()
+                    .any(|p| (at - *p).length() < 0.02),
+                "{time}: {at:?}"
+            );
             let (from, _) = (pose(time), ());
-            assert!((from.0 - tilt).abs() <= PI * 0.5 + 0.01 && (from.1 - turn).abs() <= PI + 0.01, "the short way");
+            assert!(
+                (from.0 - tilt).abs() <= PI * 0.5 + 0.01 && (from.1 - turn).abs() <= PI + 0.01,
+                "the short way"
+            );
         }
     }
 }

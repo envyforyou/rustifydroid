@@ -199,7 +199,11 @@ mod imp {
         [16, 24, 32, 48, 64]
             .map(|size| {
                 let p = icon.picture(size);
-                let argb = p.rgba.chunks_exact(4).flat_map(|px| [px[3], px[0], px[1], px[2]]).collect();
+                let argb = p
+                    .rgba
+                    .chunks_exact(4)
+                    .flat_map(|px| [px[3], px[0], px[1], px[2]])
+                    .collect();
                 (p.width as i32, p.height as i32, argb)
             })
             .to_vec()
@@ -207,7 +211,11 @@ mod imp {
 
     /// The desktop has the usual icon by this name. Another one it can only get as a picture.
     fn icon_name() -> String {
-        if icons::chosen() == AppIcon::default() { crate::APP_ID.into() } else { String::new() }
+        if icons::chosen() == AppIcon::default() {
+            crate::APP_ID.into()
+        } else {
+            String::new()
+        }
     }
 
     fn sval(s: &str) -> OwnedValue {
@@ -299,7 +307,11 @@ mod imp {
                 return false;
             }
             let here = same_desktop(&desktop(), &(wayland, x11));
-            if here { push(Command::Show) } else { quit() }
+            if here {
+                push(Command::Show)
+            } else {
+                quit()
+            }
             here
         }
     }
@@ -359,7 +371,11 @@ mod imp {
     /// A `depth` of 0 leaves the children out, and a negative one has no end.
     fn layout(id: i32, depth: i32, names: &[String]) -> Layout {
         let props = named_props(id, names);
-        let children = if depth == 0 { Vec::new() } else { item_props(id).1 };
+        let children = if depth == 0 {
+            Vec::new()
+        } else {
+            item_props(id).1
+        };
         let items = children
             .into_iter()
             .map(|cid| {
@@ -396,7 +412,10 @@ mod imp {
             recursion_depth: i32,
             property_names: Vec<String>,
         ) -> (u32, Layout) {
-            (REV.load(Ordering::Relaxed), layout(parent_id, recursion_depth, &property_names))
+            (
+                REV.load(Ordering::Relaxed),
+                layout(parent_id, recursion_depth, &property_names),
+            )
         }
         fn get_group_properties(
             &self,
@@ -404,8 +423,14 @@ mod imp {
             property_names: Vec<String>,
         ) -> Vec<(i32, Props)> {
             // No ids at all ask for every item.
-            let ids = if ids.is_empty() { (0..=7).collect() } else { ids };
-            ids.into_iter().map(|id| (id, named_props(id, &property_names))).collect()
+            let ids = if ids.is_empty() {
+                (0..=7).collect()
+            } else {
+                ids
+            };
+            ids.into_iter()
+                .map(|id| (id, named_props(id, &property_names)))
+                .collect()
         }
         fn get_property(&self, id: i32, name: String) -> OwnedValue {
             item_props(id).0.remove(&name).unwrap_or_else(|| sval(""))
@@ -474,7 +499,9 @@ mod imp {
     pub fn raise_running() -> bool {
         zbus::blocking::connection::Builder::session()
             .and_then(|b| b.method_timeout(Duration::from_secs(1)).build())
-            .and_then(|conn| conn.call_method(Some(BUS_NAME), ITEM_PATH, Some(ITEM), "OpenOn", &desktop()))
+            .and_then(|conn| {
+                conn.call_method(Some(BUS_NAME), ITEM_PATH, Some(ITEM), "OpenOn", &desktop())
+            })
             .is_ok_and(|reply| reply.body().deserialize().unwrap_or(false))
     }
 
@@ -526,13 +553,7 @@ mod imp {
             .unwrap_or(false);
         if tip_changed {
             if let Some(conn) = CONN.get() {
-                let _ = conn.emit_signal(
-                    None::<&str>,
-                    ITEM_PATH,
-                    ITEM,
-                    "NewToolTip",
-                    &(),
-                );
+                let _ = conn.emit_signal(None::<&str>, ITEM_PATH, ITEM, "NewToolTip", &());
             }
         }
         if playing_changed {
@@ -569,7 +590,13 @@ mod imp {
             let _ = conn.emit_signal(None::<&str>, ITEM_PATH, ITEM, signal, &());
         }
         // KDE keeps the icons of its menu until it hears this.
-        let _ = conn.emit_signal(None::<&str>, "/KIconLoader", "org.kde.KIconLoader", "iconChanged", &(0i32,));
+        let _ = conn.emit_signal(
+            None::<&str>,
+            "/KIconLoader",
+            "org.kde.KIconLoader",
+            "iconChanged",
+            &(0i32,),
+        );
     }
 
     #[cfg(test)]
@@ -580,9 +607,23 @@ mod imp {
         fn the_menu_answers_as_the_protocol_asks() {
             assert_eq!(Menu.get_group_properties(vec![], vec![]).len(), 8);
             let labels = Menu.get_group_properties(vec![3, 6], vec!["label".into()]);
-            assert_eq!(labels.iter().map(|(id, p)| (*id, p.len())).collect::<Vec<_>>(), [(3, 1), (6, 0)]);
+            assert_eq!(
+                labels
+                    .iter()
+                    .map(|(id, p)| (*id, p.len()))
+                    .collect::<Vec<_>>(),
+                [(3, 1), (6, 0)]
+            );
             let children = |id, depth| Menu.get_layout(id, depth, vec![]).1 .2.len();
-            assert_eq!([children(0, -1), children(0, 1), children(0, 0), children(3, -1)], [7, 7, 0, 0]);
+            assert_eq!(
+                [
+                    children(0, -1),
+                    children(0, 1),
+                    children(0, 0),
+                    children(3, -1)
+                ],
+                [7, 7, 0, 0]
+            );
         }
 
         #[test]
@@ -592,9 +633,18 @@ mod imp {
                 same_desktop(&a, &b) && same_desktop(&b, &a)
             };
             assert!(same(["wayland-0", ":0"], ["wayland-0", ""]));
-            assert!(same(["wayland-0", ":0"], ["/run/user/1000/wayland-0", ":0.0"]));
-            assert!(same(["", ":0"], ["wayland-0", ":0"]), "X11 was asked for on the same desktop");
-            assert!(same(["", ""], ["", ":1"]), "it has nowhere else to open a window");
+            assert!(same(
+                ["wayland-0", ":0"],
+                ["/run/user/1000/wayland-0", ":0.0"]
+            ));
+            assert!(
+                same(["", ":0"], ["wayland-0", ":0"]),
+                "X11 was asked for on the same desktop"
+            );
+            assert!(
+                same(["", ""], ["", ":1"]),
+                "it has nowhere else to open a window"
+            );
             assert!(!same(["", ":0"], ["", ":1"]));
             assert!(!same(["wayland-0", ":0"], ["wayland-1", ":1"]));
         }
@@ -611,7 +661,9 @@ mod imp {
     use objc2_app_kit::{
         NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
     };
-    use objc2_foundation::{MainThreadMarker, NSData, NSObject, NSObjectProtocol, NSSize, NSString};
+    use objc2_foundation::{
+        MainThreadMarker, NSData, NSObject, NSObjectProtocol, NSSize, NSString,
+    };
     use std::cell::RefCell;
     use std::collections::VecDeque;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -676,10 +728,15 @@ mod imp {
     /// The target is not kept alive by the system, so it has to be taken back before it goes.
     fn answer_reopen(target: Option<&AnyObject>) {
         unsafe {
-            let events: Retained<AnyObject> = msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+            let events: Retained<AnyObject> =
+                msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
             let _: () = match target {
-                Some(target) => msg_send![&events, setEventHandler: target, andSelector: sel!(reopen:withReplyEvent:), forEventClass: REOPEN.0, andEventID: REOPEN.1],
-                None => msg_send![&events, removeEventHandlerForEventClass: REOPEN.0, andEventID: REOPEN.1],
+                Some(target) => {
+                    msg_send![&events, setEventHandler: target, andSelector: sel!(reopen:withReplyEvent:), forEventClass: REOPEN.0, andEventID: REOPEN.1]
+                }
+                None => {
+                    msg_send![&events, removeEventHandlerForEventClass: REOPEN.0, andEventID: REOPEN.1]
+                }
             };
         }
     }
@@ -906,10 +963,10 @@ mod imp {
                 WindowsAndMessaging::{
                     AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, KillTimer, LoadIconW,
                     PostMessageW, RegisterWindowMessageW, SendMessageTimeoutW, SendMessageW,
-                    SetForegroundWindow, SetTimer, TrackPopupMenu, HICON, ICON_SMALL, IDI_APPLICATION,
-                    MF_SEPARATOR, MF_STRING, SMTO_ABORTIFHUNG, TPM_BOTTOMALIGN, TPM_RETURNCMD,
-                    TPM_RIGHTBUTTON, WM_CLOSE, WM_COMMAND, WM_GETICON, WM_LBUTTONDBLCLK,
-                    WM_LBUTTONUP, WM_NCDESTROY, WM_NULL, WM_RBUTTONUP, WM_TIMER,
+                    SetForegroundWindow, SetTimer, TrackPopupMenu, HICON, ICON_SMALL,
+                    IDI_APPLICATION, MF_SEPARATOR, MF_STRING, SMTO_ABORTIFHUNG, TPM_BOTTOMALIGN,
+                    TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE, WM_COMMAND, WM_GETICON,
+                    WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NCDESTROY, WM_NULL, WM_RBUTTONUP, WM_TIMER,
                 },
             },
         },
@@ -944,9 +1001,20 @@ mod imp {
 
     /// The small icon of the window.
     fn window_icon(window: HWND) -> HICON {
-        let icon = unsafe { SendMessageW(window, WM_GETICON, Some(WPARAM(ICON_SMALL as usize)), Some(LPARAM(0))) };
+        let icon = unsafe {
+            SendMessageW(
+                window,
+                WM_GETICON,
+                Some(WPARAM(ICON_SMALL as usize)),
+                Some(LPARAM(0)),
+            )
+        };
         let icon = HICON(icon.0 as *mut _);
-        if icon.is_invalid() { unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default() } else { icon }
+        if icon.is_invalid() {
+            unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default()
+        } else {
+            icon
+        }
     }
 
     fn icon_data() -> NOTIFYICONDATAW {

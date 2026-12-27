@@ -229,7 +229,13 @@ impl Biquad {
         let k = (std::f64::consts::PI * 38.13547087602444 / fs).tan();
         let q = 0.5003270373238773;
         let norm = 1. / (1. + k / q + k * k);
-        let ear = Self { b0: 1., b1: -2., b2: 1., a1: 2. * (k * k - 1.) * norm, a2: (1. - k / q + k * k) * norm };
+        let ear = Self {
+            b0: 1.,
+            b1: -2.,
+            b2: 1.,
+            a1: 2. * (k * k - 1.) * norm,
+            a2: (1. - k / q + k * k) * norm,
+        };
         [head, ear]
     }
     pub(crate) fn lowpass(fs: f32, freq: f32, q: f32) -> Self {
@@ -409,7 +415,11 @@ impl EqRuntime {
             EqEffect::None
         };
         let active_effect = wanted_effect;
-        let effect_mix = if active_effect == EqEffect::None { 0. } else { 1. };
+        let effect_mix = if active_effect == EqEffect::None {
+            0.
+        } else {
+            1.
+        };
         let mut rt = Self {
             shared,
             version,
@@ -469,23 +479,16 @@ impl EqRuntime {
         let hi = self.fs * 0.45;
         match self.active_effect {
             EqEffect::Underwater => {
-                self.fx_coeffs[0] =
-                    Biquad::lowpass(self.fs, WATER_STATIC_CUTOFF.min(hi), WATER_Q1);
-                self.fx_coeffs[1] = Biquad::lowpass(
-                    self.fs,
-                    (WATER_STATIC_CUTOFF * 1.45).min(hi),
-                    WATER_Q2,
-                );
+                self.fx_coeffs[0] = Biquad::lowpass(self.fs, WATER_STATIC_CUTOFF.min(hi), WATER_Q1);
+                self.fx_coeffs[1] =
+                    Biquad::lowpass(self.fs, (WATER_STATIC_CUTOFF * 1.45).min(hi), WATER_Q2);
             }
             EqEffect::UnderwaterWave => {
                 let mult = 1. + WATER_DEPTH * self.fx_phase.sin() as f32;
                 self.fx_coeffs[0] =
                     Biquad::lowpass(self.fs, (WATER_WAVE_CUTOFF * mult).min(hi), WATER_Q1);
-                self.fx_coeffs[1] = Biquad::lowpass(
-                    self.fs,
-                    (WATER_WAVE_CUTOFF * 1.45 * mult).min(hi),
-                    WATER_Q2,
-                );
+                self.fx_coeffs[1] =
+                    Biquad::lowpass(self.fs, (WATER_WAVE_CUTOFF * 1.45 * mult).min(hi), WATER_Q2);
             }
             EqEffect::Telephone => {
                 self.fx_coeffs[0] = Biquad::highpass(self.fs, 320., 0.75);
@@ -716,7 +719,11 @@ mod tests {
         assert!((-5.8..=-5.6).contains(&cfg.preamp_db(48000.)));
         for (room, wanted) in [(3., -2.7), (6., 0.), (11., 0.), (f32::NAN, -5.7)] {
             cfg.room = room;
-            assert!((cfg.preamp_db(48000.) - wanted).abs() < 0.11, "{room}: {}", cfg.preamp_db(48000.));
+            assert!(
+                (cfg.preamp_db(48000.) - wanted).abs() < 0.11,
+                "{room}: {}",
+                cfg.preamp_db(48000.)
+            );
         }
         cfg.preamp = Some(-4.);
         assert_eq!(cfg.preamp_db(48000.), -4.);

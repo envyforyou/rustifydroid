@@ -13,27 +13,50 @@ fn restore_for_account(saved: &str, current: &str) -> bool {
 /// The song to open again next time, and where in it.
 fn left_at(a: &PlayerState, on: &Track) -> (String, u64) {
     // A suggestion is not in its list, so the list would not be found by it.
-    if let Some(own) = a.before_suggested.as_ref().filter(|_| a.is_suggested(&on.uri)) {
+    if let Some(own) = a
+        .before_suggested
+        .as_ref()
+        .filter(|_| a.is_suggested(&on.uri))
+    {
         return (own.clone(), 0);
     }
-    let position = if a.position_ms >= a.duration_ms { 0 } else { a.position_ms };
+    let position = if a.position_ms >= a.duration_ms {
+        0
+    } else {
+        a.position_ms
+    };
     (on.uri.clone(), position)
 }
 #[test]
 fn a_suggestion_leaves_its_list_to_open_again() {
-    let song = |uri: &str| Track { uri: uri.into(), ..Default::default() };
-    let mut a = PlayerState { position_ms: 5, duration_ms: 9, ..Default::default() };
+    let song = |uri: &str| Track {
+        uri: uri.into(),
+        ..Default::default()
+    };
+    let mut a = PlayerState {
+        position_ms: 5,
+        duration_ms: 9,
+        ..Default::default()
+    };
     assert_eq!(left_at(&a, &song("a")), ("a".into(), 5));
     a.suggested = Arc::new(["x".to_string()].into());
     a.before_suggested = Some("b".into());
-    assert_eq!(left_at(&a, &song("x")), ("b".into(), 0), "it is not in the list, which could not be found by it");
+    assert_eq!(
+        left_at(&a, &song("x")),
+        ("b".into(), 0),
+        "it is not in the list, which could not be found by it"
+    );
     assert_eq!(left_at(&a, &song("queued")), ("queued".into(), 5));
     a.position_ms = 9;
     assert_eq!(left_at(&a, &song("a")), ("a".into(), 0));
 }
 
 fn same_folder(a: &str, b: &str) -> bool {
-    if cfg!(any(windows, target_os = "macos")) { a.eq_ignore_ascii_case(b) } else { a == b }
+    if cfg!(any(windows, target_os = "macos")) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
 }
 
 fn history_label(item: &RecentItem) -> Option<(String, String)> {
@@ -86,9 +109,17 @@ pub fn iso(ms: u64) -> String {
     let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
     let day = day - (365 * year + year / 4 - year / 100);
     let month = (5 * day + 2) / 153;
-    let (d, m) = (day - (153 * month + 2) / 5 + 1, if month < 10 { month + 3 } else { month - 9 });
+    let (d, m) = (
+        day - (153 * month + 2) / 5 + 1,
+        if month < 10 { month + 3 } else { month - 9 },
+    );
     let y = era * 400 + year + (m < 3) as u64;
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", s / 3600, s / 60 % 60, s % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        s / 3600,
+        s / 60 % 60,
+        s % 60
+    )
 }
 
 fn remote_image_url(raw: &str) -> Option<String> {
@@ -174,7 +205,8 @@ struct SeekRun {
 }
 /// Stops a second before the end, so a key that is held down does not run into the next song.
 fn seek_target(from: u64, by: i64, duration: u64) -> u64 {
-    from.saturating_add_signed(by).min(duration.saturating_sub(1000))
+    from.saturating_add_signed(by)
+        .min(duration.saturating_sub(1000))
 }
 fn connect_toast(message: &str) -> String {
     match message {
@@ -207,7 +239,10 @@ impl Starts {
     fn is_over(&self, now: &PlayerState, waited: Duration) -> bool {
         let begun = now.playback_generation != self.generation
             && now.context_uri == self.uri
-            && now.now_playing.as_ref().is_some_and(|t| t.uri == self.track.uri);
+            && now
+                .now_playing
+                .as_ref()
+                .is_some_and(|t| t.uri == self.track.uri);
         begun || now.error_serial != self.errors || waited > Self::LIMIT
     }
     /// `now` with it on.
@@ -231,31 +266,72 @@ impl Starts {
 }
 #[test]
 fn what_was_asked_for_is_on_until_the_player_tells_of_it() {
-    let track = |uri: &str| Track { uri: uri.into(), ..Default::default() };
-    let starts = Starts { track: track("b"), label: "List".into(), uri: "list".into(), generation: 4, errors: 1, at: Instant::now() };
-    let old = PlayerState { now_playing: Some(track("a")), paused: true, playback_generation: 4, error_serial: 1, ..Default::default() };
+    let track = |uri: &str| Track {
+        uri: uri.into(),
+        ..Default::default()
+    };
+    let starts = Starts {
+        track: track("b"),
+        label: "List".into(),
+        uri: "list".into(),
+        generation: 4,
+        errors: 1,
+        at: Instant::now(),
+    };
+    let old = PlayerState {
+        now_playing: Some(track("a")),
+        paused: true,
+        playback_generation: 4,
+        error_serial: 1,
+        ..Default::default()
+    };
     let soon = Duration::from_millis(100);
     assert!(!old.is_on() && !starts.is_over(&old, soon));
     let shown = starts.over(&old);
     assert!(shown.is_on() && !shown.is_playing() && shown.is_context_active("list"));
     // One that was asked for before it comes first.
-    let other = PlayerState { playback_generation: 5, ..old.clone() };
+    let other = PlayerState {
+        playback_generation: 5,
+        ..old.clone()
+    };
     assert!(!starts.is_over(&other, soon));
-    let begun = PlayerState { now_playing: Some(track("b")), context_uri: "list".into(), playback_generation: 6, ..old.clone() };
+    let begun = PlayerState {
+        now_playing: Some(track("b")),
+        context_uri: "list".into(),
+        playback_generation: 6,
+        ..old.clone()
+    };
     assert!(starts.is_over(&begun, soon));
-    assert!(starts.is_over(&PlayerState { error_serial: 2, ..old.clone() }, soon), "it failed");
+    assert!(
+        starts.is_over(
+            &PlayerState {
+                error_serial: 2,
+                ..old.clone()
+            },
+            soon
+        ),
+        "it failed"
+    );
     assert!(starts.is_over(&old, Duration::from_secs(3)), "nothing came");
 }
 /// The order of a list before the listener picks one.
 fn usual_sort(liked: bool) -> PlaylistSortSetting {
-    if liked { PlaylistSortSetting::new(PlaylistSort::Added) } else { PlaylistSortSetting::default() }
+    if liked {
+        PlaylistSortSetting::new(PlaylistSort::Added)
+    } else {
+        PlaylistSortSetting::default()
+    }
 }
 impl Desk {
     pub fn playlist_sort_for(&self, uri: &str, liked: bool) -> PlaylistSortSetting {
         if css::spotify() && self.mixes(uri) {
             return PlaylistSortSetting::new(PlaylistSort::Custom);
         }
-        self.extra.playlist_sort.get(uri).copied().unwrap_or_else(|| usual_sort(liked))
+        self.extra
+            .playlist_sort
+            .get(uri)
+            .copied()
+            .unwrap_or_else(|| usual_sort(liked))
     }
     /// Takes the next order after a press on the name of the column `key` of this list.
     pub fn sort_by_column(&mut self, uri: &str, liked: bool, key: PlaylistSort) {
@@ -340,6 +416,9 @@ impl Desk {
             extra.lyric_mode = LyricMode::Line;
         }
         themes::convert(&mut extra);
+        if cfg!(target_os = "android") {
+            extra.skin = Some(Skin::Glass);
+        }
         let discord_migrated = extra.migrate_discord_default();
         let search_history_migrated = !extra.search_history_v2;
         if search_history_migrated {
@@ -461,12 +540,20 @@ impl Desk {
             mixer: Default::default(),
             themes: Default::default(),
             updater: Default::default(),
-            news: if user_data::OWN_NAME.is_none() { updater::News::startup() } else { None },
+            news: if user_data::OWN_NAME.is_none() {
+                updater::News::startup()
+            } else {
+                None
+            },
             v: View::default(),
             #[cfg(not(feature = "lab"))]
             look: Look::of(skin),
             #[cfg(feature = "lab")]
-            look: if skin == Skin::Glass { lab::look() } else { Look::of(skin) },
+            look: if skin == Skin::Glass {
+                lab::look()
+            } else {
+                Look::of(skin)
+            },
             #[cfg(feature = "lab")]
             lab: Default::default(),
         };
@@ -537,9 +624,12 @@ impl Desk {
         }
         self.extra.hidden_recent.retain(|u| u != &item.uri);
         let label = history_label(&item);
-        self.extra
-            .local_recent
-            .retain(|x| x.uri != item.uri && label.as_ref().is_none_or(|l| history_label(x).as_ref() != Some(l)));
+        self.extra.local_recent.retain(|x| {
+            x.uri != item.uri
+                && label
+                    .as_ref()
+                    .is_none_or(|l| history_label(x).as_ref() != Some(l))
+        });
         self.extra.local_recent.insert(0, item.clone());
         self.extra.local_recent.truncate(80);
         self.jobs.save_recent_search(item.uri);
@@ -574,7 +664,11 @@ impl Desk {
         self.v.history_searches.retain(|x| !matches(x));
         self.extra.local_recent.retain(|x| !matches(x));
         let was_search = before != self.v.history_searches.len() + self.extra.local_recent.len();
-        self.extra.hide_recent(if removed.is_empty() { vec![uri.to_string()] } else { removed.clone() });
+        self.extra.hide_recent(if removed.is_empty() {
+            vec![uri.to_string()]
+        } else {
+            removed.clone()
+        });
         self.save();
         if was_search {
             self.jobs.remove_recent_searches(if removed.is_empty() {
@@ -595,7 +689,12 @@ impl Desk {
         search_uris.sort();
         search_uris.dedup();
         // The newest comes last, where it stays longest.
-        let all = self.history_items().into_iter().rev().map(|it| it.uri).collect();
+        let all = self
+            .history_items()
+            .into_iter()
+            .rev()
+            .map(|it| it.uri)
+            .collect();
         self.extra.hide_recent(all);
         self.extra.local_recent.clear();
         self.extra.history.clear();
@@ -647,7 +746,9 @@ impl Desk {
         self.player.stop();
         // It would go on with the old login and the old proxy, and nobody would save its result.
         if let Some(download) = self.download.take() {
-            download.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            download
+                .cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
             ctx.toast(Some(Icon::Info), tr("Download canceled"))
         }
         if let Some(p) = self.presence.take() {
@@ -674,7 +775,8 @@ impl Desk {
         }
         if apple::Place::of(&r).is_some() {
             // Made of what is here already, so Spotify is not asked for it.
-            self.pages.insert(r, Arc::new(Page::Cards(CardPage::default())));
+            self.pages
+                .insert(r, Arc::new(Page::Cards(CardPage::default())));
             return;
         }
         self.serial += 1;
@@ -692,6 +794,10 @@ impl Desk {
         }
     }
     pub fn go(&mut self, r: Route) {
+        if cfg!(target_os = "android") && matches!(r, Route::Themes | Route::Theme(_)) {
+            self.go(Route::home());
+            return;
+        }
         if rustify_core::dj::is_uri(r.uri()) {
             if self.dj.open {
                 self.dj.open = false;
@@ -774,11 +880,16 @@ impl Desk {
             .v
             .next_transition
             .take()
-            .filter(|t| !covered || match t {
-                Transition::None => true,
-                // A cover may still fly in from the library.
-                Transition::Morph => self.v.cover_morph.as_ref().is_some_and(|m| !m.reverse),
-                _ => false,
+            .filter(|t| {
+                !covered
+                    || match t {
+                        Transition::None => true,
+                        // A cover may still fly in from the library.
+                        Transition::Morph => {
+                            self.v.cover_morph.as_ref().is_some_and(|m| !m.reverse)
+                        }
+                        _ => false,
+                    }
             })
             .unwrap_or(Transition::Reveal);
         // Music does not slide its pages or fly covers; pages hold and cross-dissolve.
@@ -935,9 +1046,16 @@ impl Desk {
     }
     /// The flight between the page `all` with the cards of a shelf and the page `shelf`.
     fn flight(&self, all: &Route, shelf: &Route, back: bool) -> Option<Flight> {
-        let Some(Page::Cards(p)) = self.pages.get(all).map(|p| &**p) else { return None };
+        let Some(Page::Cards(p)) = self.pages.get(all).map(|p| &**p) else {
+            return None;
+        };
         let (_, places) = p.from.as_ref().filter(|(r, _)| r == shelf)?;
-        Some(Flight { page: all.clone(), title: p.title.clone(), shelf: places.clone(), back })
+        Some(Flight {
+            page: all.clone(),
+            title: p.title.clone(),
+            shelf: places.clone(),
+            back,
+        })
     }
     pub fn history_back(&mut self) {
         let Some(r) = self.v.past.pop() else {
@@ -1029,13 +1147,21 @@ impl Desk {
     fn touch_library(&mut self) {
         if self.audio.is_playing() && self.audio.context_uri != self.v.library_last {
             self.v.library_last = self.audio.context_uri.clone();
-            self.v.library_played.insert(self.v.library_last.clone(), iso(now_ms()));
+            self.v
+                .library_played
+                .insert(self.v.library_last.clone(), iso(now_ms()));
             self.mark_played()
         }
     }
     /// Spotify may not know yet what has just played, so every load of the library is told again.
     fn mark_played(&mut self) {
-        let Some(page) = self.pages.get_mut(&Route::library()).filter(|_| !self.v.library_played.is_empty()) else { return };
+        let Some(page) = self
+            .pages
+            .get_mut(&Route::library())
+            .filter(|_| !self.v.library_played.is_empty())
+        else {
+            return;
+        };
         if let Page::Library(l) = Arc::make_mut(page) {
             for i in &mut l.items {
                 let at = library::item_route(i).and_then(|r| self.v.library_played.get(r.uri()));
@@ -1071,22 +1197,54 @@ impl Desk {
             self.jobs.person(username.into())
         }
     }
-    fn person_changed(&mut self, ctx: &mut Context, username: String, name: &str, change: PersonChange, done: bool) {
+    fn person_changed(
+        &mut self,
+        ctx: &mut Context,
+        username: String,
+        name: &str,
+        change: PersonChange,
+        done: bool,
+    ) {
         if !done {
-            return ctx.toast(Some(Icon::Warning), tr("Couldn’t save changes. Refreshing from Spotify."));
+            return ctx.toast(
+                Some(Icon::Warning),
+                tr("Couldn’t save changes. Refreshing from Spotify."),
+            );
         }
         let person = self.v.people.entry(username.clone()).or_default();
         let name = &[("name", name)];
         match change {
             PersonChange::Hide(hide) => {
                 person.hidden = Some(hide);
-                ctx.toast(Some(Icon::Info), if hide { tf("{name}’s activity is hidden.", name) } else { tf("{name}’s activity will be shown in your feed when they’re sharing.", name) })
+                ctx.toast(
+                    Some(Icon::Info),
+                    if hide {
+                        tf("{name}’s activity is hidden.", name)
+                    } else {
+                        tf(
+                            "{name}’s activity will be shown in your feed when they’re sharing.",
+                            name,
+                        )
+                    },
+                )
             }
             PersonChange::Block(block) => {
                 person.blocked = block;
-                ctx.toast(Some(Icon::Info), if block { tr("You have blocked this account.") } else { tr("You have unblocked this account.") });
+                ctx.toast(
+                    Some(Icon::Info),
+                    if block {
+                        tr("You have blocked this account.")
+                    } else {
+                        tr("You have unblocked this account.")
+                    },
+                );
                 // They no longer follow each other.
-                let gone: Vec<Route> = self.pages.iter().filter(|(_, p)| matches!(&***p, Page::User(u) if u.username == username)).map(|(r, _)| r.clone()).collect();
+                let gone: Vec<Route> = self
+                    .pages
+                    .iter()
+                    .filter(|(_, p)| matches!(&***p, Page::User(u) if u.username == username))
+                    .map(|(r, _)| r.clone())
+                    .collect();
                 for r in gone {
                     self.reload(r)
                 }
@@ -1152,15 +1310,28 @@ impl Desk {
     /// The hidden/minimized app has no frame Context. Use a non-consuming
     /// current Connect snapshot so visible-mode error notifications aren't lost.
     pub fn poll_remote_ab_minimized(&mut self, local: &PlayerState) {
-        if !self.remote_ab_active() { return; }
+        if !self.remote_ab_active() {
+            return;
+        }
         let state = self.connect.snapshot();
-        let device = if !self.extra.no_connect && !local.is_playing() && !local.audio_loading
+        let device = if !self.extra.no_connect
+            && !local.is_playing()
+            && !local.audio_loading
             && self.v.connect_pending.is_none()
         {
-            state.cluster.as_ref().filter(|c| c.active_is_remote(&self.extra.connect_id))
+            state
+                .cluster
+                .as_ref()
+                .filter(|c| c.active_is_remote(&self.extra.connect_id))
                 .map(|c| c.active_device_id.as_str())
-        } else { None };
-        if let Some((key, ms)) = self.v.remote_ab.tick(&state, device, now_ms(), Instant::now()) {
+        } else {
+            None
+        };
+        if let Some((key, ms)) = self
+            .v
+            .remote_ab
+            .tick(&state, device, now_ms(), Instant::now())
+        {
             let receipt = self.connect.seek_ab(key, ms);
             self.v.remote_ab.requested(receipt, Instant::now(), ms);
         }
@@ -1206,17 +1377,35 @@ impl Desk {
     /// 0 when nothing was pressed.
     pub fn seek_by(&mut self, ctx: &mut Context, by: i64) {
         let duration = self.audio.duration_ms;
-        let Some(song) = self.audio.now_playing.as_ref().map(|t| &t.uri).filter(|_| duration > 0) else { return };
+        let Some(song) = self
+            .audio
+            .now_playing
+            .as_ref()
+            .map(|t| &t.uri)
+            .filter(|_| duration > 0)
+        else {
+            return;
+        };
         let id = Id::new("seek-run");
         let mut run: SeekRun = ctx.take(id);
         if run.song != *song || ctx.time - run.at > 2. {
             if by == 0 {
                 return;
             }
-            run = SeekRun { song: song.clone(), to: self.audio.position_ms, at: ctx.time, sent: f64::NEG_INFINITY, waits: false }
+            run = SeekRun {
+                song: song.clone(),
+                to: self.audio.position_ms,
+                at: ctx.time,
+                sent: f64::NEG_INFINITY,
+                waits: false,
+            }
         }
         if by != 0 {
-            let played = if self.audio.is_playing() { ((ctx.time - run.at) * 1000. * self.audio.speed() as f64) as u64 } else { 0 };
+            let played = if self.audio.is_playing() {
+                ((ctx.time - run.at) * 1000. * self.audio.speed() as f64) as u64
+            } else {
+                0
+            };
             run.to = seek_target(run.to + played, by, duration);
             run.at = ctx.time;
             run.waits = true
@@ -1264,7 +1453,11 @@ impl Desk {
     }
     /// Symbol and name of the button for that. `on` is whether it belongs to what plays.
     pub fn shuffle_look(&self, on: bool) -> (Icon, &'static str) {
-        if on && self.audio.smart_shuffle { (Icon::SmartShuffle, tr("Smart Shuffle")) } else { (Icon::Shuffle, tr("Shuffle")) }
+        if on && self.audio.smart_shuffle {
+            (Icon::SmartShuffle, tr("Smart Shuffle"))
+        } else {
+            (Icon::Shuffle, tr("Shuffle"))
+        }
     }
     pub fn set_shuffle_active(&mut self, on: bool) {
         if let Some(id) = self.remote_target().map(str::to_owned) {
@@ -1383,7 +1576,10 @@ impl Desk {
                     if d.is_self {
                         tr("This computer").into()
                     } else {
-                        tf("Playing on {device}", &[("device", self.extra.device_name(d))])
+                        tf(
+                            "Playing on {device}",
+                            &[("device", self.extra.device_name(d))],
+                        )
                     }
                 })
             })
@@ -1416,7 +1612,8 @@ impl Desk {
         state.paused = remote.is_paused;
         state.position_ms = remote.position_at(now);
         state.duration_ms = duration;
-        state.ab_repeat_available = connect::AbKey::current(&self.v.connect, &cluster.active_device_id).is_some();
+        state.ab_repeat_available =
+            connect::AbKey::current(&self.v.connect, &cluster.active_device_id).is_some();
         if state.ab_repeat_available {
             state.ab_repeat = self.v.remote_ab.markers();
         }
@@ -1566,7 +1763,11 @@ impl Desk {
     pub fn scan(&mut self) {
         if !self.v.scanning {
             self.v.scanning = true;
-            let paths = self.prefs.local_folders.iter().chain(&self.prefs.local_files);
+            let paths = self
+                .prefs
+                .local_folders
+                .iter()
+                .chain(&self.prefs.local_files);
             self.jobs.scan(paths.cloned().collect())
         }
     }
@@ -1602,7 +1803,11 @@ impl Desk {
         self.v.own_presence = self.extra.own_presence();
         if !self.v.own_presence {
             // The connection stays, as Discord takes two of them a minute.
-            if let Some(p) = self.presence.as_ref().filter(|_| self.v.last_presence.take().is_some()) {
+            if let Some(p) = self
+                .presence
+                .as_ref()
+                .filter(|_| self.v.last_presence.take().is_some())
+            {
                 p.clear()
             }
         } else if self.presence.is_none() {
@@ -1615,7 +1820,9 @@ impl Desk {
             self.v.discord_due = None;
             self.apply_discord();
         }
-        let Some(p) = self.presence.as_ref().filter(|_| self.v.own_presence) else { return };
+        let Some(p) = self.presence.as_ref().filter(|_| self.v.own_presence) else {
+            return;
+        };
         let a = &self.audio;
         // Its timer goes by the clock, whatever the tempo is.
         let by_clock = |ms: u64| (ms as f64 / a.speed() as f64) as u64;
@@ -1640,7 +1847,11 @@ impl Desk {
             } else {
                 t.duration_ms
             };
-            p.set(discord::DiscordActivity::for_track(t, by_clock(a.position_ms), by_clock(duration)));
+            p.set(discord::DiscordActivity::for_track(
+                t,
+                by_clock(a.position_ms),
+                by_clock(duration),
+            ));
         } else if self.v.last_presence.take().is_some() {
             p.clear()
         }
@@ -1662,7 +1873,10 @@ impl Desk {
     }
     /// `state`, or what it will be as soon as the player begins with what was asked for.
     fn with_start(&self, state: Arc<PlayerState>) -> Arc<PlayerState> {
-        self.v.starts.as_ref().map_or(state.clone(), |s| Arc::new(s.over(&state)))
+        self.v
+            .starts
+            .as_ref()
+            .map_or(state.clone(), |s| Arc::new(s.over(&state)))
     }
     fn expect_start(&mut self, label: &str, uri: &str, track: &Track) {
         let now = self.player.snapshot();
@@ -1697,7 +1911,12 @@ impl Desk {
             return;
         }
         // By place, not by song: a list may have the same one twice.
-        let start = ts.iter().take(idx).filter(|t| !self.track_blocked(t)).count().min(tracks.len() - 1);
+        let start = ts
+            .iter()
+            .take(idx)
+            .filter(|t| !self.track_blocked(t))
+            .count()
+            .min(tracks.len() - 1);
         self.expect_start(label, uri, &tracks[start]);
         let first = tracks[start].uri.clone();
         self.player
@@ -1728,7 +1947,10 @@ impl Desk {
     pub fn can_pick(&self, ctx: &mut Context) -> bool {
         let can = native::can_pick();
         if !can {
-            ctx.toast(Some(Icon::Warning), tr("Install zenity or kdialog to choose files."))
+            ctx.toast(
+                Some(Icon::Warning),
+                tr("Install zenity or kdialog to choose files."),
+            )
         }
         can
     }
@@ -1742,7 +1964,9 @@ impl Desk {
             use std::path::Component;
             let path = PathBuf::from(old);
             if path.starts_with(covers)
-                && path.components().all(|c| !matches!(c, Component::ParentDir))
+                && path
+                    .components()
+                    .all(|c| !matches!(c, Component::ParentDir))
             {
                 let _ = std::fs::remove_file(path);
             }
@@ -1788,7 +2012,8 @@ impl Desk {
                 ctx.toast(Some(Icon::Warning), tr("Couldn't use this image"));
                 return;
             }
-            if let Some(old) = self.extra
+            if let Some(old) = self
+                .extra
                 .playlist_covers
                 .insert(uri.to_owned(), path.to_string_lossy().into_owned())
             {
@@ -1825,10 +2050,19 @@ impl Desk {
             return;
         }
         // A genre is no list itself.
-        let list = self.pages.get(&r).and_then(|p| p.first_list()).and_then(Route::link);
+        let list = self
+            .pages
+            .get(&r)
+            .and_then(|p| p.first_list())
+            .and_then(Route::link);
         let r = list.unwrap_or(r);
         // The second press of a double click.
-        if self.v.recent_start.as_ref().is_some_and(|(uri, at)| uri == r.uri() && ctx.time - *at < 0.45) {
+        if self
+            .v
+            .recent_start
+            .as_ref()
+            .is_some_and(|(uri, at)| uri == r.uri() && ctx.time - *at < 0.45)
+        {
             return;
         }
         self.dj.cancel();
@@ -1980,12 +2214,22 @@ impl Desk {
         let local = self.player.snapshot();
         self.local = local.clone();
         self.mix_tick();
-        if self.v.starts.as_ref().is_some_and(|s| s.is_over(&local, s.at.elapsed())) {
+        if self
+            .v
+            .starts
+            .as_ref()
+            .is_some_and(|s| s.is_over(&local, s.at.elapsed()))
+        {
             self.v.starts = None
         }
         // What starts now plays here.
-        let remote_id = self.active_remote_id(local.as_ref()).filter(|_| self.v.starts.is_none());
-        if remote_id.is_some() && self.v.connect_remote.is_empty() && local.ab_repeat != rustify_player::AbRepeat::Off {
+        let remote_id = self
+            .active_remote_id(local.as_ref())
+            .filter(|_| self.v.starts.is_none());
+        if remote_id.is_some()
+            && self.v.connect_remote.is_empty()
+            && local.ab_repeat != rustify_player::AbRepeat::Off
+        {
             self.player.send(PlayerCommand::SetAbRepeat {
                 generation: local.playback_generation,
                 action: rustify_player::AbRepeatAction::Clear,
@@ -1995,8 +2239,14 @@ impl Desk {
         // Poll at most one guarded remote seek; never dispatch during transfer.
         let ab_device = if self.v.connect_pending.is_none() && !self.v.connect_remote.is_empty() {
             Some(self.v.connect_remote.as_str())
-        } else { None };
-        if let Some((key, ms)) = self.v.remote_ab.tick(&self.v.connect, ab_device, now_ms(), Instant::now()) {
+        } else {
+            None
+        };
+        if let Some((key, ms)) =
+            self.v
+                .remote_ab
+                .tick(&self.v.connect, ab_device, now_ms(), Instant::now())
+        {
             let receipt = self.connect.seek_ab(key, ms);
             self.v.remote_ab.requested(receipt, Instant::now(), ms);
         }
@@ -2017,14 +2267,18 @@ impl Desk {
         self.remember_heard();
         self.dj_tick(ctx);
         self.sleep_poll(Some(ctx));
-        ctx.quality = if self.extra.eco || self.pace.simple() && !self.extra.no_tune {
+        ctx.quality = if cfg!(target_os = "android") {
+            Quality::Low
+        } else if self.extra.eco || self.pace.simple() && !self.extra.no_tune {
             Quality::Low
         } else {
             Quality::Reduced
         };
-        ctx.theme.reduce_motion = self.extra.reduce;
+        ctx.theme.reduce_motion = cfg!(target_os = "android") || self.extra.reduce;
         for _ in 0..10 {
-            let Some(evt) = self.waiting.pop_front().or_else(|| self.rx.try_recv().ok()) else { break };
+            let Some(evt) = self.waiting.pop_front().or_else(|| self.rx.try_recv().ok()) else {
+                break;
+            };
             match evt {
                 Event::Outputs(list) => self.v.outputs = Some(list),
                 Event::Account(plan, market) => {
@@ -2057,7 +2311,9 @@ impl Desk {
                                 let page = Arc::make_mut(page);
                                 if let Page::Search(s) = page {
                                     s.extend(group, more);
-                                    if group == SearchGroup::Playlists && !self.extra.playlist_covers.is_empty() {
+                                    if group == SearchGroup::Playlists
+                                        && !self.extra.playlist_covers.is_empty()
+                                    {
                                         apply_playlist_covers(page, &self.extra.playlist_covers);
                                     }
                                 }
@@ -2076,7 +2332,10 @@ impl Desk {
                     self.loading.remove(&r);
                     match result {
                         Ok(p) => {
-                            if r == self.route && self.pages.contains_key(&r) && matches!(r, Route::Home(_)) {
+                            if r == self.route
+                                && self.pages.contains_key(&r)
+                                && matches!(r, Route::Home(_))
+                            {
                                 self.v.loading_since = None;
                                 continue;
                             }
@@ -2095,7 +2354,12 @@ impl Desk {
                                 }
                             }
                             if let Page::Profile(user) = p.as_ref() {
-                                self.art.preload_avatar(ctx, &self.jobs, &user.avatar, self.extra.artwork);
+                                self.art.preload_avatar(
+                                    ctx,
+                                    &self.jobs,
+                                    &user.avatar,
+                                    self.extra.artwork,
+                                );
                                 if self.jobs.user != user.username && !user.username.is_empty() {
                                     self.jobs.user = user.username.clone();
                                     self.reload(Route::library())
@@ -2108,7 +2372,15 @@ impl Desk {
                             }
                             if self.pages.len() > 32 {
                                 // The way back is short: those are the last to go.
-                                let near = |k: &Route| self.v.past.iter().rev().chain(self.v.forward.iter().rev()).take(12).any(|r| r == k);
+                                let near = |k: &Route| {
+                                    self.v
+                                        .past
+                                        .iter()
+                                        .rev()
+                                        .chain(self.v.forward.iter().rev())
+                                        .take(12)
+                                        .any(|r| r == k)
+                                };
                                 self.pages.retain(|k, _| {
                                     *k == self.route
                                         || near(k)
@@ -2143,7 +2415,8 @@ impl Desk {
                             if r == self.route {
                                 if !self.pages.contains_key(&r) {
                                     let out = self.v.loading_since.map_or(0., |t| {
-                                        let v = ((ctx.time - t) / SPINNER_FADE).clamp(0., 1.) as f32;
+                                        let v =
+                                            ((ctx.time - t) / SPINNER_FADE).clamp(0., 1.) as f32;
                                         1. - (1. - v).powi(3)
                                     });
                                     self.v.entered = ctx.time;
@@ -2155,7 +2428,10 @@ impl Desk {
                             }
                             let mut p = p;
                             if !self.extra.playlist_covers.is_empty() {
-                                apply_playlist_covers(Arc::make_mut(&mut p), &self.extra.playlist_covers);
+                                apply_playlist_covers(
+                                    Arc::make_mut(&mut p),
+                                    &self.extra.playlist_covers,
+                                );
                             }
                             let facets = if let Page::Home(h) = p.as_ref() {
                                 h.chips
@@ -2167,7 +2443,8 @@ impl Desk {
                                 Vec::new()
                             };
                             // A search shows folders too, so any of them can change it.
-                            let (library, any) = (r == Route::library(), matches!(r, Route::Library(_)));
+                            let (library, any) =
+                                (r == Route::library(), matches!(r, Route::Library(_)));
                             self.learn_heard(&p);
                             // The way back to the shelf that it was opened from.
                             let from = match self.pages.get(&r).map(|p| &**p) {
@@ -2341,7 +2618,12 @@ impl Desk {
                     ctx.request_repaint()
                 }
                 Event::Played(songs) => {
-                    for i in self.extra.played.iter_mut().filter(|i| i.artists.is_empty()) {
+                    for i in self
+                        .extra
+                        .played
+                        .iter_mut()
+                        .filter(|i| i.artists.is_empty())
+                    {
                         if let Some(t) = songs.iter().find(|t| t.uri == i.uri) {
                             i.artists = recent_item_from_track(t).artists
                         }
@@ -2379,7 +2661,11 @@ impl Desk {
                     }
                     if self.v.remote_tracks.len() > 400 {
                         let playing = self.v.connect.cluster.as_ref().map(|c| &c.player);
-                        let near: HashSet<_> = playing.into_iter().flat_map(|p| p.next.iter().chain([&p.track])).map(|t| &t.uri).collect();
+                        let near: HashSet<_> = playing
+                            .into_iter()
+                            .flat_map(|p| p.next.iter().chain([&p.track]))
+                            .map(|t| &t.uri)
+                            .collect();
                         self.v.remote_tracks.retain(|uri, _| near.contains(uri));
                     }
                 }
@@ -2406,7 +2692,9 @@ impl Desk {
                 Event::Person(username, person) => {
                     self.v.people.insert(username, person);
                 }
-                Event::Moods(chips) => (self.v.moods.chips, self.v.moods.since) = (chips, Some(Instant::now())),
+                Event::Moods(chips) => {
+                    (self.v.moods.chips, self.v.moods.since) = (chips, Some(Instant::now()))
+                }
                 Event::Tags(tags) => self.v.moods.tags.extend(tags),
                 Event::Ignored(Some(songs)) => {
                     self.v.ignored.get_or_insert_default().extend(songs);
@@ -2421,47 +2709,55 @@ impl Desk {
                         songs.remove(&uri);
                     }
                     if done {
-                        ctx.toast(Some(Icon::Check), if ignore { tr("Excluded from your taste profile") } else { tr("Included in your taste profile") })
+                        ctx.toast(
+                            Some(Icon::Check),
+                            if ignore {
+                                tr("Excluded from your taste profile")
+                            } else {
+                                tr("Included in your taste profile")
+                            },
+                        )
                     } else {
-                        ctx.toast(Some(Icon::Warning), tr("Couldn’t save changes. Refreshing from Spotify."))
+                        ctx.toast(
+                            Some(Icon::Warning),
+                            tr("Couldn’t save changes. Refreshing from Spotify."),
+                        )
                     }
                 }
-                Event::PersonChanged(username, name, change, done) => self.person_changed(ctx, username, &name, change, done),
-                Event::ProfileSaved(username, name, result) => {
-                    match result {
-                        Ok(()) => {
-                            for page in self.pages.values_mut() {
-                                match Arc::make_mut(page) {
-                                    Page::User(u)
-                                        if u.is_current_user || u.username == username =>
-                                    {
-                                        u.display_name = name.clone()
-                                    }
-                                    Page::Profile(p)
-                                        if p.username == username || p.username.is_empty() =>
-                                    {
-                                        p.display_name = name.clone()
-                                    }
-                                    _ => {}
+                Event::PersonChanged(username, name, change, done) => {
+                    self.person_changed(ctx, username, &name, change, done)
+                }
+                Event::ProfileSaved(username, name, result) => match result {
+                    Ok(()) => {
+                        for page in self.pages.values_mut() {
+                            match Arc::make_mut(page) {
+                                Page::User(u) if u.is_current_user || u.username == username => {
+                                    u.display_name = name.clone()
                                 }
+                                Page::Profile(p)
+                                    if p.username == username || p.username.is_empty() =>
+                                {
+                                    p.display_name = name.clone()
+                                }
+                                _ => {}
                             }
-                            self.v.menu = None;
-                            self.v.menu_exit = None;
-                            ctx.set_focus(None);
-                            ctx.toast(Some(Icon::Check), tr("Profile updated"));
-                            ctx.request_repaint();
                         }
-                        Err(()) => {
-                            if let Some(crate::menus::Menu::ProfileEdit { saving, error, .. }) =
-                                self.v.menu.as_mut()
-                            {
-                                *saving = false;
-                                *error = true;
-                            }
-                            ctx.request_repaint();
-                        }
+                        self.v.menu = None;
+                        self.v.menu_exit = None;
+                        ctx.set_focus(None);
+                        ctx.toast(Some(Icon::Check), tr("Profile updated"));
+                        ctx.request_repaint();
                     }
-                }
+                    Err(()) => {
+                        if let Some(crate::menus::Menu::ProfileEdit { saving, error, .. }) =
+                            self.v.menu.as_mut()
+                        {
+                            *saving = false;
+                            *error = true;
+                        }
+                        ctx.request_repaint();
+                    }
+                },
             }
         }
         self.art.trim(ctx);
@@ -2584,7 +2880,10 @@ impl Desk {
         // to be in that picture, and this runs before the frame is shown, so one more has to follow.
         let waits = css::apple() && self.v.player_rests < 2;
         if !waits {
-            let (to, has) = self.v.screen.step(self.v.fullscreen, w.fullscreen().is_some());
+            let (to, has) = self
+                .v
+                .screen
+                .step(self.v.fullscreen, w.fullscreen().is_some());
             self.v.fullscreen = has;
             if let Some(whole) = to {
                 #[cfg(not(target_os = "macos"))]
@@ -2598,17 +2897,28 @@ impl Desk {
 
 #[cfg(test)]
 mod tests {
-    use super::{iso, merge_search_history, restore_for_account, same_folder, seek_target, RecentItem};
+    use super::{
+        iso, merge_search_history, restore_for_account, same_folder, seek_target, RecentItem,
+    };
 
     #[test]
     fn folders_differ_by_case_only_where_the_system_says_so() {
         assert!(same_folder("/home/me/Music", "/home/me/Music"));
-        assert_eq!(same_folder("/home/me/Music", "/home/me/music"), cfg!(any(windows, target_os = "macos")));
+        assert_eq!(
+            same_folder("/home/me/Music", "/home/me/music"),
+            cfg!(any(windows, target_os = "macos"))
+        );
     }
 
     #[test]
     fn times_look_like_those_of_spotify() {
-        for (ms, text) in [(0, "1970-01-01T00:00:00Z"), (946_684_799_000, "1999-12-31T23:59:59Z"), (1_709_164_800_000, "2024-02-29T00:00:00Z"), (1_797_966_000_000, "2026-12-22T19:00:00Z"), (4_107_542_400_000, "2100-03-01T00:00:00Z")] {
+        for (ms, text) in [
+            (0, "1970-01-01T00:00:00Z"),
+            (946_684_799_000, "1999-12-31T23:59:59Z"),
+            (1_709_164_800_000, "2024-02-29T00:00:00Z"),
+            (1_797_966_000_000, "2026-12-22T19:00:00Z"),
+            (4_107_542_400_000, "2100-03-01T00:00:00Z"),
+        ] {
             assert_eq!(iso(ms), text);
         }
     }

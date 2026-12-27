@@ -33,7 +33,11 @@ fn field_color(hover: f32) -> Color {
 fn wave_bezel(ui: &mut Ui, r: &Response, a: Rect, hover: f32) -> (Rect, f32, Color) {
     if css::spotify() {
         let b = a.shrink(press(ui, r));
-        ui.painter().fill(b, 12., Color::hex(0x454545).lerp(Color::hex(0x616161), hover));
+        ui.painter().fill(
+            b,
+            12.,
+            Color::hex(0x454545).lerp(Color::hex(0x616161), hover),
+        );
         ui.painter().stroke(b, 12., 1., Color::white(0.12));
         return (b, 1., WHITE);
     }
@@ -45,7 +49,11 @@ fn wave_bezel(ui: &mut Ui, r: &Response, a: Rect, hover: f32) -> (Rect, f32, Col
 }
 /// Corners are rounder in glass.
 fn corner(r: f32) -> f32 {
-    if css::spotify() { r } else { r + 4. }
+    if css::spotify() {
+        r
+    } else {
+        r + 4.
+    }
 }
 
 /// Where the editor is.
@@ -60,13 +68,16 @@ fn green_button(ui: &mut Ui, key: impl Hash, a: Rect, label: &str, enabled: bool
     let (r, h) = hit(ui, key, a, label);
     let gel = PressEffect::update(ui.ctx, &r, enabled as u8 as f32);
     let bg = if !css::spotify() {
-        accent_color().lerp(WHITE, 0.2 * h).fade(if enabled { 1. } else { 0.3 })
+        accent_color()
+            .lerp(WHITE, 0.2 * h)
+            .fade(if enabled { 1. } else { 0.3 })
     } else if enabled {
         accent_color().lerp(Color::hex(0x3be478), h)
     } else {
         Color::hex(0x174c2c)
     };
-    ui.painter().fill(gel.rect, button_corner(gel.rect.height()), bg);
+    ui.painter()
+        .fill(gel.rect, button_corner(gel.rect.height()), bg);
     button_words(ui, a, &gel, label, None, 14., Weight::Bold, Color::BLACK);
     if r.hovered && !enabled {
         ui.ctx.cursor = Cursor::NotAllowed;
@@ -81,8 +92,13 @@ fn tool(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, label: &str, enabled: boo
     }
     let (r, h) = hit(ui, key, a, label);
     let gel = PressEffect::update(ui.ctx, &r, 1.);
-    ui.painter().fill(gel.rect, button_corner(gel.rect.height()), Color::white(0.1 * h));
-    ui.painter().icon(gel.rect.center(), 18. * gel.scale, i, MUTED.lerp(WHITE, h));
+    ui.painter().fill(
+        gel.rect,
+        button_corner(gel.rect.height()),
+        Color::white(0.1 * h),
+    );
+    ui.painter()
+        .icon(gel.rect.center(), 18. * gel.scale, i, MUTED.lerp(WHITE, h));
     if r.hovered {
         tooltip(ui.ctx, r.id, a, label);
     }
@@ -92,19 +108,43 @@ fn tool(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, label: &str, enabled: boo
 impl Desk {
     /// The place of the editor in the window `s`, right of `left`. `t` says how far it is open, and
     /// `full` how far it is expanded.
-    pub(crate) fn mix_place(&self, s: Rect, left: f32, (top, bottom): (f32, f32), t: f32, full: f32) -> Place {
+    pub(crate) fn mix_place(
+        &self,
+        s: Rect,
+        left: f32,
+        (top, bottom): (f32, f32),
+        t: f32,
+        full: f32,
+    ) -> Place {
         let gap = self.look.gap;
         let most = (s.width() - left - 3. * gap - 310.).clamp(NARROWEST, 560.);
-        let w = self.mixer.panel_width.unwrap_or(s.width() * 0.23).clamp(NARROWEST, most);
+        let w = self
+            .mixer
+            .panel_width
+            .unwrap_or(s.width() * 0.23)
+            .clamp(NARROWEST, most);
         let right = s.right() - gap;
         let docked = if css::spotify() {
-            Rect { min: vec2(right - w * t, top), max: vec2(right, bottom) }
+            Rect {
+                min: vec2(right - w * t, top),
+                max: vec2(right, bottom),
+            }
         } else {
             rect(s.right() - (w + gap) * t, top, w, bottom - top)
         };
-        let whole = Rect { min: vec2(gap, top), max: vec2(right, bottom) };
+        let whole = Rect {
+            min: vec2(gap, top),
+            max: vec2(right, bottom),
+        };
         let corner = |a: Vec2, b: Vec2| vec2(lerp(a.x, b.x, full), lerp(a.y, b.y, full));
-        Place { docked, now: Rect { min: corner(docked.min, whole.min), max: corner(docked.max, whole.max) }, most }
+        Place {
+            docked,
+            now: Rect {
+                min: corner(docked.min, whole.min),
+                max: corner(docked.max, whole.max),
+            },
+            most,
+        }
     }
 
     /// The gap left of the docked editor changes its width.
@@ -126,7 +166,12 @@ impl Desk {
     /// Buttons of the player open something else in place of the editor. That waits until the
     /// editor is closed, which asks first when there is something to lose.
     pub(crate) fn leave_mix(&mut self, ctx: &mut Context) {
-        if !self.mixer.editor.as_ref().is_some_and(|e| e.closing.is_none()) {
+        if !self
+            .mixer
+            .editor
+            .as_ref()
+            .is_some_and(|e| e.closing.is_none())
+        {
             return;
         }
         let action = match self.v.pane {
@@ -160,10 +205,18 @@ impl Desk {
         let open = editor.is_some();
         let expanded = editor.is_some_and(|e| e.expanded);
         let t = ctx
-            .animate_bool(Id::new("mix-panel-vis"), open, motion::tune(Move::Panel, Tuning::new(0.24, 1.)))
+            .animate_bool(
+                Id::new("mix-panel-vis"),
+                open,
+                motion::tune(Move::Panel, Tuning::new(0.24, 1.)),
+            )
             .clamp(0., 1.);
         let full = ctx
-            .animate_bool(Id::new("mix-panel-full"), expanded, motion::tune(Move::Panel, Tuning::new(0.26, 1.)))
+            .animate_bool(
+                Id::new("mix-panel-full"),
+                expanded,
+                motion::tune(Move::Panel, Tuning::new(0.26, 1.)),
+            )
             .clamp(0., 1.);
         let (t, full) = if self.extra.reduce {
             (u8::from(open) as f32, u8::from(expanded) as f32)
@@ -287,16 +340,32 @@ impl Desk {
         let mut title = tr("Edit transition");
         let room = (right - x - 8.).max(1.);
         let small = TextStyle::new(12.).weight(Weight::Bold);
-        let word = |ui: &mut Ui, s: &str| s.split(' ').map(|s| ui.ctx.measure(s, 12., Weight::Bold).x).fold(1., f32::max);
-        if word(ui, title) > room || ui.layout_text(title, &small.wrap(room)).size.y > ui.layout_text("A", &small).size.y * 2.5 {
+        let word = |ui: &mut Ui, s: &str| {
+            s.split(' ')
+                .map(|s| ui.ctx.measure(s, 12., Weight::Bold).x)
+                .fold(1., f32::max)
+        };
+        if word(ui, title) > room
+            || ui.layout_text(title, &small.wrap(room)).size.y
+                > ui.layout_text("A", &small).size.y * 2.5
+        {
             title = tr("Mix")
         }
         // Next to a page it has two lines.
         let lines = 1 + (ui.ctx.measure(title, 16., Weight::Bold).x > room) as usize;
         // A word is not broken.
-        let word = title.split(' ').map(|s| ui.ctx.measure(s, 16., Weight::Bold).x).fold(1., f32::max);
+        let word = title
+            .split(' ')
+            .map(|s| ui.ctx.measure(s, 16., Weight::Bold).x)
+            .fold(1., f32::max);
         let mut size = (16. * room / word * 0.99).clamp(12., 16.);
-        while size > 12. && ui.layout_text(title, &TextStyle::new(size).weight(Weight::Bold).wrap(room)).size.y > ui.ctx.measure("A", size, Weight::Bold).y * (lines as f32 + 0.5) {
+        while size > 12.
+            && ui
+                .layout_text(title, &TextStyle::new(size).weight(Weight::Bold).wrap(room))
+                .size
+                .y
+                > ui.ctx.measure("A", size, Weight::Bold).y * (lines as f32 + 0.5)
+        {
             size = (size - 0.5).max(12.)
         }
         let l = clamp(ui, title, size, Weight::Bold, room, lines);
@@ -307,7 +376,9 @@ impl Desk {
             e.expanded = false;
             self.go(Route::item(&e.list));
         }
-        let beta = (ui.ctx.measure(tr("Beta"), 11., Weight::Bold).x + 10.).ceil().max(36.);
+        let beta = (ui.ctx.measure(tr("Beta"), 11., Weight::Bold).x + 10.)
+            .ceil()
+            .max(36.);
         if room >= l.size.x + beta + 10. {
             let badge = rect(r.right() + 8., r.center().y - 8., beta, 16.);
             ui.painter().fill(badge, 4., accent_color());
@@ -337,7 +408,10 @@ impl Desk {
             return None;
         }
         let elapsed = local.position_ms.saturating_sub(blend.enter_ms) as f32;
-        Some((elapsed / blend.entered_ms([from, now].map(|uri| self.extra.paces.of(uri)))).clamp(0., 1.))
+        Some(
+            (elapsed / blend.entered_ms([from, now].map(|uri| self.extra.paces.of(uri))))
+                .clamp(0., 1.),
+        )
     }
 
     fn drive_preview(&mut self, ctx: &mut Context, e: &mut Editor) {

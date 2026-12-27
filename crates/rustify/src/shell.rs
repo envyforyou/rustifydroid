@@ -33,7 +33,11 @@ pub fn player_slide(ctx: &mut Context, open: bool) -> f32 {
     };
     let seen = ctx.get::<f64>(id.with("at"));
     // It starts with the first frame that knows of it, however long nothing moved before.
-    let elapsed = if s.velocity == 0. { (ctx.time - seen).min(1. / 60.) } else { ctx.time - seen };
+    let elapsed = if s.velocity == 0. {
+        (ctx.time - seen).min(1. / 60.)
+    } else {
+        ctx.time - seen
+    };
     let pace = if css::apple() { PLAYER_SLIDE } else { SLIDE };
     if s.step(target, ctx.tuning(pace), elapsed as f32) {
         ctx.request_repaint()
@@ -85,7 +89,12 @@ impl Desk {
             }
             ctx.set_focus(None)
         } else if self.v.artist_modal.is_some() {
-            if self.v.artist_modal.as_ref().is_some_and(|m| m.closing_at.is_none()) {
+            if self
+                .v
+                .artist_modal
+                .as_ref()
+                .is_some_and(|m| m.closing_at.is_none())
+            {
                 let now = ctx.time;
                 self.close_artist_modal(now);
             }
@@ -181,13 +190,20 @@ impl Desk {
     /// Makes the interface a step larger or smaller, or with 0 as large as usual.
     pub fn rescale(&mut self, ctx: &mut Context, by: i8) {
         let now = self.extra.zoom.clamp(-ZOOM_STEPS, ZOOM_STEPS);
-        let next = if by == 0 { 0 } else { (now + by).clamp(-ZOOM_STEPS, ZOOM_STEPS) };
+        let next = if by == 0 {
+            0
+        } else {
+            (now + by).clamp(-ZOOM_STEPS, ZOOM_STEPS)
+        };
         let room = ctx.screen.size() * (zoom(now) / zoom(next));
         // A tiled window can be smaller than the smallest one. The usual size and less still fit it.
         if by > 0 && next > 0 && (room.x < MIN_SIZE.0 || room.y < MIN_SIZE.1) {
             ctx.toast(Some(Icon::Info), tr(ZOOM_NEEDS_ROOM));
         } else if next != now {
-            ctx.set(Id::new("zoomed"), (ctx.time, if next > 0 { ctx.pixels_per_point } else { 0. }));
+            ctx.set(
+                Id::new("zoomed"),
+                (ctx.time, if next > 0 { ctx.pixels_per_point } else { 0. }),
+            );
             self.extra.zoom = next;
             self.save();
             ctx.request_repaint()
@@ -224,7 +240,12 @@ impl Desk {
         if self.pages.contains_key(&self.route) && self.v.wall_route.as_ref() != Some(&self.route) {
             self.v.wall_route = Some(self.route.clone())
         }
-        let p = self.v.wall_route.as_ref().and_then(|r| self.pages.get(r)).cloned();
+        let p = self
+            .v
+            .wall_route
+            .as_ref()
+            .and_then(|r| self.pages.get(r))
+            .cloned();
         let color = self
             .audio
             .now_playing
@@ -266,7 +287,10 @@ impl Desk {
         let skin = self.extra.skin.unwrap_or_default();
         css::set_skin(skin);
         if skin == Skin::Glass {
-            css::set_backdrop(self.extra.theme_choice("background") == "From the theme", true)
+            css::set_backdrop(
+                self.extra.theme_choice("background") == "From the theme",
+                true,
+            )
         }
         let from = Some((skin, css::active().sizes()));
         if self.v.look_from != from {
@@ -278,16 +302,34 @@ impl Desk {
         }
         self.look.apply(ctx);
         css::apply_to_context(ctx, ACCENT);
-        self.extra.glass().apply(ctx)
+        self.extra.glass().apply(ctx);
+        if cfg!(target_os = "android") {
+            // Flat glass avoids the multi-pass backdrop blur on mobile GPUs.
+            ctx.theme.flat = Some(Color::hex(0x17171f));
+        }
     }
     pub fn shell(&mut self, ctx: &mut Context, g: ImageId) {
         #[cfg(feature = "lab")]
         self.lab_keys(ctx);
         let show_news = self.begin(ctx);
         self.apply_look(ctx);
-        if css::spotify() {
+        if mobile::is_mobile(ctx) {
+            if css::spotify() {
+                let all = ctx.screen;
+                ctx.background()
+                    .fill(all, 0., css::active().bg_top.unwrap_or(Color::BLACK));
+            } else if cfg!(target_os = "android") {
+                let screen = ctx.screen;
+                let surface = ctx.theme.flat.unwrap_or(Color::hex(0x17171f));
+                ctx.background().fill(screen, 0., surface);
+            } else {
+                self.backdrop(ctx, g);
+            }
+            self.mobile_layout(ctx);
+        } else if css::spotify() {
             let all = ctx.screen;
-            ctx.background().fill(all, 0., css::active().bg_top.unwrap_or(Color::BLACK));
+            ctx.background()
+                .fill(all, 0., css::active().bg_top.unwrap_or(Color::BLACK));
             self.spotify_layout(ctx)
         } else if css::apple() {
             self.apple_layout(ctx)
@@ -304,16 +346,26 @@ impl Desk {
         let (t, s) = (self.look, ctx.screen);
         let gap = t.gap;
         self.v.library_typing = false;
-        let top = if self.v.fullscreen { gap } else { chrome::top_inset(42.) };
+        let top = if self.v.fullscreen {
+            gap
+        } else {
+            chrome::top_inset(42.)
+        };
         let side_open = self.v.pane != Pane::None;
         if side_open {
             self.v.last_pane = self.v.pane;
         }
         let editing = self.editing_mix();
-        let (mix_t, mix_full) = if editing { self.mix_panel_motion(ctx) } else { (0., 0.) };
+        let (mix_t, mix_full) = if editing {
+            self.mix_panel_motion(ctx)
+        } else {
+            (0., 0.)
+        };
         // Expanded, the editor has the window for itself and the player.
         let alone = mix_full >= 0.999;
-        let slide = |ctx: &mut Context, name: &str, on: bool| ctx.animate_bool(Id::new(name), on, SLIDE).clamp(0., 1.);
+        let slide = |ctx: &mut Context, name: &str, on: bool| {
+            ctx.animate_bool(Id::new(name), on, SLIDE).clamp(0., 1.)
+        };
         let pane = slide(ctx, "inspector", side_open);
         let most = s.width() - 3. * gap - 2. * GUTTER - PAGE_MIN;
         let inspector_max = inspector_max_for(most, gap, t.side);
@@ -323,7 +375,9 @@ impl Desk {
         let (edge, room) = self.fit_library(
             ctx,
             most,
-            side_open.then_some(inspector_w + gap).or_else(|| editing.then_some(t.side + gap)),
+            side_open
+                .then_some(inspector_w + gap)
+                .or_else(|| editing.then_some(t.side + gap)),
         );
         let fold = slide(ctx, "library-fold", self.v.rail);
         let away = slide(ctx, "library-away", self.v.fullscreen && self.v.expanded);
@@ -351,19 +405,38 @@ impl Desk {
         let inspector = rect(s.right() - (inspector_w + gap) * pane, top, inspector_w, h);
         let mix = self.mix_place(s, shelf.right(), (top, top + h), mix_t, mix_full);
         // In a small window it lies over the page, which would have no room left next to it.
-        let free = if editing { mix.docked.left().min(inspector.left()) } else { inspector.left() };
-        let right = if free - shelf.right() - 2. * gap < 310. { inspector.left() } else { free };
-        let area = Rect { min: vec2(shelf.right() + gap, s.top()), max: vec2(right - gap, s.bottom()) };
+        let free = if editing {
+            mix.docked.left().min(inspector.left())
+        } else {
+            inspector.left()
+        };
+        let right = if free - shelf.right() - 2. * gap < 310. {
+            inspector.left()
+        } else {
+            free
+        };
+        let area = Rect {
+            min: vec2(shelf.right() + gap, s.top()),
+            max: vec2(right - gap, s.bottom()),
+        };
         let page = area.shrink2(vec2(GUTTER, 0.));
 
         if away < 0.999 && !alone {
-            Panel::new("library", shelf).padding(0.).corner(t.radius).presence(1. - mix_full).show(ctx, |ui| {
-                ui.clip = ui.clip.intersect(shelf);
-                let opacity = ui.opacity;
-                ui.opacity = opacity * lang_alpha;
-                if fold > 0.5 { self.rail(ui) } else { self.shelf(ui) }
-                ui.opacity = opacity;
-            });
+            Panel::new("library", shelf)
+                .padding(0.)
+                .corner(t.radius)
+                .presence(1. - mix_full)
+                .show(ctx, |ui| {
+                    ui.clip = ui.clip.intersect(shelf);
+                    let opacity = ui.opacity;
+                    ui.opacity = opacity * lang_alpha;
+                    if fold > 0.5 {
+                        self.rail(ui)
+                    } else {
+                        self.shelf(ui)
+                    }
+                    ui.opacity = opacity;
+                });
             self.library_drop_target(ctx, shelf, t.radius);
         }
         self.library_edge(ctx, shelf, edge.filter(|_| mix_full < 0.001), room);
@@ -377,52 +450,108 @@ impl Desk {
             self.v.floating[4] = mix.now
         }
         if chrome > 0.001 {
-            let right = page.right().min(if editing { free - gap - GUTTER } else { page.right() });
-            self.toolbar(ctx, rect(page.left(), top, right - page.left(), TOOLBAR), chrome, lang_alpha)
+            let right = page.right().min(if editing {
+                free - gap - GUTTER
+            } else {
+                page.right()
+            });
+            self.toolbar(
+                ctx,
+                rect(page.left(), top, right - page.left(), TOOLBAR),
+                chrome,
+                lang_alpha,
+            )
         }
         if !alone {
             // The page ends below that line and dissolves there, so nothing runs into the search.
-            let body = Rect { min: vec2(page.left(), top + TOOLBAR), max: page.max };
+            let body = Rect {
+                min: vec2(page.left(), top + TOOLBAR),
+                max: page.max,
+            };
             let insets = (16., bar_h + gap + 20.);
-            self.content(ctx, body, chrome, insets, insets, (28., 72.), lang_alpha, lang_slide);
+            self.content(
+                ctx,
+                body,
+                chrome,
+                insets,
+                insets,
+                (28., 72.),
+                lang_alpha,
+                lang_slide,
+            );
         }
         self.v.page_targets = self.v.right_targets.len();
         self.dj.anchor = dj::NOWHERE;
         if expand < 0.999 {
             // Denser than other glass: bright covers scroll right below the times.
-            let dense = Material { dark_range: (0.05, 0.2), ..ctx.theme.thick };
-            Panel::new("player", bar).padding(0.).corner(t.radius).material(dense).presence(1. - expand).show(ctx, |ui| {
-                let opacity = ui.opacity;
-                ui.opacity = opacity * lang_alpha;
-                self.player_bar(ui, bar, small);
-                ui.opacity = opacity;
-            });
+            let dense = Material {
+                dark_range: (0.05, 0.2),
+                ..ctx.theme.thick
+            };
+            Panel::new("player", bar)
+                .padding(0.)
+                .corner(t.radius)
+                .material(dense)
+                .presence(1. - expand)
+                .show(ctx, |ui| {
+                    let opacity = ui.opacity;
+                    ui.opacity = opacity * lang_alpha;
+                    self.player_bar(ui, bar, small);
+                    ui.opacity = opacity;
+                });
         }
         if expand > 0.001 {
-            let area = |left: f32, right: f32| Rect { min: vec2(left, top), max: vec2(right, s.bottom() - gap) };
+            let area = |left: f32, right: f32| Rect {
+                min: vec2(left, top),
+                max: vec2(right, s.bottom() - gap),
+            };
             // The same once the library and the panel have come to rest.
-            let left = if self.v.fullscreen { 0. } else { gap + if self.v.rail { RAIL } else { self.library_width(room) } };
+            let left = if self.v.fullscreen {
+                0.
+            } else {
+                gap + if self.v.rail {
+                    RAIL
+                } else {
+                    self.library_width(room)
+                }
+            };
             let right = s.right() - if side_open { inspector_w + gap } else { 0. };
-            self.stage(ctx, area(page.left(), page.right()), area(left + gap + GUTTER, right - gap - GUTTER), expand)
+            self.stage(
+                ctx,
+                area(page.left(), page.right()),
+                area(left + gap + GUTTER, right - gap - GUTTER),
+                expand,
+            )
         }
         if editing && mix_t > 0.001 && expand < 0.999 {
             if mix_full < 0.001 && mix_t >= 0.999 {
                 self.mix_edge(ctx, &mix)
             }
             // Over the page it has to be easier to read than glass is.
-            let dense = Material { dark_range: (0.05, 0.16), ..ctx.theme.thick };
-            Panel::new("mix-panel", mix.now).padding(0.).corner(t.radius).material(dense).presence(1. - expand).show(ctx, |ui| {
-                ui.clip = ui.clip.intersect(mix.now);
-                self.mix_panel(ui)
-            });
+            let dense = Material {
+                dark_range: (0.05, 0.16),
+                ..ctx.theme.thick
+            };
+            Panel::new("mix-panel", mix.now)
+                .padding(0.)
+                .corner(t.radius)
+                .material(dense)
+                .presence(1. - expand)
+                .show(ctx, |ui| {
+                    ui.clip = ui.clip.intersect(mix.now);
+                    self.mix_panel(ui)
+                });
         }
         if pane > 0.001 {
-            Panel::new("inspector", inspector).padding(16.).corner(t.radius).show(ctx, |ui| {
-                let opacity = ui.opacity;
-                ui.opacity = opacity * lang_alpha;
-                self.inspector(ui);
-                ui.opacity = opacity;
-            });
+            Panel::new("inspector", inspector)
+                .padding(16.)
+                .corner(t.radius)
+                .show(ctx, |ui| {
+                    let opacity = ui.opacity;
+                    ui.opacity = opacity * lang_alpha;
+                    self.inspector(ui);
+                    ui.opacity = opacity;
+                });
         }
         self.inspector_edge(ctx, inspector, ins_edge, inspector_max);
         self.recent_searches(ctx);
@@ -435,21 +564,36 @@ impl Desk {
     /// Folds the library where the window has no room for it. `most` is what it may take while no
     /// side panel is open, and `side` what an open one takes away from that. Returns its edge,
     /// unless that is stuck, and the room there is for it.
-    pub fn fit_library(&mut self, ctx: &mut Context, most: f32, side: Option<f32>) -> (Option<Response>, f32) {
+    pub fn fit_library(
+        &mut self,
+        ctx: &mut Context,
+        most: f32,
+        side: Option<f32>,
+    ) -> (Option<Response>, f32) {
         let (room, side_open) = (most - side.unwrap_or(0.), side.is_some());
         // Zoom leaves the smallest window a hair short of its size.
         let fits = room > SHELF_MIN - 0.5;
         self.v.library_stuck = most <= SHELF_MIN - 0.5;
         // What is opened by hand in a narrow window folds again with the next wide one.
-        self.v.library_narrow = ctx.screen.width() < if side_open { NARROW_WITH_PANE } else { NARROW };
+        self.v.library_narrow =
+            ctx.screen.width() < if side_open { NARROW_WITH_PANE } else { NARROW };
         self.v.library_open &= self.v.library_narrow;
         let edge = (fits && !self.v.fullscreen).then(|| self.pull_library(ctx, room));
-        self.v.rail = !fits || if self.v.library_narrow { !self.v.library_open } else { self.extra.compact };
+        self.v.rail = !fits
+            || if self.v.library_narrow {
+                !self.v.library_open
+            } else {
+                self.extra.compact
+            };
         (edge, room)
     }
     /// Width of the library when it is open.
     pub fn library_width(&self, room: f32) -> f32 {
-        let w = if self.extra.library_width > 0. { self.extra.library_width } else { self.look.side };
+        let w = if self.extra.library_width > 0. {
+            self.extra.library_width
+        } else {
+            self.look.side
+        };
         w.clamp(SHELF_MIN, room.max(SHELF_MIN))
     }
     /// Width of the inspector when it is open.
@@ -460,7 +604,13 @@ impl Desk {
     pub fn pull_inspector(&mut self, ctx: &mut Context, max: f32) -> Response {
         let id = Id::new("inspector-edge");
         let layer = ctx.layer(id, Order::Bar);
-        let r = ctx.interact(id, self.v.inspector_edge, Rect::EVERYTHING, layer, Sense::Drag);
+        let r = ctx.interact(
+            id,
+            self.v.inspector_edge,
+            Rect::EVERYTHING,
+            layer,
+            Sense::Drag,
+        );
         let now = self.inspector_width(max);
         let mut to = ctx.take_access_number(id).map(|w| w as f32);
         if r.pressed {
@@ -490,26 +640,51 @@ impl Desk {
         r
     }
     /// The gap between the page and the inspector. Shows a grip matching the library edge.
-    pub fn inspector_edge(&mut self, ctx: &mut Context, inspector: Rect, r: Option<Response>, max: f32) {
+    pub fn inspector_edge(
+        &mut self,
+        ctx: &mut Context,
+        inspector: Rect,
+        r: Option<Response>,
+        max: f32,
+    ) {
         let gap = self.look.gap;
         // The sheet of Music has no gap, and next to it is the scroll bar of the page.
         let sheet = css::apple();
         let (out, inside) = if sheet { (3., 5.) } else { (gap, 4.) };
-        let a = rect(inspector.left() - out, inspector.top(), out + inside, inspector.height());
+        let a = rect(
+            inspector.left() - out,
+            inspector.top(),
+            out + inside,
+            inspector.height(),
+        );
         self.v.inspector_edge = if r.is_some() { a } else { Rect::default() };
         let Some(r) = r else { return };
         let layer = ctx.layer(r.id, Order::Bar);
         let mut ui = Ui::new(ctx, layer, r.id, a);
-        let t = ui.ctx.animate_bool(r.id.with("hover"), r.hovered || r.held, Tuning::SNAP);
+        let t = ui
+            .ctx
+            .animate_bool(r.id.with("hover"), r.hovered || r.held, Tuning::SNAP);
         let tall = (a.height() - 2. * self.look.radius).max(0.);
         let line = Rect::from_center_size(
-            vec2(inspector.left() - if sheet { 0. } else { gap * 0.5 }, a.center().y),
+            vec2(
+                inspector.left() - if sheet { 0. } else { gap * 0.5 },
+                a.center().y,
+            ),
             vec2(3., lerp(44f32.min(tall), tall, t)),
         );
-        ui.painter().fill(line, Corner::Capsule, Color::white(lerp(if sheet { 0. } else { 0.16 }, 0.32, t)));
+        ui.painter().fill(
+            line,
+            Corner::Capsule,
+            Color::white(lerp(if sheet { 0. } else { 0.16 }, 0.32, t)),
+        );
         ui.focus_ring(r.id, line, 5.);
         if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Slider, a) {
-            n.label(tr("Panel width")).numeric(inspector.width().into(), INSPECTOR_MIN.into(), max.into(), None);
+            n.label(tr("Panel width")).numeric(
+                inspector.width().into(),
+                INSPECTOR_MIN.into(),
+                max.into(),
+                None,
+            );
         }
         ui.focusable(r.id)
     }
@@ -518,7 +693,13 @@ impl Desk {
     fn pull_library(&mut self, ctx: &mut Context, room: f32) -> Response {
         let id = Id::new("library-edge");
         let layer = ctx.layer(id, Order::Bar);
-        let r = ctx.interact(id, self.v.library_edge, Rect::EVERYTHING, layer, Sense::Drag);
+        let r = ctx.interact(
+            id,
+            self.v.library_edge,
+            Rect::EVERYTHING,
+            layer,
+            Sense::Drag,
+        );
         let (folded, open) = (self.v.rail, self.library_width(room));
         let now = if folded { RAIL } else { open };
         // Opening it is not a wish for the width it happens to have in this window.
@@ -535,7 +716,8 @@ impl Desk {
         } else if r.released && (self.v.library_pull - self.v.library_grabbed).abs() < 2. {
             fold = edge_folds
         }
-        if r.focused && folded && (ctx.input.take_key(Key::Right) || ctx.input.take_key(Key::Enter)) {
+        if r.focused && folded && (ctx.input.take_key(Key::Right) || ctx.input.take_key(Key::Enter))
+        {
             unfold = true
         } else if r.focused && edge_folds && ctx.input.take_key(Key::Enter) {
             fold = true
@@ -544,7 +726,11 @@ impl Desk {
                 to = Some(now + 20.)
             } else if ctx.input.take_key(Key::Left) {
                 // A step below the narrowest is as far as the covers.
-                to = Some(if now > SHELF_MIN { (now - 20.).max(SHELF_MIN) } else { RAIL })
+                to = Some(if now > SHELF_MIN {
+                    (now - 20.).max(SHELF_MIN)
+                } else {
+                    RAIL
+                })
             }
         }
         if let Some(w) = to {
@@ -570,19 +756,42 @@ impl Desk {
         let Some(r) = r else { return };
         let layer = ctx.layer(r.id, Order::Bar);
         let mut ui = Ui::new(ctx, layer, r.id, a);
-        let t = ui.ctx.animate_bool(r.id.with("hover"), r.hovered || r.held, Tuning::SNAP);
+        let t = ui
+            .ctx
+            .animate_bool(r.id.with("hover"), r.hovered || r.held, Tuning::SNAP);
         // In glass a short grip is always there: nothing else folds and opens the library.
         let (rest, faint) = if css::spotify() { (1., 0.) } else { (t, 0.16) };
         let tall = a.height() - 2. * self.look.radius;
-        let line = Rect::from_center_size(vec2(shelf.right() + gap * 0.5, a.center().y), vec2(3., lerp(44f32.min(tall), tall, rest)));
-        ui.painter().fill(line, Corner::Capsule, Color::white(lerp(faint, 0.32, t)));
+        let line = Rect::from_center_size(
+            vec2(shelf.right() + gap * 0.5, a.center().y),
+            vec2(3., lerp(44f32.min(tall), tall, rest)),
+        );
+        ui.painter()
+            .fill(line, Corner::Capsule, Color::white(lerp(faint, 0.32, t)));
         ui.focus_ring(r.id, line, 5.);
-        if let Some(p) = r.pointer.filter(|_| r.hovered && !r.held && (self.v.rail || !css::spotify())) {
-            let label = if self.v.rail { tr("Open library") } else { tr("Show covers only") };
-            beside(&mut ui, r.id, Rect::from_center_size(vec2(line.right(), p.y), Vec2::ZERO), label)
+        if let Some(p) = r
+            .pointer
+            .filter(|_| r.hovered && !r.held && (self.v.rail || !css::spotify()))
+        {
+            let label = if self.v.rail {
+                tr("Open library")
+            } else {
+                tr("Show covers only")
+            };
+            beside(
+                &mut ui,
+                r.id,
+                Rect::from_center_size(vec2(line.right(), p.y), Vec2::ZERO),
+                label,
+            )
         }
         if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Slider, a) {
-            n.label(tr("Library width")).numeric(shelf.width().into(), RAIL.into(), room.into(), None);
+            n.label(tr("Library width")).numeric(
+                shelf.width().into(),
+                RAIL.into(),
+                room.into(),
+                None,
+            );
         }
         ui.focusable(r.id)
     }
@@ -631,13 +840,15 @@ impl Desk {
         if let Some(m) = self.v.cover_morph.clone() {
             let ready = p.is_some();
             let x = if m.at >= 0. {
-                ((ctx.time - m.at).max(0.) / motion::secs(Move::Page, MORPH_DURATION)).clamp(0., 1.) as f32
+                ((ctx.time - m.at).max(0.) / motion::secs(Move::Page, MORPH_DURATION)).clamp(0., 1.)
+                    as f32
             } else {
                 0.
             };
             let fade = if ready {
                 if self.v.page_in_at > 0. {
-                    ((ctx.time - self.v.page_in_at) / motion::secs(Move::Page, MORPH_DURATION)).clamp(0., 1.) as f32
+                    ((ctx.time - self.v.page_in_at) / motion::secs(Move::Page, MORPH_DURATION))
+                        .clamp(0., 1.) as f32
                 } else {
                     x
                 }
@@ -659,10 +870,15 @@ impl Desk {
         } else if self.v.entered < 0. {
             1.
         } else {
-            (1. - ((ctx.time - self.v.entered) as f32 / motion::secs(Move::Page, PAGE_FADE) as f32).clamp(0., 1.)).powi(3)
+            (1. - ((ctx.time - self.v.entered) as f32 / motion::secs(Move::Page, PAGE_FADE) as f32)
+                .clamp(0., 1.))
+            .powi(3)
         };
         let slide = match transition {
-            Transition::Slide(_) | Transition::SlideX(_) | Transition::Morph | Transition::Unfold
+            Transition::Slide(_)
+            | Transition::SlideX(_)
+            | Transition::Morph
+            | Transition::Unfold
                 if !ctx.theme.reduce_motion =>
             {
                 if self.v.transition_at < 0. {
@@ -678,7 +894,9 @@ impl Desk {
                     Transition::Unfold => UNFOLD,
                     _ => 0.24,
                 };
-                let x = ((ctx.time - self.v.transition_at).max(0.) as f32 / motion::secs(Move::Page, long) as f32).clamp(0., 1.);
+                let x = ((ctx.time - self.v.transition_at).max(0.) as f32
+                    / motion::secs(Move::Page, long) as f32)
+                    .clamp(0., 1.);
                 let ease_out = |v: f32| {
                     let v = v.clamp(0., 1.);
                     1. - (1. - v).powi(3)
@@ -727,7 +945,14 @@ impl Desk {
                 inn,
                 1. - out,
             ),
-            None => (0., 0., 0., 0., 1., if holds { self.v.apple.held } else { 0. }),
+            None => (
+                0.,
+                0.,
+                0.,
+                0.,
+                1.,
+                if holds { self.v.apple.held } else { 0. },
+            ),
         };
         // A page that opens from a card comes in from the side, under the flying cover.
         if matches!(transition, Transition::Morph) && slide.is_some() {
@@ -744,8 +969,13 @@ impl Desk {
         }
         // One that had to load comes in when it is there, though the way to it is over.
         let page_in = if slide.is_some() && self.v.page_in_at > 0. {
-            let long = if matches!(transition, Transition::Morph) { MORPH_DURATION } else { PAGE_FADE };
-            let v = ((ctx.time - self.v.page_in_at) / motion::secs(Move::Page, long)).clamp(0., 1.) as f32;
+            let long = if matches!(transition, Transition::Morph) {
+                MORPH_DURATION
+            } else {
+                PAGE_FADE
+            };
+            let v = ((ctx.time - self.v.page_in_at) / motion::secs(Move::Page, long)).clamp(0., 1.)
+                as f32;
             if v < 1. {
                 ctx.request_repaint();
             }
@@ -761,15 +991,25 @@ impl Desk {
         }
         let hero = Self::hero_slot(body, insets.0);
         let hero = Rect::from_min_size(hero.snap(ppp).min, hero.size());
-        let (old_by, new_by) = (vec2(whole(old_dx), whole(old_dy)), vec2(whole(new_dx), whole(new_dy + lang_slide)));
+        let (old_by, new_by) = (
+            vec2(whole(old_dx), whole(old_dy)),
+            vec2(whole(new_dx), whole(new_dy + lang_slide)),
+        );
         let mut page_scroll = 0.;
         // Between the library and the page a cover flies over the glass, not under it.
-        let over = self.v.cover_morph.as_ref().is_some_and(|m| [m.from, m.to].iter().any(|r| r.width() > 1. && r.left() < body.left() - GUTTER));
+        let over = self.v.cover_morph.as_ref().is_some_and(|m| {
+            [m.from, m.to]
+                .iter()
+                .any(|r| r.width() > 1. && r.left() < body.left() - GUTTER)
+        });
         region(ctx, "content", body, |ui| {
             let clip = if css::apple() {
                 // Below the sheet shelves go on.
                 let b = body.expand2(vec2(apple::PAD, 0.));
-                Rect { max: vec2(b.right().max(ui.ctx.screen.right()), b.bottom()), ..b }
+                Rect {
+                    max: vec2(b.right().max(ui.ctx.screen.right()), b.bottom()),
+                    ..b
+                }
             } else if !css::spotify() {
                 body.expand(42.)
             } else if matches!(&self.route, Route::Search(q) if !q.is_empty()) {
@@ -783,12 +1023,16 @@ impl Desk {
                 self.v.prev_page = None;
                 self.v.prev_route = None;
             }
-            let old = (body.translate(old_by), (if holds { chrome } else { (1. - t) * chrome } * old_a).clamp(0., 1.));
+            let old = (
+                body.translate(old_by),
+                (if holds { chrome } else { (1. - t) * chrome } * old_a).clamp(0., 1.),
+            );
             if (slide.is_some() || holds) && !landing {
                 self.old_page(ui, old, old_insets, fade, holds);
                 if holds && old_a > 0.001 && old_a < 0.999 && !ui.ctx.theme.reduce_motion {
                     ui.opacity = chrome;
-                    ui.painter().fill(clip, 0., Color::black(0.22 * (1. - old_a) * old_a))
+                    ui.painter()
+                        .fill(clip, 0., Color::black(0.22 * (1. - old_a) * old_a))
                 }
             }
             ui.opacity = (1. - t) * chrome * slide_a * page_in * lang_alpha;
@@ -810,18 +1054,36 @@ impl Desk {
                 self.draw_cover_morph(ui, Some(body), hero, p.is_some(), page_scroll, new_by)
             }
             if !self.v.fullscreen {
-                chrome::cover_title_bar(ui, if css::apple() { apple::TOP } else { chrome::top_inset(0.) })
+                chrome::cover_title_bar(
+                    ui,
+                    if css::apple() {
+                        apple::TOP
+                    } else {
+                        chrome::top_inset(0.)
+                    },
+                )
             }
         });
         if over {
             let id = Id::new("flying-cover");
             let (layer, all) = (ctx.layer(id, Order::Window), ctx.screen);
-            self.draw_cover_morph(&mut Ui::new(ctx, layer, id, all), None, hero, p.is_some(), page_scroll, new_by)
+            self.draw_cover_morph(
+                &mut Ui::new(ctx, layer, id, all),
+                None,
+                hero,
+                p.is_some(),
+                page_scroll,
+                new_by,
+            )
         }
         let spinner_alpha = if css::apple() {
             // Quick pages come without it, and it never lies on one.
             self.v.loading_done = None;
-            match self.v.loading_since.filter(|_| p.is_none() && !(holds && self.turns_page())) {
+            match self
+                .v
+                .loading_since
+                .filter(|_| p.is_none() && !(holds && self.turns_page()))
+            {
                 Some(since) => {
                     let v = ((ctx.time - since - 0.35) / SPINNER_FADE).clamp(0., 1.) as f32;
                     if v < 1. {
@@ -858,7 +1120,8 @@ impl Desk {
             let mut spin_body = body;
             if css::apple() {
                 let right = self.v.apple.sheet - apple::PAD;
-                if self.v.apple.sheet > 0. && spin_body.left() < right && spin_body.right() > right {
+                if self.v.apple.sheet > 0. && spin_body.left() < right && spin_body.right() > right
+                {
                     spin_body.max.x = right.max(spin_body.left() + 80.);
                 }
             }
@@ -868,8 +1131,17 @@ impl Desk {
         }
     }
     /// The page that is left, while it goes. One that waits for the next (`holds`) can still be used.
-    fn old_page(&mut self, ui: &mut Ui, (mut body, opacity): (Rect, f32), insets: (f32, f32), fade: (f32, f32), holds: bool) {
-        let Some(route) = self.v.prev_route.clone().filter(|_| opacity > 0.001) else { return };
+    fn old_page(
+        &mut self,
+        ui: &mut Ui,
+        (mut body, opacity): (Rect, f32),
+        insets: (f32, f32),
+        fade: (f32, f32),
+        holds: bool,
+    ) {
+        let Some(route) = self.v.prev_route.clone().filter(|_| opacity > 0.001) else {
+            return;
+        };
         let page = self.v.prev_page.clone();
         if page.is_none() && !route.is_local() && apple::Place::of(&route).is_none() {
             return;
@@ -881,7 +1153,8 @@ impl Desk {
         ui.add_enabled(bright, |ui| {
             ui.opacity = opacity / if bright { 1. } else { OFF };
             self.v.rendering_old = true;
-            self.v.apple.held_scroll = self.page_view(ui, &route, page.as_deref(), body, insets, fade);
+            self.v.apple.held_scroll =
+                self.page_view(ui, &route, page.as_deref(), body, insets, fade);
             self.v.rendering_old = false;
         });
         if css::apple() {
@@ -893,10 +1166,18 @@ impl Desk {
         let submit = ui.ctx.input.key(Key::Enter) && !self.dj.editing && self.v.menu.is_none();
         // The icon and the margins of the field take 50 points.
         // The field makes a long one a little smaller before it has to be cut.
-        let short = fitted(ui, hint, &TextStyle::new(ui.ctx.theme.body_size * 0.84), w - 50.);
+        let short = fitted(
+            ui,
+            hint,
+            &TextStyle::new(ui.ctx.theme.body_size * 0.84),
+            w - 50.,
+        );
         let hint = short.as_ref().map_or(hint, |t| t.as_str());
         let submit = !self.pick_suggestion(ui.ctx) && submit;
-        let field = TextEdit::new(&mut self.v.query).search().hint(hint).width(w);
+        let field = TextEdit::new(&mut self.v.query)
+            .search()
+            .hint(hint)
+            .width(w);
         let r = ui.add(if css::apple() { field.bare() } else { field });
         ui.ctx.access_label(r.id, tr("Search"));
         (self.v.search_rect, self.v.search_id) = (r.rect, Some(r.id));
@@ -914,7 +1195,13 @@ impl Desk {
         }
         // Where the field got the keyboard with its page, the list of what was searched would only
         // cover that page. It comes with a click.
-        let asked = if css::apple() { r.focused && ui.ctx.input.pressed && ui.ctx.input.pointer.is_some_and(|p| r.rect.contains(p)) } else { r.focused && !had };
+        let asked = if css::apple() {
+            r.focused
+                && ui.ctx.input.pressed
+                && ui.ctx.input.pointer.is_some_and(|p| r.rect.contains(p))
+        } else {
+            r.focused && !had
+        };
         if asked && self.v.query.trim().is_empty() {
             self.v.search_history_open = true;
             self.refresh_history(ui.ctx.time, false)
@@ -943,7 +1230,8 @@ impl Desk {
                 self.v.suggest_at = None;
                 self.jobs.suggest(typed)
             } else {
-                ui.ctx.request_repaint_after(Duration::from_secs_f64(at - ui.ctx.time))
+                ui.ctx
+                    .request_repaint_after(Duration::from_secs_f64(at - ui.ctx.time))
             }
         }
         // Enter takes the keyboard from the field before this sees it. Tab has taken it to the recent
@@ -982,7 +1270,10 @@ impl Desk {
         if !self.v.suggest_open || !self.v.searching {
             return false;
         }
-        let (words, items) = (self.v.suggestions.words.len(), self.v.suggestions.items.len());
+        let (words, items) = (
+            self.v.suggestions.words.len(),
+            self.v.suggestions.items.len(),
+        );
         let all = words + items;
         if ctx.input.take_key(Key::Down) && all > 0 {
             self.v.suggest_pick = Some(self.v.suggest_pick.map_or(0, |n| (n + 1).min(all - 1)))
@@ -990,7 +1281,11 @@ impl Desk {
         if ctx.input.take_key(Key::Up) {
             self.v.suggest_pick = self.v.suggest_pick.and_then(|n| n.checked_sub(1))
         }
-        let Some(n) = self.v.suggest_pick.filter(|n| *n < all && ctx.input.key(Key::Enter)) else {
+        let Some(n) = self
+            .v
+            .suggest_pick
+            .filter(|n| *n < all && ctx.input.key(Key::Enter))
+        else {
             return false;
         };
         if n < words {
@@ -1012,7 +1307,9 @@ impl Desk {
             return self.go(Route::Search(item.title));
         };
         let round = item.kind == EntityKind::Artist;
-        if !from.is_some_and(|from| self.morph_open_overlay(route.clone(), item.art, round, Icon::Music, from)) {
+        if !from.is_some_and(|from| {
+            self.morph_open_overlay(route.clone(), item.art, round, Icon::Music, from)
+        }) {
             self.go(route)
         }
     }
@@ -1026,21 +1323,44 @@ impl Desk {
         let typing = self.v.suggest_open && !self.v.query.trim().is_empty();
         let some = !self.v.suggestions.words.is_empty() || !self.v.suggestions.items.is_empty();
         let open = self.v.search_history_open || typing && some;
-        let t = ctx.animate_bool(id, open, motion::tune(Move::Menus, Tuning::SNAP)).clamp(0., 1.);
+        let t = ctx
+            .animate_bool(id, open, motion::tune(Move::Menus, Tuning::SNAP))
+            .clamp(0., 1.);
         if t <= 0.001 && !open {
             return;
         }
         // It keeps what it says while it goes away.
-        let hints = if open { typing } else { ctx.get(id.with("hints")) };
+        let hints = if open {
+            typing
+        } else {
+            ctx.get(id.with("hints"))
+        };
         ctx.set(id.with("hints"), hints);
         let (words, items) = if hints {
-            (self.v.suggestions.words.clone(), self.v.suggestions.items.clone())
+            (
+                self.v.suggestions.words.clone(),
+                self.v.suggestions.items.clone(),
+            )
         } else {
-            (Vec::new(), self.history_items().into_iter().map(|i| (i, false)).collect())
+            (
+                Vec::new(),
+                self.history_items()
+                    .into_iter()
+                    .map(|i| (i, false))
+                    .collect(),
+            )
         };
         let head = if hints { 0. } else { 34. };
-        let block = if words.is_empty() { 0. } else { words.len() as f32 * WORD + 10. };
-        let tall = 5. + head + block + items.len() as f32 * THING + if items.is_empty() && !hints { 34. } else { 3. };
+        let block = if words.is_empty() {
+            0.
+        } else {
+            words.len() as f32 * WORD + 10.
+        };
+        let tall = 5.
+            + head
+            + block
+            + items.len() as f32 * THING
+            + if items.is_empty() && !hints { 34. } else { 3. };
         let field = self.v.search_rect;
         let top = field.bottom() + 6.;
         // It ends above the player.
@@ -1051,25 +1371,50 @@ impl Desk {
         let panel = rect(left, top, wide, tall.min(room));
         if open {
             let i = &ctx.input;
-            let outside = i.pressed && i.pointer.is_some_and(|p| !panel.contains(p) && !field.contains(p));
+            let outside = i.pressed
+                && i.pointer
+                    .is_some_and(|p| !panel.contains(p) && !field.contains(p));
             let left = !self.v.searching && !i.down && !i.pressed && !i.released;
             if outside || left || !i.focused || self.v.fullscreen {
                 (self.v.search_history_open, self.v.suggest_open) = (false, false)
             }
         }
-        let typed = if hints { self.v.suggestions.query.clone() } else { String::new() };
+        let typed = if hints {
+            self.v.suggestions.query.clone()
+        } else {
+            String::new()
+        };
         let pick = self.v.suggest_pick.filter(|_| hints);
         let loading = self.v.history_loading;
         let (mut word, mut thing, mut gone, mut clear) = (None, None, None, false);
         // What is typed already stands out from the rest.
         let split = |ui: &mut Ui, a: Rect, s: &str| -> f32 {
-            let same = s.get(..typed.len()).filter(|x| !x.is_empty() && x.to_lowercase() == typed.to_lowercase() && x.chars().next().map(char::is_uppercase) == typed.chars().next().map(char::is_uppercase));
+            let same = s.get(..typed.len()).filter(|x| {
+                !x.is_empty()
+                    && x.to_lowercase() == typed.to_lowercase()
+                    && x.chars().next().map(char::is_uppercase)
+                        == typed.chars().next().map(char::is_uppercase)
+            });
             let (first, rest) = s.split_at(same.map_or(s.len(), str::len));
             let whole = ui.ctx.measure(s, 13., Weight::Medium).x.min(a.width());
-            text(ui, a, if rest.is_empty() { s } else { first }, 13., Weight::Medium, WHITE);
+            text(
+                ui,
+                a,
+                if rest.is_empty() { s } else { first },
+                13.,
+                Weight::Medium,
+                WHITE,
+            );
             if !rest.is_empty() {
                 let x = ui.ctx.measure(first, 13., Weight::Medium).x;
-                text(ui, sub(a, x, 0., a.width() - x, a.height()), rest, 13., Weight::Medium, MUTED)
+                text(
+                    ui,
+                    sub(a, x, 0., a.width() - x, a.height()),
+                    rest,
+                    13.,
+                    Weight::Medium,
+                    MUTED,
+                )
             }
             whole
         };
@@ -1084,93 +1429,182 @@ impl Desk {
             shadow_y: 8.,
             ..Material::blur(ctx.theme.thick.blur)
         };
-        Panel::new("search-list", panel).presence(t).order(Order::Window).padding(0.).corner(10.).material(plain).show(ctx, |ui| {
-            ui.painter().stroke(panel, 10., 1., Color::white(0.17));
-            ui.enabled = open;
-            ui.spacing = 0.;
-            let line = |ui: &mut Ui, b: Rect, y: f32| ui.painter().fill(sub(b, EDGE, y, b.width() - 2. * EDGE, 1.), 0., Color::white(0.2));
-            if !hints {
-                let b = row(ui, head + 5.);
-                text(ui, sub(b, EDGE, 8., b.width() - 120., 22.), tr("Recent searches"), 13., Weight::Bold, WHITE);
-                if !items.is_empty() {
-                    let w = ui.ctx.measure(tr("Clear"), 13., Weight::Regular).x + 1.;
-                    clear = link_text_ex(ui, "clear", sub(b, b.width() - EDGE - w, 8., w, 22.), tr("Clear"), 13., Weight::Regular, MUTED).0
-                }
-                if items.is_empty() {
-                    let w = ui.available_width() - 2. * EDGE;
-                    let l = clamp(ui, if loading { tr("Loading…") } else { tr("What you open from the search shows up here") }, 13., Weight::Regular, w, 2);
-                    let b = row(ui, l.size.y + 14.);
-                    ui.painter().text(b.min + vec2(EDGE, 3.), &l, MUTED)
-                }
-            }
-            let h = ui.available_height();
-            ScrollArea::new().id("list").height(h).fade(10., 18.).show(ui, |ui| {
+        Panel::new("search-list", panel)
+            .presence(t)
+            .order(Order::Window)
+            .padding(0.)
+            .corner(10.)
+            .material(plain)
+            .show(ctx, |ui| {
+                ui.painter().stroke(panel, 10., 1., Color::white(0.17));
+                ui.enabled = open;
                 ui.spacing = 0.;
-                // The arrow keys show it as the pointer does.
-                let back = |ui: &mut Ui, id: Id, a: Rect, on: bool| {
-                    let near = ui.ctx.input.pointer.is_some_and(|p| a.contains(p) && ui.clip.contains(p));
-                    let h = ui.ctx.animate_bool(id.with("inside"), near || on, Tuning::SNAP).clamp(0., 1.);
-                    ui.painter().fill(a, 8., Color::white(0.1 * h));
-                    h
+                let line = |ui: &mut Ui, b: Rect, y: f32| {
+                    ui.painter().fill(
+                        sub(b, EDGE, y, b.width() - 2. * EDGE, 1.),
+                        0.,
+                        Color::white(0.2),
+                    )
                 };
-                if !words.is_empty() {
-                    ui.space(5.);
-                    for (n, s) in words.iter().enumerate() {
-                        let b = row(ui, WORD);
-                        let (r, _) = hit(ui, ("word", n), b, s);
-                        back(ui, r.id, b.shrink2(vec2(6., 0.)), pick == Some(n));
-                        ui.painter().icon(vec2(b.left() + 23., b.center().y), 14., Icon::Search, MUTED);
-                        split(ui, sub(b, 38., 0., b.width() - 38. - EDGE, WORD), s);
-                        if r.clicked() {
-                            word = Some(s.clone())
-                        }
-                    }
-                    let b = row(ui, 5.);
+                if !hints {
+                    let b = row(ui, head + 5.);
+                    text(
+                        ui,
+                        sub(b, EDGE, 8., b.width() - 120., 22.),
+                        tr("Recent searches"),
+                        13.,
+                        Weight::Bold,
+                        WHITE,
+                    );
                     if !items.is_empty() {
-                        line(ui, b, 4.)
+                        let w = ui.ctx.measure(tr("Clear"), 13., Weight::Regular).x + 1.;
+                        clear = link_text_ex(
+                            ui,
+                            "clear",
+                            sub(b, b.width() - EDGE - w, 8., w, 22.),
+                            tr("Clear"),
+                            13.,
+                            Weight::Regular,
+                            MUTED,
+                        )
+                        .0
+                    }
+                    if items.is_empty() {
+                        let w = ui.available_width() - 2. * EDGE;
+                        let l = clamp(
+                            ui,
+                            if loading {
+                                tr("Loading…")
+                            } else {
+                                tr("What you open from the search shows up here")
+                            },
+                            13.,
+                            Weight::Regular,
+                            w,
+                            2,
+                        );
+                        let b = row(ui, l.size.y + 14.);
+                        ui.painter().text(b.min + vec2(EDGE, 3.), &l, MUTED)
                     }
                 }
-                for (n, (item, rated)) in items.iter().enumerate() {
-                    let b = row(ui, THING);
-                    if !b.intersects(&ui.clip) {
-                        continue;
-                    }
-                    let title = item_title(&item.uri, &item.title);
-                    let (r, _) = hit(ui, ("thing", &item.uri), b, title);
-                    let h = back(ui, r.id, Rect { min: b.min + vec2(6., 3.), max: b.max - vec2(6., 3.) }, pick == Some(words.len() + n));
-                    let person = item.uri.starts_with("spotify:user:");
-                    let round = item.kind == EntityKind::Artist || person || item.uri.starts_with("spotify:author:");
-                    let art = sub(b, 17., 8., 46., 46.);
-                    self.cover(ui, art, &item.art, round, if person { Icon::User } else { Icon::Music });
-                    let wide = b.width() - 70. - if hints { EDGE } else { 50. };
-                    let end = split(ui, sub(b, 70., 14., wide - if *rated { 18. } else { 0. }, 20.), title);
-                    if *rated {
-                        apple::explicit(ui, b.left() + 70. + end, b.top() + 24.);
-                    }
-                    // Spotify calls it a track.
-                    let below = match item.subtitle.strip_prefix("Track") {
-                        Some(rest) => format!("{}{rest}", tr("Song")),
-                        None => i18n::subtitle(&item.subtitle).to_string(),
-                    };
-                    text(ui, sub(b, 70., 31., wide, 16.), &below, 12., Weight::Regular, MUTED);
-                    if n + 1 < items.len() {
-                        line(ui, b, THING - 1.)
-                    }
-                    let mut taken = false;
-                    if !hints && h > 0.01 {
-                        let old = ui.opacity;
-                        ui.opacity *= h;
-                        taken = icon(ui, ("forget", &item.uri), sub(b, b.width() - 46., 16., 30., 30.), Icon::Close, tr("Remove from recent searches"), false);
-                        ui.opacity = old
-                    }
-                    if taken {
-                        gone = Some(item.uri.clone())
-                    } else if r.clicked() {
-                        thing = Some((item.clone(), art))
-                    }
-                }
-            })
-        });
+                let h = ui.available_height();
+                ScrollArea::new()
+                    .id("list")
+                    .height(h)
+                    .fade(10., 18.)
+                    .show(ui, |ui| {
+                        ui.spacing = 0.;
+                        // The arrow keys show it as the pointer does.
+                        let back = |ui: &mut Ui, id: Id, a: Rect, on: bool| {
+                            let near = ui
+                                .ctx
+                                .input
+                                .pointer
+                                .is_some_and(|p| a.contains(p) && ui.clip.contains(p));
+                            let h = ui
+                                .ctx
+                                .animate_bool(id.with("inside"), near || on, Tuning::SNAP)
+                                .clamp(0., 1.);
+                            ui.painter().fill(a, 8., Color::white(0.1 * h));
+                            h
+                        };
+                        if !words.is_empty() {
+                            ui.space(5.);
+                            for (n, s) in words.iter().enumerate() {
+                                let b = row(ui, WORD);
+                                let (r, _) = hit(ui, ("word", n), b, s);
+                                back(ui, r.id, b.shrink2(vec2(6., 0.)), pick == Some(n));
+                                ui.painter().icon(
+                                    vec2(b.left() + 23., b.center().y),
+                                    14.,
+                                    Icon::Search,
+                                    MUTED,
+                                );
+                                split(ui, sub(b, 38., 0., b.width() - 38. - EDGE, WORD), s);
+                                if r.clicked() {
+                                    word = Some(s.clone())
+                                }
+                            }
+                            let b = row(ui, 5.);
+                            if !items.is_empty() {
+                                line(ui, b, 4.)
+                            }
+                        }
+                        for (n, (item, rated)) in items.iter().enumerate() {
+                            let b = row(ui, THING);
+                            if !b.intersects(&ui.clip) {
+                                continue;
+                            }
+                            let title = item_title(&item.uri, &item.title);
+                            let (r, _) = hit(ui, ("thing", &item.uri), b, title);
+                            let h = back(
+                                ui,
+                                r.id,
+                                Rect {
+                                    min: b.min + vec2(6., 3.),
+                                    max: b.max - vec2(6., 3.),
+                                },
+                                pick == Some(words.len() + n),
+                            );
+                            let person = item.uri.starts_with("spotify:user:");
+                            let round = item.kind == EntityKind::Artist
+                                || person
+                                || item.uri.starts_with("spotify:author:");
+                            let art = sub(b, 17., 8., 46., 46.);
+                            self.cover(
+                                ui,
+                                art,
+                                &item.art,
+                                round,
+                                if person { Icon::User } else { Icon::Music },
+                            );
+                            let wide = b.width() - 70. - if hints { EDGE } else { 50. };
+                            let end = split(
+                                ui,
+                                sub(b, 70., 14., wide - if *rated { 18. } else { 0. }, 20.),
+                                title,
+                            );
+                            if *rated {
+                                apple::explicit(ui, b.left() + 70. + end, b.top() + 24.);
+                            }
+                            // Spotify calls it a track.
+                            let below = match item.subtitle.strip_prefix("Track") {
+                                Some(rest) => format!("{}{rest}", tr("Song")),
+                                None => i18n::subtitle(&item.subtitle).to_string(),
+                            };
+                            text(
+                                ui,
+                                sub(b, 70., 31., wide, 16.),
+                                &below,
+                                12.,
+                                Weight::Regular,
+                                MUTED,
+                            );
+                            if n + 1 < items.len() {
+                                line(ui, b, THING - 1.)
+                            }
+                            let mut taken = false;
+                            if !hints && h > 0.01 {
+                                let old = ui.opacity;
+                                ui.opacity *= h;
+                                taken = icon(
+                                    ui,
+                                    ("forget", &item.uri),
+                                    sub(b, b.width() - 46., 16., 30., 30.),
+                                    Icon::Close,
+                                    tr("Remove from recent searches"),
+                                    false,
+                                );
+                                ui.opacity = old
+                            }
+                            if taken {
+                                gone = Some(item.uri.clone())
+                            } else if r.clicked() {
+                                thing = Some((item.clone(), art))
+                            }
+                        }
+                    })
+            });
         if let Some(uri) = gone {
             self.remove_history_item(&uri)
         }
@@ -1193,7 +1627,11 @@ impl Desk {
             return self.search_list_apple(ctx);
         }
         const LINE: f32 = 52.;
-        let t = ctx.animate_bool(Id::new("recent-searches"), self.v.search_history_open, motion::tune(Move::Menus, Tuning::SNAP));
+        let t = ctx.animate_bool(
+            Id::new("recent-searches"),
+            self.v.search_history_open,
+            motion::tune(Move::Menus, Tuning::SNAP),
+        );
         if t <= 0.001 && !self.v.search_history_open {
             return;
         }
@@ -1202,11 +1640,20 @@ impl Desk {
         let w = field.width().clamp(380., 560.);
         let top = field.bottom() + 12.;
         let tall = 32. + items.len().max(1) as f32 * LINE + 44. + 24.;
-        let x = (field.left() - 12.).clamp(self.look.gap, (ctx.screen.right() - w - self.look.gap).max(self.look.gap));
+        let x = (field.left() - 12.).clamp(
+            self.look.gap,
+            (ctx.screen.right() - w - self.look.gap).max(self.look.gap),
+        );
         // It ends above the player and leaves some of the page in sight. The rest scrolls.
         let (all, bar) = (ctx.screen, self.v.floating[0]);
-        let below = if bar.width() > 1. { bar.top().min(all.bottom()) } else { all.bottom() };
-        let most = (all.height() * 0.6).max(100. + 3. * LINE).min(below - top - self.look.gap);
+        let below = if bar.width() > 1. {
+            bar.top().min(all.bottom())
+        } else {
+            all.bottom()
+        };
+        let most = (all.height() * 0.6)
+            .max(100. + 3. * LINE)
+            .min(below - top - self.look.gap);
         let panel = rect(x, top, w, tall.min(most));
         let open = self.v.search_history_open;
         let mark = ctx.focus_mark();
@@ -1214,59 +1661,139 @@ impl Desk {
         let loading = self.v.history_loading;
         let (mut gone, mut clear, mut browse) = (None, false, false);
         let mut opened: Option<(RecentItem, Rect)> = None;
-        Panel::new("recent-searches", panel).material(ctx.theme.thick.over_text()).presence(t).order(Order::Window).padding(12.).corner(self.look.radius).show(ctx, |ui| {
-            ui.opacity *= t;
-            ui.enabled = open;
-            ui.spacing = 0.;
-            let a = row(ui, 32.);
-            text(ui, sub(a, 8., 0., a.width() - 16., 28.), tr("Recent searches"), 14., Weight::Semibold, MUTED);
-            if items.is_empty() {
-                let a = row(ui, LINE);
-                let l = clamp(ui, if loading { tr("Loading…") } else { tr("What you open from the search shows up here") }, 14., Weight::Regular, a.width() - 16., 2);
-                ui.painter().text(a.min + vec2(8., 5.), &l, MUTED)
-            } else {
-                let h = ui.available_height() - 44.;
-                ScrollArea::new().id("recent").height(h).fade(4., 14.).show_rows(ui, LINE, items.len(), |ui, range| {
-                    for i in range {
-                        let item = &items[i];
-                        let b = row(ui, LINE);
-                        let title = item_title(&item.uri, &item.title);
-                        let (r, _) = hit(ui, ("recent", &item.uri), b, title);
-                        rows.push(r.id);
-                        let forget = ui.make_id(("forget", &item.uri));
-                        let inside = ui.ctx.input.pointer.is_some_and(|p| b.contains(p) && ui.clip.contains(p))
-                            || ui.ctx.shows_focus(r.id)
-                            || ui.ctx.shows_focus(forget);
-                        let h = ui.ctx.animate_bool(r.id.with("inside"), inside, Tuning::SNAP);
-                        ui.painter().fill(b, 12., Color::white(0.08 * h));
-                        let person = item.uri.starts_with("spotify:user:");
-                        let round = item.kind == EntityKind::Artist || person || item.uri.starts_with("spotify:author:");
-                        let art = sub(b, 6., 6., 40., 40.);
-                        self.cover(ui, art, &item.art, round, if person { Icon::User } else { Icon::Music });
-                        text(ui, sub(b, 58., 6., b.width() - 104., 22.), title, 14.5, Weight::Semibold, WHITE);
-                        text(ui, sub(b, 58., 28., b.width() - 104., 18.), &i18n::subtitle(&item.subtitle), 12.5, Weight::Regular, MUTED);
-                        let old = ui.opacity;
-                        ui.opacity *= h;
-                        if icon(ui, ("forget", &item.uri), sub(b, b.width() - 42., 9., 34., 34.), Icon::Close, tr("Remove from recent searches"), false) {
-                            gone = Some(item.uri.clone())
-                        } else if r.clicked() {
-                            opened = Some((item.clone(), art))
-                        }
-                        ui.opacity = old;
-                    }
-                })
-            }
-            let a = sub(ui.available(), 0., 8., ui.available_width(), 32.);
-            let w = button_width(ui, tr("Browse categories"), 13., 28., 142.);
-            let clear_w = button_width(ui, tr("Clear"), 13., 28., 64.);
-            browse = chip(ui, "browse", sub(a, 6., 0., w, 32.), tr("Browse categories"), 13., false);
-            clear = !items.is_empty() && chip(ui, "clear", sub(a, w + 14., 0., clear_w, 32.), tr("Clear"), 13., false)
-        });
+        Panel::new("recent-searches", panel)
+            .material(ctx.theme.thick.over_text())
+            .presence(t)
+            .order(Order::Window)
+            .padding(12.)
+            .corner(self.look.radius)
+            .show(ctx, |ui| {
+                ui.opacity *= t;
+                ui.enabled = open;
+                ui.spacing = 0.;
+                let a = row(ui, 32.);
+                text(
+                    ui,
+                    sub(a, 8., 0., a.width() - 16., 28.),
+                    tr("Recent searches"),
+                    14.,
+                    Weight::Semibold,
+                    MUTED,
+                );
+                if items.is_empty() {
+                    let a = row(ui, LINE);
+                    let l = clamp(
+                        ui,
+                        if loading {
+                            tr("Loading…")
+                        } else {
+                            tr("What you open from the search shows up here")
+                        },
+                        14.,
+                        Weight::Regular,
+                        a.width() - 16.,
+                        2,
+                    );
+                    ui.painter().text(a.min + vec2(8., 5.), &l, MUTED)
+                } else {
+                    let h = ui.available_height() - 44.;
+                    ScrollArea::new()
+                        .id("recent")
+                        .height(h)
+                        .fade(4., 14.)
+                        .show_rows(ui, LINE, items.len(), |ui, range| {
+                            for i in range {
+                                let item = &items[i];
+                                let b = row(ui, LINE);
+                                let title = item_title(&item.uri, &item.title);
+                                let (r, _) = hit(ui, ("recent", &item.uri), b, title);
+                                rows.push(r.id);
+                                let forget = ui.make_id(("forget", &item.uri));
+                                let inside = ui
+                                    .ctx
+                                    .input
+                                    .pointer
+                                    .is_some_and(|p| b.contains(p) && ui.clip.contains(p))
+                                    || ui.ctx.shows_focus(r.id)
+                                    || ui.ctx.shows_focus(forget);
+                                let h =
+                                    ui.ctx
+                                        .animate_bool(r.id.with("inside"), inside, Tuning::SNAP);
+                                ui.painter().fill(b, 12., Color::white(0.08 * h));
+                                let person = item.uri.starts_with("spotify:user:");
+                                let round = item.kind == EntityKind::Artist
+                                    || person
+                                    || item.uri.starts_with("spotify:author:");
+                                let art = sub(b, 6., 6., 40., 40.);
+                                self.cover(
+                                    ui,
+                                    art,
+                                    &item.art,
+                                    round,
+                                    if person { Icon::User } else { Icon::Music },
+                                );
+                                text(
+                                    ui,
+                                    sub(b, 58., 6., b.width() - 104., 22.),
+                                    title,
+                                    14.5,
+                                    Weight::Semibold,
+                                    WHITE,
+                                );
+                                text(
+                                    ui,
+                                    sub(b, 58., 28., b.width() - 104., 18.),
+                                    &i18n::subtitle(&item.subtitle),
+                                    12.5,
+                                    Weight::Regular,
+                                    MUTED,
+                                );
+                                let old = ui.opacity;
+                                ui.opacity *= h;
+                                if icon(
+                                    ui,
+                                    ("forget", &item.uri),
+                                    sub(b, b.width() - 42., 9., 34., 34.),
+                                    Icon::Close,
+                                    tr("Remove from recent searches"),
+                                    false,
+                                ) {
+                                    gone = Some(item.uri.clone())
+                                } else if r.clicked() {
+                                    opened = Some((item.clone(), art))
+                                }
+                                ui.opacity = old;
+                            }
+                        })
+                }
+                let a = sub(ui.available(), 0., 8., ui.available_width(), 32.);
+                let w = button_width(ui, tr("Browse categories"), 13., 28., 142.);
+                let clear_w = button_width(ui, tr("Clear"), 13., 28., 64.);
+                browse = chip(
+                    ui,
+                    "browse",
+                    sub(a, 6., 0., w, 32.),
+                    tr("Browse categories"),
+                    13.,
+                    false,
+                );
+                clear = !items.is_empty()
+                    && chip(
+                        ui,
+                        "clear",
+                        sub(a, w + 14., 0., clear_w, 32.),
+                        tr("Clear"),
+                        13.,
+                        false,
+                    )
+            });
         if let Some(id) = self.v.search_id.filter(|_| open) {
             // Tab and the arrows go on from the field to what it has opened.
             let inside = ctx.focus_after(mark, id);
             let i = &ctx.input;
-            let outside = i.pressed && i.pointer.is_some_and(|p| !panel.contains(p) && !field.contains(p));
+            let outside = i.pressed
+                && i.pointer
+                    .is_some_and(|p| !panel.contains(p) && !field.contains(p));
             let left = !self.v.searching && !inside && !i.down && !i.pressed && !i.released;
             if outside || left || !i.focused || self.v.fullscreen {
                 self.v.search_history_open = false;
@@ -1274,8 +1801,14 @@ impl Desk {
             }
             let step = ctx.input.take_key(Key::Down) as i32 - ctx.input.take_key(Key::Up) as i32;
             // The field comes before the first one.
-            let at = rows.iter().position(|r| ctx.shows_focus(*r)).map(|i| i as i32);
-            let next = at.or(self.v.searching.then_some(-1)).map(|at| at + step).filter(|_| step != 0);
+            let at = rows
+                .iter()
+                .position(|r| ctx.shows_focus(*r))
+                .map(|i| i as i32);
+            let next = at
+                .or(self.v.searching.then_some(-1))
+                .map(|at| at + step)
+                .filter(|_| step != 0);
             match next {
                 Some(-1) => ctx.focus_with_keys(id),
                 Some(n) => {
@@ -1315,12 +1848,24 @@ impl Desk {
     }
     pub fn history_buttons(&mut self, ui: &mut Ui, a: Rect) {
         let w = a.width() * 0.5;
-        for (i, ic, label, on) in [(0., Icon::ChevronLeft, "Back", !self.v.past.is_empty()), (1., Icon::ChevronRight, "Forward", !self.v.forward.is_empty())] {
+        for (i, ic, label, on) in [
+            (0., Icon::ChevronLeft, "Back", !self.v.past.is_empty()),
+            (
+                1.,
+                Icon::ChevronRight,
+                "Forward",
+                !self.v.forward.is_empty(),
+            ),
+        ] {
             let b = sub(a, i * w, 0., w, a.height());
             if !on {
                 ui.painter().icon(b.center(), 19., ic, Color::white(0.26))
             } else if icon(ui, label, b, ic, tr(label), false) {
-                if i == 0. { self.history_back() } else { self.history_forward() }
+                if i == 0. {
+                    self.history_back()
+                } else {
+                    self.history_forward()
+                }
             }
         }
     }
@@ -1333,7 +1878,12 @@ impl Desk {
         };
         self.cover(ui, a, &art, true, Icon::User);
         let on = self.route == Route::Settings;
-        ui.painter().stroke(a.expand(2.), Corner::Capsule, 1.5, Color::white(h * 0.8).lerp(accent_color(), on as u8 as f32));
+        ui.painter().stroke(
+            a.expand(2.),
+            Corner::Capsule,
+            1.5,
+            Color::white(h * 0.8).lerp(accent_color(), on as u8 as f32),
+        );
         if r.hovered {
             tooltip(ui.ctx, r.id, a, tr("Profile and settings"))
         }
@@ -1366,15 +1916,27 @@ mod tests {
         };
         let (up, down) = (way(true, 1. / 120.), way(false, 1. / 10.));
         for (n, x) in down.iter().enumerate() {
-            assert!((x - up[n * 12]).abs() < 0.03, "after {n} tenths: {x} and {}", up[n * 12])
+            assert!(
+                (x - up[n * 12]).abs() < 0.03,
+                "after {n} tenths: {x} and {}",
+                up[n * 12]
+            )
         }
         assert!(up[12] > 0.4 && *up.last().unwrap() > 0.999);
     }
     #[test]
     fn the_library_stops_at_its_limits_and_folds_below_them() {
         assert_eq!(shelf_at(350., 900.), Some(350.));
-        assert_eq!(shelf_at(2000., 900.), Some(900.), "never up to the right side of the window");
-        assert_eq!(shelf_at(2000., 279.9), Some(SHELF_MIN), "the smallest window has room for the narrowest one");
+        assert_eq!(
+            shelf_at(2000., 900.),
+            Some(900.),
+            "never up to the right side of the window"
+        );
+        assert_eq!(
+            shelf_at(2000., 279.9),
+            Some(SHELF_MIN),
+            "the smallest window has room for the narrowest one"
+        );
         assert_eq!(shelf_at(200., 900.), Some(SHELF_MIN));
         assert_eq!(shelf_at(150., 900.), None);
         assert_eq!(shelf_at(-40., 900.), None);
@@ -1390,10 +1952,17 @@ mod tests {
 
         // At 760px wide (SMALL), `most = 760 - 36 - 24 - 420 = 280`.
         let small_max = inspector_max_for(280., 12., 304.);
-        assert_eq!(small_max, 304., "keeps the usual width even in a narrow window");
+        assert_eq!(
+            small_max, 304.,
+            "keeps the usual width even in a narrow window"
+        );
         assert_eq!(inspector_width_for(0., 304., small_max), 304.);
         assert_eq!(inspector_width_for(200., 304., small_max), INSPECTOR_MIN);
         assert_eq!(inspector_width_for(400., 304., small_max), 304.);
-        assert_eq!([0., 100., 300.].map(|w| inspector_width_for(w, 276., 420.)), [276., 276., 300.], "the sheet of Music");
+        assert_eq!(
+            [0., 100., 300.].map(|w| inspector_width_for(w, 276., 420.)),
+            [276., 276., 300.],
+            "the sheet of Music"
+        );
     }
 }

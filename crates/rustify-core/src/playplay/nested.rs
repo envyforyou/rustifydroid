@@ -78,7 +78,11 @@ impl<'a> Ctx<'a> {
         if self.cursor + 2 > self.program.len() {
             return Err("nested vm truncated".into());
         }
-        let v = i16::from_le_bytes(self.program[self.cursor..self.cursor + 2].try_into().unwrap());
+        let v = i16::from_le_bytes(
+            self.program[self.cursor..self.cursor + 2]
+                .try_into()
+                .unwrap(),
+        );
         self.cursor += 2;
         Ok(v as i64)
     }
@@ -87,7 +91,11 @@ impl<'a> Ctx<'a> {
         if self.cursor + 2 > self.program.len() {
             return Err("nested vm truncated".into());
         }
-        let v = u16::from_le_bytes(self.program[self.cursor..self.cursor + 2].try_into().unwrap());
+        let v = u16::from_le_bytes(
+            self.program[self.cursor..self.cursor + 2]
+                .try_into()
+                .unwrap(),
+        );
         self.cursor += 2;
         Ok(v)
     }
@@ -96,7 +104,11 @@ impl<'a> Ctx<'a> {
         if self.cursor + 4 > self.program.len() {
             return Err("nested vm truncated".into());
         }
-        let v = i32::from_le_bytes(self.program[self.cursor..self.cursor + 4].try_into().unwrap());
+        let v = i32::from_le_bytes(
+            self.program[self.cursor..self.cursor + 4]
+                .try_into()
+                .unwrap(),
+        );
         self.cursor += 4;
         Ok(v)
     }
@@ -105,7 +117,11 @@ impl<'a> Ctx<'a> {
         if self.cursor + 4 > self.program.len() {
             return Err("nested vm truncated".into());
         }
-        let v = u32::from_le_bytes(self.program[self.cursor..self.cursor + 4].try_into().unwrap());
+        let v = u32::from_le_bytes(
+            self.program[self.cursor..self.cursor + 4]
+                .try_into()
+                .unwrap(),
+        );
         self.cursor += 4;
         Ok(v)
     }
@@ -114,7 +130,11 @@ impl<'a> Ctx<'a> {
         if self.cursor + 8 > self.program.len() {
             return Err("nested vm truncated".into());
         }
-        let v = i64::from_le_bytes(self.program[self.cursor..self.cursor + 8].try_into().unwrap());
+        let v = i64::from_le_bytes(
+            self.program[self.cursor..self.cursor + 8]
+                .try_into()
+                .unwrap(),
+        );
         self.cursor += 8;
         Ok(v)
     }
@@ -123,7 +143,11 @@ impl<'a> Ctx<'a> {
         if self.cursor + 8 > self.program.len() {
             return Err("nested vm truncated".into());
         }
-        let v = u64::from_le_bytes(self.program[self.cursor..self.cursor + 8].try_into().unwrap());
+        let v = u64::from_le_bytes(
+            self.program[self.cursor..self.cursor + 8]
+                .try_into()
+                .unwrap(),
+        );
         self.cursor += 8;
         Ok(v)
     }
@@ -186,9 +210,7 @@ impl<'a> Ctx<'a> {
                 let mul = self.read_i64()? as u64;
                 let add = self.read_i64()? as u64;
                 let regs = self.regs_ptr()?;
-                let v = mul
-                    .wrapping_mul(self.r64(regs, s2)?)
-                    .wrapping_add(add);
+                let v = mul.wrapping_mul(self.r64(regs, s2)?).wrapping_add(add);
                 self.w64(regs, s1, v)?;
             }
             // MULADD64: dst s2 = imm64 * reg64(s1) + imm64
@@ -198,9 +220,7 @@ impl<'a> Ctx<'a> {
                 let mul = self.read_i64()? as u64;
                 let add = self.read_i64()? as u64;
                 let regs = self.regs_ptr()?;
-                let v = mul
-                    .wrapping_mul(self.r64(regs, s1)?)
-                    .wrapping_add(add);
+                let v = mul.wrapping_mul(self.r64(regs, s1)?).wrapping_add(add);
                 self.w64(regs, s2, v)?;
             }
             // AND64 regs[idx] &= regs[idx+2]
@@ -239,9 +259,7 @@ impl<'a> Ctx<'a> {
                 let imm64 = self.read_i64()? as u64;
                 let regs = self.regs_ptr()?;
                 let key = self.key()?;
-                let v = (key as u64)
-                    .wrapping_mul(imm32 as u64)
-                    .wrapping_add(imm64);
+                let v = (key as u64).wrapping_mul(imm32 as u64).wrapping_add(imm64);
                 self.w64(regs, s1, v)?;
             }
             // STORE32 to out pointer at state+24
@@ -401,7 +419,8 @@ impl<'a> Ctx<'a> {
             (V310, 0xe1) => {
                 let idx = self.read_i16()?;
                 let regs = self.regs_ptr()?;
-                let v = ((self.r32(regs, idx)? as i32).wrapping_mul(self.r32(regs, idx + 1)? as i32)) as u32;
+                let v = ((self.r32(regs, idx)? as i32)
+                    .wrapping_mul(self.r32(regs, idx + 1)? as i32)) as u32;
                 self.w32(regs, idx, v)?;
             }
             // MOV64 imm
@@ -499,7 +518,10 @@ pub(crate) fn run(
     };
     let trace = std::env::var_os("NESTED_LOG").is_some();
     if trace {
-        eprintln!("NEST_BEGIN variant={variant:x} len={} key={key:08x}", ctx.program.len());
+        eprintln!(
+            "NEST_BEGIN variant={variant:x} len={} key={key:08x}",
+            ctx.program.len()
+        );
     }
     while ctx.cursor < len {
         let opcode = ctx.program[ctx.cursor];

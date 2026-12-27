@@ -70,7 +70,10 @@ pub enum PopupFrom {
 
 impl From<Rect> for PopupFrom {
     fn from(rect: Rect) -> Self {
-        PopupFrom::Fill { rect, corner: Corner::Capsule }
+        PopupFrom::Fill {
+            rect,
+            corner: Corner::Capsule,
+        }
     }
 }
 
@@ -97,7 +100,11 @@ pub(crate) fn widest() -> Id {
 /// How far a popup has formed, 0 to 1. The anchor fades out with it.
 pub fn popup_progress(ctx: &mut Context, id: Id) -> f32 {
     let s: PopupState = ctx.get(id.with("popup"));
-    if s.live { s.t.value.clamp(0.0, 1.0) } else { 0.0 }
+    if s.live {
+        s.t.value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// How much of the control that opened the popup `id` its glass covers,
@@ -119,7 +126,13 @@ pub fn popup_shown(ctx: &mut Context, id: Id) -> bool {
 /// for `id`, and flows back when it closes. `width` is the width of the open
 /// popup, which grows for a longer [`MenuItem`](crate::widgets::menu::MenuItem),
 /// and `f` draws its content.
-pub fn popup(ctx: &mut Context, id: Id, from: impl Into<PopupFrom>, width: f32, f: impl FnOnce(&mut Ui)) {
+pub fn popup(
+    ctx: &mut Context,
+    id: Id,
+    from: impl Into<PopupFrom>,
+    width: f32,
+    f: impl FnOnce(&mut Ui),
+) {
     popup_at(ctx, id, from, None, width, f)
 }
 
@@ -144,18 +157,31 @@ pub fn popup_at(
     }
     let open = ctx.popup_open(id);
     let known: Vec2 = ctx.get(key.with("size"));
-    let size = if known == Vec2::ZERO { vec2(width, 60.0) } else { known };
+    let size = if known == Vec2::ZERO {
+        vec2(width, 60.0)
+    } else {
+        known
+    };
     let full = match at {
         Some(at) => Rect::from_min_size(at, size).clamp_inside(ctx.screen.shrink(8.0)),
         None => place(from.rect(), size, ctx.screen),
     };
     let mut used = size;
     ctx.set(widest(), 0.0f32);
-    let shape = Bubble { id: key, from, full, open, pad: PAD }.show(ctx, |ui| {
+    let shape = Bubble {
+        id: key,
+        from,
+        full,
+        open,
+        pad: PAD,
+    }
+    .show(ctx, |ui| {
         ui.max_rect.max.y = 1.0e5;
         ui.spacing = GAP;
         f(ui);
-        let width = width.max(ui.ctx.get::<f32>(widest()) + 2.0 * PAD).min(ui.ctx.screen.width() - 16.0);
+        let width = width
+            .max(ui.ctx.get::<f32>(widest()) + 2.0 * PAD)
+            .min(ui.ctx.screen.width() - 16.0);
         used = vec2(width, ui.used().height() + 2.0 * PAD);
     });
     let Some(shape) = shape else { return };
@@ -196,7 +222,13 @@ impl Bubble {
     /// Lays `f` out in `full`. One that closes is only a picture and takes no input. Returns where
     /// the glass is by now, or `None` once it is gone.
     pub fn show(self, ctx: &mut Context, f: impl FnOnce(&mut Ui)) -> Option<Rect> {
-        let Bubble { id: key, from, full, open, pad } = self;
+        let Bubble {
+            id: key,
+            from,
+            full,
+            open,
+            pad,
+        } = self;
         let mut s: PopupState = ctx.get(key);
         if !open && !s.live {
             return None;
@@ -236,9 +268,15 @@ impl Bubble {
                 (true, true) => UNFOLD,
                 (false, _) => SHRINK,
             });
-            moving = s.shape.step_within(if open { full } else { anchor }, way, way, dt, POINTS);
+            moving = s
+                .shape
+                .step_within(if open { full } else { anchor }, way, way, dt, POINTS);
         }
-        moving |= s.t.step(open as u32 as f32, ctx.tuning(Tuning::new(if open { 0.30 } else { 0.24 }, 1.0)), dt);
+        moving |= s.t.step(
+            open as u32 as f32,
+            ctx.tuning(Tuning::new(if open { 0.30 } else { 0.24 }, 1.0)),
+            dt,
+        );
         let shape = s.shape.rect();
         s.slack = if open {
             s.slack * (-dt / 0.05).exp()
@@ -267,7 +305,13 @@ impl Bubble {
         let layer = ctx.layer(key, Order::Popup);
         // While it flows back, the control it lands on can be pressed again.
         if open || !anchor.contains(ctx.pointer_or(anchor.min - Vec2::splat(1.0))) {
-            ctx.interact(key.with("block"), shape, Rect::EVERYTHING, layer, Sense::Hover);
+            ctx.interact(
+                key.with("block"),
+                shape,
+                Rect::EVERYTHING,
+                layer,
+                Sense::Hover,
+            );
         }
 
         // The corners turn from those of the control, at its size, into the
@@ -291,20 +335,43 @@ impl Bubble {
                 PopupFrom::Point(_) => popup_presence(t),
             });
             // One that opens again on its way back takes a moment to cover the control.
-            s.cover = if s.cover < s.formed { (s.cover + dt / 0.08).min(formed) } else { formed };
+            s.cover = if s.cover < s.formed {
+                (s.cover + dt / 0.08).min(formed)
+            } else {
+                formed
+            };
             s.formed = formed;
         } else if !matches!(from, PopupFrom::Glass { .. }) {
             s.cover = s.cover.min(smoothstep(0.5, LANDING.min(all * 0.5), home));
         }
         // The content comes with the glass, and goes with it.
-        s.show = if open { s.show.max(smoothstep(0.30, 0.85, t)) } else { s.show.min(smoothstep(0.08, 0.60, way)) };
+        s.show = if open {
+            s.show.max(smoothstep(0.30, 0.85, t))
+        } else {
+            s.show.min(smoothstep(0.08, 0.60, way))
+        };
         ctx.set(key, s);
-        let opacity = if s.formed > 0.0 { s.cover / s.formed } else { 0.0 };
+        let opacity = if s.formed > 0.0 {
+            s.cover / s.formed
+        } else {
+            0.0
+        };
         let (from_material, lent) = match from {
-            PopupFrom::Glass { material, darkness, glow, .. } => (material, Some((darkness, glow))),
+            PopupFrom::Glass {
+                material,
+                darkness,
+                glow,
+                ..
+            } => (material, Some((darkness, glow))),
             _ => (ctx.theme.regular, None),
         };
-        let mut g = Glass::new(shape, corner, from_material.lerp(&ctx.theme.thick.over_text(), k)).presence(s.formed).opacity(opacity);
+        let mut g = Glass::new(
+            shape,
+            corner,
+            from_material.lerp(&ctx.theme.thick.over_text(), k),
+        )
+        .presence(s.formed)
+        .opacity(opacity);
         let mut a = ctx.prepare_glass(key, &mut g, false);
         if let Some((darkness, glow)) = lent {
             a.darkness = lerp(darkness, a.darkness, k);
@@ -316,10 +383,18 @@ impl Bubble {
         // Content is laid out at full size and revealed as the bubble opens,
         // inside the rounded shape of the bubble.
         let (radius, power) = corner.resolve(shape.size());
-        let inside = Corner::Exact { radius: (radius - Vec2::splat(1.0)).max(Vec2::ZERO), power };
+        let inside = Corner::Exact {
+            radius: (radius - Vec2::splat(1.0)).max(Vec2::ZERO),
+            power,
+        };
         if open || s.show > 0.01 {
             let clip = shape.shrink(1.0);
-            let mask = ctx.painter(layer, Rect::EVERYTHING).add_mask(clip, inside, false, Feather::default());
+            let mask = ctx.painter(layer, Rect::EVERYTHING).add_mask(
+                clip,
+                inside,
+                false,
+                Feather::default(),
+            );
             // The content waits near its place and comes along with the glass. On the way
             // back it goes with the corner it starts at, so no word loses its beginning.
             let offset = (shape.center() - full.center()) * FOLLOW + s.slack;
@@ -338,15 +413,26 @@ impl Bubble {
         // so the label of the control is sharp in the first frame and again in
         // the frame the control takes its glass back.
         let t = if open { t } else { way };
-        let blur = BLUR_WHILE_FORMING * smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.30, 0.95, t));
-        forming_blur(&mut ctx.painter(layer, Rect::EVERYTHING), shape.shrink(1.0), inside, blur, s.cover);
+        let blur =
+            BLUR_WHILE_FORMING * smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.30, 0.95, t));
+        forming_blur(
+            &mut ctx.painter(layer, Rect::EVERYTHING),
+            shape.shrink(1.0),
+            inside,
+            blur,
+            s.cover,
+        );
         Some(shape)
     }
 }
 
 /// The part of the way `a` that `b` goes as well.
 fn along(a: f32, b: f32) -> f32 {
-    if a * b <= 0.0 { 0.0 } else { a.abs().min(b.abs()).copysign(a) }
+    if a * b <= 0.0 {
+        0.0
+    } else {
+        a.abs().min(b.abs()).copysign(a)
+    }
 }
 
 /// How far the edge that has the longest way from `a` to `b` has to go.
@@ -388,7 +474,13 @@ pub(crate) fn popup_presence(t: f32) -> f32 {
 
 /// Blurs what is under `rect` by `radius`, mixed in at `presence`, so the
 /// blur of an overlay fades out together with the overlay.
-pub(crate) fn forming_blur(p: &mut Painter, rect: Rect, corner: Corner, radius: f32, presence: f32) {
+pub(crate) fn forming_blur(
+    p: &mut Painter,
+    rect: Rect,
+    corner: Corner,
+    radius: f32,
+    presence: f32,
+) {
     if radius < 0.5 || presence <= 0.001 {
         return;
     }
@@ -400,8 +492,16 @@ pub(crate) fn forming_blur(p: &mut Painter, rect: Rect, corner: Corner, radius: 
 /// Below the anchor if it fits, otherwise above, always inside the screen.
 pub fn place(anchor: Rect, size: Vec2, screen: Rect) -> Rect {
     let below = anchor.max.y + 6.0 + size.y <= screen.max.y - 8.0;
-    let y = if below || anchor.min.y - size.y < 8.0 { anchor.min.y } else { anchor.max.y - size.y };
-    let x = if anchor.center().x > screen.center().x { anchor.max.x - size.x } else { anchor.min.x };
+    let y = if below || anchor.min.y - size.y < 8.0 {
+        anchor.min.y
+    } else {
+        anchor.max.y - size.y
+    };
+    let x = if anchor.center().x > screen.center().x {
+        anchor.max.x - size.x
+    } else {
+        anchor.min.x
+    };
     Rect::from_min_size(vec2(x, y), size).clamp_inside(screen.shrink(8.0))
 }
 
@@ -439,7 +539,9 @@ pub fn tooltip(ctx: &mut Context, id: Id, anchor: Rect, text: &str) {
     if t < 1.0 {
         ctx.request_repaint();
     }
-    let l = ctx.text.layout(text, &TextStyle::new(12.0).weight(Weight::Medium));
+    let l = ctx
+        .text
+        .layout(text, &TextStyle::new(12.0).weight(Weight::Medium));
     let size = l.size + vec2(22.0, 13.0);
     let mut c = vec2(anchor.center().x, anchor.min.y - 8.0 - size.y * 0.5);
     if c.y - size.y * 0.5 < 6.0 {

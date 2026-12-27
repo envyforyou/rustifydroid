@@ -17,7 +17,11 @@ pub struct Transpose {
 }
 impl Transpose {
     pub fn of(&self, uri: &str) -> i8 {
-        self.songs.get(uri).copied().unwrap_or(self.all).clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE)
+        self.songs
+            .get(uri)
+            .copied()
+            .unwrap_or(self.all)
+            .clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE)
     }
     /// Gives one song its own amount.
     pub fn set(&mut self, uri: &str, semitones: i8) {
@@ -32,7 +36,11 @@ impl Transpose {
         uri.starts_with("spotify:track:") || rustify_core::local_files::is_local_uri(uri)
     }
     pub(crate) fn shift(&self, track: &Track) -> f32 {
-        if Self::moves(&track.uri) && track.narration.is_none() { self.of(&track.uri) as f32 } else { 0. }
+        if Self::moves(&track.uri) && track.narration.is_none() {
+            self.of(&track.uri) as f32
+        } else {
+            0.
+        }
     }
 }
 
@@ -49,10 +57,17 @@ mod tests {
         t.set("spotify:track:b", 0);
         assert_eq!((t.of("spotify:track:b"), t.of("spotify:track:c")), (0, 2));
         t.set("spotify:track:a", 2);
-        assert_eq!(t.songs.len(), 1, "the same as the others is nothing of its own");
+        assert_eq!(
+            t.songs.len(),
+            1,
+            "the same as the others is nothing of its own"
+        );
         t.all = 100;
         assert_eq!(t.of("spotify:track:c"), MAX_TRANSPOSE);
-        let track = |uri: &str| Track { uri: uri.into(), ..Default::default() };
+        let track = |uri: &str| Track {
+            uri: uri.into(),
+            ..Default::default()
+        };
         assert_eq!(t.shift(&track("spotify:episode:e")), 0.);
         assert_eq!(t.shift(&track("spotify:track:c")), 12.);
     }

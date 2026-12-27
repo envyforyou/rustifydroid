@@ -1,7 +1,9 @@
 //! Mix: songs of a playlist go over into each other in time. What the listener chooses is kept on
 //! this computer, by playlist and pair of songs; tempo, key and beats come from Spotify.
 use super::*;
-use rustify_core::mix::{plan, Beatmatch, FxStyle, Grid, LoopStyle, Preset, Song, Tempo, Transition};
+use rustify_core::mix::{
+    plan, Beatmatch, FxStyle, Grid, LoopStyle, Preset, Song, Tempo, Transition,
+};
 use rustify_player::{Blend, Curve, EqBlend, UpcomingSource};
 
 /// Height a transition takes under its song.
@@ -95,13 +97,33 @@ pub(crate) struct Editor {
 }
 
 impl Editor {
-    pub(crate) fn new(list: String, songs: [Track; 2], saved: Option<Transition>, now: f64, expanded: bool) -> Self {
+    pub(crate) fn new(
+        list: String,
+        songs: [Track; 2],
+        saved: Option<Transition>,
+        now: f64,
+        expanded: bool,
+    ) -> Self {
         Self {
-            list, songs, opened: now, closing: None, expanded, saved, draft: saved,
-            undo: Vec::new(), redo: Vec::new(), custom: saved.filter(|t| t.preset.is_none()),
-            audition: Some(Audition::Open), dragging: None,
-            curve_drag: None, editing_curve: None, hover_curve: None, pending: None,
-            preset_offset: 0., reveal_preset: true, nudge: None,
+            list,
+            songs,
+            opened: now,
+            closing: None,
+            expanded,
+            saved,
+            draft: saved,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            custom: saved.filter(|t| t.preset.is_none()),
+            audition: Some(Audition::Open),
+            dragging: None,
+            curve_drag: None,
+            editing_curve: None,
+            hover_curve: None,
+            pending: None,
+            preset_offset: 0.,
+            reveal_preset: true,
+            nudge: None,
         }
     }
 
@@ -189,7 +211,11 @@ impl Editor {
         if self.is_dragging() {
             return;
         }
-        let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
+        let (from, to) = if redo {
+            (&mut self.redo, &mut self.undo)
+        } else {
+            (&mut self.undo, &mut self.redo)
+        };
         if let Some(next) = from.pop() {
             self.nudge = None;
             to.push(self.draft);
@@ -218,7 +244,19 @@ pub struct Mixer {
 impl Default for Mixer {
     fn default() -> Self {
         let (tx, rx) = mpsc::channel();
-        Self { tempos: HashMap::new(), asked: HashSet::new(), grids: HashMap::new(), retry: None, sent: None, editor: None, confirm: None, panel_width: None, ticking: None, tx, rx }
+        Self {
+            tempos: HashMap::new(),
+            asked: HashSet::new(),
+            grids: HashMap::new(),
+            retry: None,
+            sent: None,
+            editor: None,
+            confirm: None,
+            panel_width: None,
+            ticking: None,
+            tx,
+            rx,
+        }
     }
 }
 impl Drop for Mixer {
@@ -246,30 +284,59 @@ pub fn key_chip(ui: &mut Ui, a: Rect, t: &Tempo) {
     if t.key.is_empty() {
         return;
     }
-    let place = t.key.trim_end_matches(['A', 'B']).parse::<f32>().unwrap_or(0.);
-    let color = t.color.map_or_else(|| Color::from_hsv(place / 12., 0.45, 1.), Color::hex);
-    let b = sub(a, 0., (a.height() - 17.) * 0.5, key_chip_width(ui, &t.key), 17.);
+    let place = t
+        .key
+        .trim_end_matches(['A', 'B'])
+        .parse::<f32>()
+        .unwrap_or(0.);
+    let color = t
+        .color
+        .map_or_else(|| Color::from_hsv(place / 12., 0.45, 1.), Color::hex);
+    let b = sub(
+        a,
+        0.,
+        (a.height() - 17.) * 0.5,
+        key_chip_width(ui, &t.key),
+        17.,
+    );
     ui.painter().fill(b, 4., color);
     let l = ui.layout_text(&t.key, &TextStyle::new(11.).weight(Weight::Bold));
-    ui.painter().text(b.center() - l.size * 0.5, &l, Color::BLACK)
+    ui.painter()
+        .text(b.center() - l.size * 0.5, &l, Color::BLACK)
 }
 
 /// The record-shaped transport on mixed playlists in the Spotify skin.
 pub fn mix_play(ui: &mut Ui, a: Rect, playing: bool, loading: bool) -> bool {
-    let (r, h) = hit(ui, "context", a, if playing { tr("Pause") } else { tr("Play") });
+    let (r, h) = hit(
+        ui,
+        "context",
+        a,
+        if playing { tr("Pause") } else { tr("Play") },
+    );
     let b = PressEffect::update(ui.ctx, &r, 1.).rect.expand(1.2 * h);
     let mut p = ui.painter();
     p.shadow(b, Corner::Capsule, 12., Color::black(0.35));
     p.fill(b, Corner::Capsule, accent_color());
     p.fill(b.shrink(3.), Corner::Capsule, Color::BLACK);
-    p.gradient(b.shrink(5.), Corner::Capsule, Color::hex(0x282828), Color::hex(0x737373), vec2(0.4, 1.));
+    p.gradient(
+        b.shrink(5.),
+        Corner::Capsule,
+        Color::hex(0x282828),
+        Color::hex(0x737373),
+        vec2(0.4, 1.),
+    );
     p.stroke(b.shrink(5.), Corner::Capsule, 1., Color::white(0.6));
     if loading {
         ui.in_rect(r.id.with("wait"), b.shrink(14.), |ui| {
             ui.add(Spinner::new().size(28.).color(WHITE));
         });
     } else {
-        p.icon(a.center(), a.width().min(a.height()) * 0.45, if playing { Icon::Pause } else { Icon::Play }, WHITE);
+        p.icon(
+            a.center(),
+            a.width().min(a.height()) * 0.45,
+            if playing { Icon::Pause } else { Icon::Play },
+            WHITE,
+        );
     }
     r.clicked()
 }
@@ -285,10 +352,26 @@ fn mix_button(ui: &mut Ui, a: Rect, on: bool) -> bool {
     }
     for (dx, dy) in [(16., -2.), (21., 3.), (26., -4.)] {
         let x = b.left() + dx;
-        p.line(vec2(x, b.center().y - 7.), vec2(x, b.center().y + 7.), 1.2, WHITE);
-        p.fill(Rect::from_center_size(vec2(x, b.center().y + dy), vec2(4., 2.)), 0.5, WHITE);
+        p.line(
+            vec2(x, b.center().y - 7.),
+            vec2(x, b.center().y + 7.),
+            1.2,
+            WHITE,
+        );
+        p.fill(
+            Rect::from_center_size(vec2(x, b.center().y + dy), vec2(4., 2.)),
+            0.5,
+            WHITE,
+        );
     }
-    center(ui, sub(b, 23., 0., b.width() - 23., b.height()), tr("Mix"), 14., Weight::Semibold, WHITE);
+    center(
+        ui,
+        sub(b, 23., 0., b.width() - 23., b.height()),
+        tr("Mix"),
+        14.,
+        Weight::Semibold,
+        WHITE,
+    );
     r.clicked()
 }
 
@@ -304,10 +387,13 @@ impl Desk {
             // Mixed playlists play in their own order, as Spotify does when Mix is turned on.
             self.player.set_shuffle(false);
             if !list.starts_with("spotify:album:") {
-                self.extra.playlist_sort.insert(list.into(), PlaylistSortSetting::new(PlaylistSort::Custom));
+                self.extra
+                    .playlist_sort
+                    .insert(list.into(), PlaylistSortSetting::new(PlaylistSort::Custom));
             }
         } else if self.local.context_uri == list {
-            if let (Some((from, _)), Some(to)) = (&self.local.mixing_from, &self.local.now_playing) {
+            if let (Some((from, _)), Some(to)) = (&self.local.mixing_from, &self.local.now_playing)
+            {
                 self.player.send(PlayerCommand::EditMix {
                     context_uri: list.into(),
                     songs: [(from.clone(), 0), (to.uri.clone(), to.duration_ms)],
@@ -329,39 +415,59 @@ impl Desk {
         let pairs = &mut self.extra.mixes.entry(e.list.clone()).or_default().pairs;
         let key = pair(&e.songs[0].uri, &e.songs[1].uri);
         match e.draft {
-            Some(t) => { pairs.insert(key, t); }
-            None => { pairs.remove(&key); }
+            Some(t) => {
+                pairs.insert(key, t);
+            }
+            None => {
+                pairs.remove(&key);
+            }
         }
         e.saved = e.draft;
         self.save();
     }
     /// Whether the editor is showing this pair of songs.
     pub(crate) fn editing_pair(&self, list: &str, a: &str, b: &str) -> bool {
-        self.mixer.editor.as_ref().is_some_and(|e| e.closing.is_none() && e.list == list && e.songs[0].uri == a && e.songs[1].uri == b)
+        self.mixer.editor.as_ref().is_some_and(|e| {
+            e.closing.is_none() && e.list == list && e.songs[0].uri == a && e.songs[1].uri == b
+        })
     }
     /// Asks once for the tempos of the `len` songs of `list`, and again some time after a failure.
     pub fn want_tempos<'a>(&mut self, list: &str, len: usize, uris: impl Iterator<Item = &'a str>) {
         let m = &mut self.mixer;
-        if m.asked.iter().any(|(l, n)| l == list && *n == len) || m.retry.is_some_and(|at| at.elapsed() < RETRY) {
+        if m.asked.iter().any(|(l, n)| l == list && *n == len)
+            || m.retry.is_some_and(|at| at.elapsed() < RETRY)
+        {
             return;
         }
         m.asked.insert((list.into(), len));
-        let missing: HashSet<&str> = uris.filter(|u| u.starts_with("spotify:track:") && !m.tempos.contains_key(*u)).collect();
+        let missing: HashSet<&str> = uris
+            .filter(|u| u.starts_with("spotify:track:") && !m.tempos.contains_key(*u))
+            .collect();
         if !missing.is_empty() {
-            self.jobs.tempos(missing.into_iter().map(String::from).collect(), m.tx.clone())
+            self.jobs.tempos(
+                missing.into_iter().map(String::from).collect(),
+                m.tx.clone(),
+            )
         }
     }
     pub(crate) fn grid(&mut self, uri: &str) -> Option<Arc<Grid>> {
         if let Some(grid) = self.mixer.grids.get(uri) {
             return grid.clone();
         }
-        if !uri.starts_with("spotify:track:") || self.mixer.retry.is_some_and(|at| at.elapsed() < RETRY) {
+        if !uri.starts_with("spotify:track:")
+            || self.mixer.retry.is_some_and(|at| at.elapsed() < RETRY)
+        {
             return None;
         }
         let m = &mut self.mixer;
         if m.grids.len() >= MAX_GRIDS {
             let (sent, editor) = (&m.sent, &m.editor);
-            m.grids.retain(|u, _| sent.as_ref().is_some_and(|s| s.1.contains(u)) || editor.as_ref().is_some_and(|e| e.songs.iter().any(|t| t.uri == *u)))
+            m.grids.retain(|u, _| {
+                sent.as_ref().is_some_and(|s| s.1.contains(u))
+                    || editor
+                        .as_ref()
+                        .is_some_and(|e| e.songs.iter().any(|t| t.uri == *u))
+            })
         }
         m.grids.insert(uri.into(), None);
         self.jobs.grid(uri.into(), m.tx.clone());
@@ -385,7 +491,11 @@ impl Desk {
             audition,
         });
     }
-    pub(crate) fn planned(&mut self, [a, b]: [&Track; 2], chosen: Option<&Transition>) -> Option<Blend> {
+    pub(crate) fn planned(
+        &mut self,
+        [a, b]: [&Track; 2],
+        chosen: Option<&Transition>,
+    ) -> Option<Blend> {
         let grids = [a, b].map(|t| self.grid(&t.uri));
         let song = |t: &Track, n: usize| Song {
             duration_ms: t.duration_ms,
@@ -415,7 +525,13 @@ impl Desk {
             }
         }
         // Keep the pair open in the editor ready, even when it is not next in playback.
-        if let Some([a, b]) = self.mixer.editor.as_ref().filter(|e| e.closing.is_none()).map(|e| [e.songs[0].uri.clone(), e.songs[1].uri.clone()]) {
+        if let Some([a, b]) = self
+            .mixer
+            .editor
+            .as_ref()
+            .filter(|e| e.closing.is_none())
+            .map(|e| [e.songs[0].uri.clone(), e.songs[1].uri.clone()])
+        {
             let key = format!("pair:{a}:{b}");
             self.want_tempos(&key, 2, [a.as_str(), b.as_str()].into_iter());
             let _ = self.grid(&a);
@@ -424,7 +540,9 @@ impl Desk {
         let audio = self.local.clone();
         // The timer waits for the end of a song, which a mixed one never reaches.
         let whole = matches!(self.v.sleep, Some(SleepTimer::EndOfTrack { .. }));
-        let next = next_in_mix(&audio).filter(|_| !whole).filter(|(a, b)| self.mixes(&audio.context_uri) && mixable(a) && mixable(b));
+        let next = next_in_mix(&audio)
+            .filter(|_| !whole)
+            .filter(|(a, b)| self.mixes(&audio.context_uri) && mixable(a) && mixable(b));
         let context = &audio.context_uri;
         let blend = next.and_then(|(a, b)| {
             if self.tempo(&a.uri).is_none() || self.tempo(&b.uri).is_none() {
@@ -437,8 +555,14 @@ impl Desk {
         if known == blend.as_ref().map(|(songs, blend)| (context, songs, blend)) {
             return;
         }
-        let blends = blend.iter().map(|([a, b], blend)| ((a.clone(), b.clone()), *blend)).collect();
-        self.player.send(PlayerCommand::SetMix { context_uri: context.clone(), blends });
+        let blends = blend
+            .iter()
+            .map(|([a, b], blend)| ((a.clone(), b.clone()), *blend))
+            .collect();
+        self.player.send(PlayerCommand::SetMix {
+            context_uri: context.clone(),
+            blends,
+        });
         self.mixer.sent = blend.map(|(songs, blend)| (context.clone(), songs, blend));
         let m = &mut self.mixer;
         if m.sent.is_none() {
@@ -465,7 +589,11 @@ impl Desk {
         if !css::spotify() || a.width() < w {
             return false;
         }
-        if mix_button(ui, sub(a, 0., (a.height() - 32.) * 0.5, w, 32.), self.mixes(uri)) {
+        if mix_button(
+            ui,
+            sub(a, 0., (a.height() - 32.) * 0.5, w, 32.),
+            self.mixes(uri),
+        ) {
             self.request_mix_action(MixAction::Toggle(uri.into()), ui.ctx)
         }
         self.v.head_actions.min.x += w + 12.;
@@ -489,7 +617,14 @@ impl Desk {
         let clicked = if css::spotify() {
             mix_button(ui, sub(a, 0., 0., w, 32.), on)
         } else {
-            pill(ui, "mix", sub(a, a.width() - w, (a.height() - 36.) * 0.5, w, 36.), tr("Mix"), Some(Icon::Crossfade), on)
+            pill(
+                ui,
+                "mix",
+                sub(a, a.width() - w, (a.height() - 36.) * 0.5, w, 36.),
+                tr("Mix"),
+                Some(Icon::Crossfade),
+                on,
+            )
         };
         if clicked {
             self.request_mix_action(MixAction::Toggle(uri.into()), ui.ctx)
@@ -502,7 +637,14 @@ impl Desk {
         if !css::spotify() {
             let a = self.v.head_actions;
             let w = ui.ctx.measure(tr("Mix"), 14., Weight::Semibold).x + 51.;
-            if pill(ui, "mix", sub(a, a.width() - w, 1., w, 36.), tr("Mix"), Some(Icon::Crossfade), on) {
+            if pill(
+                ui,
+                "mix",
+                sub(a, a.width() - w, 1., w, 36.),
+                tr("Mix"),
+                Some(Icon::Crossfade),
+                on,
+            ) {
                 self.request_mix_action(MixAction::Toggle(l.uri.clone()), ui.ctx)
             }
             return;
@@ -512,13 +654,24 @@ impl Desk {
         }
         let a = row(ui, 32.);
         let mut x = 0.;
-        for (n, (i, label, shown)) in [(Icon::Plus, tr("Add"), own), (Icon::Crossfade, tr("Mix"), !above), (Icon::Pencil, tr("Name & details"), own)].into_iter().enumerate() {
+        for (n, (i, label, shown)) in [
+            (Icon::Plus, tr("Add"), own),
+            (Icon::Crossfade, tr("Mix"), !above),
+            (Icon::Pencil, tr("Name & details"), own),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             if !shown {
                 continue;
             }
             let w = ui.ctx.measure(label, 14., Weight::Semibold).x + 51.;
             let rect = sub(a, x, 0., w, 32.);
-            let clicked = if n == 1 { mix_button(ui, rect, on) } else { pill(ui, ("tool", n), rect, label, Some(i), false) };
+            let clicked = if n == 1 {
+                mix_button(ui, rect, on)
+            } else {
+                pill(ui, ("tool", n), rect, label, Some(i), false)
+            };
             if clicked {
                 match n {
                     0 => {
@@ -526,7 +679,15 @@ impl Desk {
                         self.go(Route::Search(String::new()))
                     }
                     1 => self.request_mix_action(MixAction::Toggle(l.uri.clone()), ui.ctx),
-                    _ => self.popup(ui.ctx, menus::Menu::Edit { uri: l.uri.clone(), name: l.title.clone(), desc: l.description.clone(), folder: false }),
+                    _ => self.popup(
+                        ui.ctx,
+                        menus::Menu::Edit {
+                            uri: l.uri.clone(),
+                            name: l.title.clone(),
+                            desc: l.description.clone(),
+                            folder: false,
+                        },
+                    ),
                 }
             }
             x += w + 8.
@@ -534,7 +695,14 @@ impl Desk {
         ui.space(12.)
     }
     /// The transition between two rows of the table, `GAP` high.
-    pub fn transition_chip(&mut self, ui: &mut Ui, id: Id, a: Rect, list: &str, [from, to]: [&Track; 2]) {
+    pub fn transition_chip(
+        &mut self,
+        ui: &mut Ui,
+        id: Id,
+        a: Rect,
+        list: &str,
+        [from, to]: [&Track; 2],
+    ) {
         if !a.intersects(&ui.clip) {
             return;
         }
@@ -545,29 +713,53 @@ impl Desk {
             self.chosen(list, &from.uri, &to.uri)
         };
         let available = mixable(from) && mixable(to);
-        let label = tr(if available { transition_name(stored.as_ref()) } else { "Content cannot be mixed" });
+        let label = tr(if available {
+            transition_name(stored.as_ref())
+        } else {
+            "Content cannot be mixed"
+        });
         let w = ui.ctx.measure(label, 13.5, Weight::Medium).x + 24.;
         let b = sub(a, 0., 4., w, 28.);
         let line = |y: f32| sub(a, 19., y, 1., 3.5);
         ui.painter().fill(line(0.), 0., Color::white(0.1));
         ui.painter().fill(line(32.5), 0., Color::white(0.1));
         let (r, h) = hit(ui, id, b, &tf("Transition: {name}", &[("name", label)]));
-        let bg = if editing { Color::WHITE } else { Color::white(0.1 + 0.07 * h) };
+        let bg = if editing {
+            Color::WHITE
+        } else {
+            Color::white(0.1 + 0.07 * h)
+        };
         ui.painter().fill(b, 8., bg);
-        let c = if editing { Color::hex(0x121212) } else if available { text_color() } else { MUTED };
+        let c = if editing {
+            Color::hex(0x121212)
+        } else if available {
+            text_color()
+        } else {
+            MUTED
+        };
         let l = ui.layout_text(label, &TextStyle::new(13.5).weight(Weight::Medium));
-        ui.painter().text(vec2(b.left() + 12., (b.center().y - l.size.y * 0.5).round()), &l, c);
+        ui.painter().text(
+            vec2(b.left() + 12., (b.center().y - l.size.y * 0.5).round()),
+            &l,
+            c,
+        );
         if !available && r.hovered {
             ui.ctx.cursor = rust_glass::context::Cursor::NotAllowed;
             tooltip(ui.ctx, r.id, b, label);
         }
         if r.clicked() && available {
             if self.remote_target().is_some() {
-                ui.ctx.toast(Some(Icon::Info), tr("Not available while connected to this device"));
+                ui.ctx.toast(
+                    Some(Icon::Info),
+                    tr("Not available while connected to this device"),
+                );
             } else if editing {
                 self.request_mix_action(MixAction::Close, ui.ctx);
             } else {
-                self.request_mix_action(MixAction::Switch(list.into(), Box::new([from.clone(), to.clone()])), ui.ctx);
+                self.request_mix_action(
+                    MixAction::Switch(list.into(), Box::new([from.clone(), to.clone()])),
+                    ui.ctx,
+                );
             }
             ui.ctx.request_repaint();
         }
@@ -605,7 +797,9 @@ impl Desk {
     }
     /// Plays the last seconds before the transition, and then it.
     pub(crate) fn listen_pair(&self, songs: &[Track; 2], blend: Blend) {
-        let songs = songs.each_ref().map(|song| (song.uri.clone(), song.duration_ms));
+        let songs = songs
+            .each_ref()
+            .map(|song| (song.uri.clone(), song.duration_ms));
         self.player.send(PlayerCommand::PreviewMix { songs, blend });
     }
 }
@@ -619,26 +813,39 @@ fn next_in_mix(audio: &PlayerState) -> Option<(&Track, &Track)> {
         UpcomingSource::Autoplay(_) => !audio.shuffle,
         UpcomingSource::UserQueue(_) => false,
     };
-    audio.now_playing.as_ref().zip(follows.then_some(&next.track))
+    audio
+        .now_playing
+        .as_ref()
+        .zip(follows.then_some(&next.track))
 }
 pub(crate) fn mixable(track: &Track) -> bool {
-    track.is_playable() && track.narration.is_none() && track.duration_ms >= 1250
+    track.is_playable()
+        && track.narration.is_none()
+        && track.duration_ms >= 1250
         && (track.uri.starts_with("spotify:track:") || track.uri.starts_with("spotify:local:"))
 }
 #[test]
 fn a_mix_goes_on_into_autoplay() {
     use rustify_player::UpcomingItem;
     use UpcomingSource::*;
-    let track = |id: &str| Track { uri: format!("spotify:track:{id}"), playable: true, ..Default::default() };
+    let track = |id: &str| Track {
+        uri: format!("spotify:track:{id}"),
+        playable: true,
+        ..Default::default()
+    };
     let next = |source: UpcomingSource, shuffle: bool| {
         let audio = PlayerState {
             now_playing: Some(track("a")),
             context_index: 3,
             shuffle,
-            upcoming: Arc::new(vec![UpcomingItem { source, track: track("b") }]),
+            upcoming: Arc::new(vec![UpcomingItem {
+                source,
+                track: track("b"),
+            }]),
             ..Default::default()
         };
-        next_in_mix(&audio).map(|(a, b)| (a.uri.clone(), b.uri.clone())) == Some((track("a").uri, track("b").uri))
+        next_in_mix(&audio).map(|(a, b)| (a.uri.clone(), b.uri.clone()))
+            == Some((track("a").uri, track("b").uri))
     };
     assert!(next(Context(4), false) && next(Autoplay(0), false) && next(Autoplay(7), false));
     assert!(!next(Context(0), false), "repeat begins the list again");

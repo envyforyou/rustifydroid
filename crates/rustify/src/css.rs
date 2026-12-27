@@ -72,7 +72,12 @@ pub struct CustomTheme {
     pub edge_light: Option<f32>,
 }
 
-type Size = (&'static str, fn(&mut CustomTheme) -> &mut Option<f32>, f32, f32);
+type Size = (
+    &'static str,
+    fn(&mut CustomTheme) -> &mut Option<f32>,
+    f32,
+    f32,
+);
 /// What a style changes about the shape of the interface, with the least and the most.
 pub const SIZES: [Size; 10] = [
     ("--radius", |t| &mut t.radius, 0., 42.),
@@ -198,7 +203,11 @@ impl CustomTheme {
             bg_top: Some(crate::apple::PAGE),
             bg_bottom: Some(crate::apple::PAGE),
             bg_glow: clear,
-            accent: Some(if LIGHT.get() { crate::apple::BLUE_LIGHT } else { crate::apple::BLUE }),
+            accent: Some(if LIGHT.get() {
+                crate::apple::BLUE_LIGHT
+            } else {
+                crate::apple::BLUE
+            }),
             text: Some(Color::white(0.96)),
             muted: Some(Color::white(0.56)),
             faint: Some(Color::white(0.36)),
@@ -320,10 +329,20 @@ fn over_theme(own: CustomTheme) -> CustomTheme {
     if BACKDROP.get() {
         let glow = all.accent.unwrap_or(crate::ui_kit::ACCENT).fade(0.3);
         let [top, bottom] = USUAL_BG.map(Some);
-        return all.over(CustomTheme { bg_top: top, bg_bottom: bottom, bg_glow: Some(glow), ..Default::default() });
+        return all.over(CustomTheme {
+            bg_top: top,
+            bg_bottom: bottom,
+            bg_glow: Some(glow),
+            ..Default::default()
+        });
     }
     let cover = theme.has_custom_bg().then_some(1.);
-    own.over(CustomTheme { bg_glow: None, wallpaper_opacity: cover, bg_overlay_opacity: None, ..theme })
+    own.over(CustomTheme {
+        bg_glow: None,
+        wallpaper_opacity: cover,
+        bg_overlay_opacity: None,
+        ..theme
+    })
 }
 
 fn refresh_active() {
@@ -413,7 +432,9 @@ pub fn apply_to_context(ctx: &mut Context, default_accent: Color) {
     }
     // Menus and dialogs of the Spotify version go with the panels of a theme.
     if t.panel.is_some_and(|c| c != PANEL) && ctx.theme.flat.is_some() {
-        ctx.theme.flat = t.surface_bg.map(|c| Color { a: 1., ..c }.lerp(Color::WHITE, 0.03))
+        ctx.theme.flat = t
+            .surface_bg
+            .map(|c| Color { a: 1., ..c }.lerp(Color::WHITE, 0.03))
     }
     if let Some(blur) = t.blur {
         let thick = blur.max(0.0);
@@ -494,7 +515,11 @@ pub fn open_folder(path: &Path) {
 pub fn show_folder(path: &Path) {
     use std::process::Command;
 
-    let parent = if path.is_dir() { Some(path) } else { path.parent() };
+    let parent = if path.is_dir() {
+        Some(path)
+    } else {
+        path.parent()
+    };
     let Some(parent) = parent else { return };
     #[cfg(windows)]
     {
@@ -516,7 +541,7 @@ pub fn show_folder(path: &Path) {
         }
         launch(&mut open)
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     launch(Command::new("xdg-open").arg(parent))
 }
 
@@ -565,7 +590,7 @@ pub fn open_file(path: &Path) {
     }
     #[cfg(target_os = "macos")]
     launch(std::process::Command::new("open").arg(path));
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     launch(std::process::Command::new("xdg-open").arg(path));
 }
 
@@ -698,7 +723,11 @@ impl CssWatcher {
         if self.enabled && !self.loaded {
             while self.rx.try_recv().is_ok() {}
             let sig = file_signature(&self.path);
-            let theme = if sig.is_some() { Self::read_theme(&self.path) } else { Some(CustomTheme::default()) };
+            let theme = if sig.is_some() {
+                Self::read_theme(&self.path)
+            } else {
+                Some(CustomTheme::default())
+            };
             self.loaded = theme.is_some();
             self.ensure_watcher(sig.filter(|_| self.loaded));
             self.theme = theme.unwrap_or(self.theme);
@@ -746,7 +775,13 @@ pub fn unknown(input: &str) -> Vec<String> {
     let used: Vec<String> = cleaned
         .split("var(")
         .skip(1)
-        .map(|rest| rest.split([',', ')']).next().unwrap_or("").trim().to_ascii_lowercase())
+        .map(|rest| {
+            rest.split([',', ')'])
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase()
+        })
         .collect();
     let mut nothing = CustomTheme::default();
     let mut out = Vec::new();
@@ -759,7 +794,10 @@ pub fn unknown(input: &str) -> Vec<String> {
                 if !apply_var(&mut nothing, prop, &val) && !used.contains(prop) {
                     out.push(format!("{prop}: {raw}"))
                 }
-            } else if !selectors.iter().any(|sel| apply_selector_prop(&mut nothing, sel, prop, &val)) {
+            } else if !selectors
+                .iter()
+                .any(|sel| apply_selector_prop(&mut nothing, sel, prop, &val))
+            {
                 out.push(format!("{} {{ {prop}: {raw} }}", selectors.join(", ")))
             }
         }
@@ -777,7 +815,12 @@ pub fn declarations(css: &str) -> Vec<std::ops::Range<usize>> {
         let from = s.as_ptr() as usize - css.as_ptr() as usize;
         from..from + s.len()
     };
-    split_blocks(css).into_iter().flat_map(|(_, body)| split_declarations(body)).filter(|d| !d.is_empty()).map(place).collect()
+    split_blocks(css)
+        .into_iter()
+        .flat_map(|(_, body)| split_declarations(body))
+        .filter(|d| !d.is_empty())
+        .map(place)
+        .collect()
 }
 
 pub fn parse_css_with_stats(input: &str) -> (CustomTheme, usize) {
@@ -939,7 +982,12 @@ const MOST_RESOLVED: usize = 1 << 20;
 
 /// Puts in the values of variables. `room` is what is left of [`MOST_RESOLVED`]; without any the rest
 /// stays as it is, and has no effect.
-fn resolve_vars(input: &str, vars: &HashMap<String, String>, depth: u8, room: &mut usize) -> String {
+fn resolve_vars(
+    input: &str,
+    vars: &HashMap<String, String>,
+    depth: u8,
+    room: &mut usize,
+) -> String {
     if depth >= 8 || !input.contains("var(") {
         return input.to_string();
     }
@@ -953,7 +1001,11 @@ fn resolve_vars(input: &str, vars: &HashMap<String, String>, depth: u8, room: &m
             break;
         };
         let (name, fallback) = split_top_level_comma(&after[..end]);
-        let val = vars.get(&name.trim().to_ascii_lowercase()).map(String::as_str).or(fallback.map(str::trim)).unwrap_or("");
+        let val = vars
+            .get(&name.trim().to_ascii_lowercase())
+            .map(String::as_str)
+            .or(fallback.map(str::trim))
+            .unwrap_or("");
         let Some(left) = room.checked_sub(val.len() + 1) else {
             rest = &rest[pos..];
             break;
@@ -1203,7 +1255,9 @@ fn apply_var(t: &mut CustomTheme, name: &str, val: &str) -> bool {
             }
         }
         _ => {
-            if let (Some((_, field, least, most)), Some(v)) = (SIZES.iter().find(|s| s.0 == name), parse_px(val)) {
+            if let (Some((_, field, least, most)), Some(v)) =
+                (SIZES.iter().find(|s| s.0 == name), parse_px(val))
+            {
                 *field(t) = Some(v.clamp(*least, *most));
                 // Beyond that it is cut, and the author hears about it.
                 return (*least..=*most).contains(&v);
@@ -1291,35 +1345,30 @@ fn apply_selector_prop(t: &mut CustomTheme, sel: &str, prop: &str, val: &str) ->
                 }
             }
         }
-        "button.primary"
-        | "button.active"
-        | ".button.primary"
-        | ".button.active"
-        | ".btn.primary"
-        | ".btn.active"
-        | ".pill.primary"
-        | ".pill.active"
-        | ".button-primary" => match prop {
-            "background" | "background-color" | "background-image" => {
-                if let Some((top, bottom)) = parse_gradient(val) {
-                    t.button_active_bg = Some(top);
-                    t.button_active_bg_bottom = Some(bottom);
-                    return true;
+        "button.primary" | "button.active" | ".button.primary" | ".button.active"
+        | ".btn.primary" | ".btn.active" | ".pill.primary" | ".pill.active" | ".button-primary" => {
+            match prop {
+                "background" | "background-color" | "background-image" => {
+                    if let Some((top, bottom)) = parse_gradient(val) {
+                        t.button_active_bg = Some(top);
+                        t.button_active_bg_bottom = Some(bottom);
+                        return true;
+                    }
+                    if let Some(c) = parse_color(val) {
+                        t.button_active_bg = Some(c);
+                        t.button_active_bg_bottom = Some(c);
+                        return true;
+                    }
                 }
-                if let Some(c) = parse_color(val) {
-                    t.button_active_bg = Some(c);
-                    t.button_active_bg_bottom = Some(c);
-                    return true;
+                "color" => {
+                    if let Some(c) = parse_color(val) {
+                        t.button_active_color = Some(c);
+                        return true;
+                    }
                 }
+                _ => {}
             }
-            "color" => {
-                if let Some(c) = parse_color(val) {
-                    t.button_active_color = Some(c);
-                    return true;
-                }
-            }
-            _ => {}
-        },
+        }
         ".play" | ".play-button" | "button.play" => match prop {
             "background" | "background-color" | "background-image" => {
                 if let Some((top, bottom)) = parse_gradient(val) {
@@ -1534,13 +1583,19 @@ pub fn parse_color(val: &str) -> Option<Color> {
         return parse_hex_color(hex);
     }
     let lower = s.to_ascii_lowercase();
-    if let Some(inner) = lower.strip_prefix("rgba(").and_then(|v| v.strip_suffix(')')) {
+    if let Some(inner) = lower
+        .strip_prefix("rgba(")
+        .and_then(|v| v.strip_suffix(')'))
+    {
         return parse_rgb_fn(inner);
     }
     if let Some(inner) = lower.strip_prefix("rgb(").and_then(|v| v.strip_suffix(')')) {
         return parse_rgb_fn(inner);
     }
-    if let Some(inner) = lower.strip_prefix("hsla(").and_then(|v| v.strip_suffix(')')) {
+    if let Some(inner) = lower
+        .strip_prefix("hsla(")
+        .and_then(|v| v.strip_suffix(')'))
+    {
         return parse_hsl_fn(inner);
     }
     if let Some(inner) = lower.strip_prefix("hsl(").and_then(|v| v.strip_suffix(')')) {
@@ -1559,9 +1614,8 @@ fn parse_hex_color(hex: &str) -> Option<Color> {
             _ => None,
         }
     };
-    let byte = |hi: u8, lo: u8| -> Option<f32> {
-        Some(((nibble(hi)? << 4) | nibble(lo)?) as f32 / 255.0)
-    };
+    let byte =
+        |hi: u8, lo: u8| -> Option<f32> { Some(((nibble(hi)? << 4) | nibble(lo)?) as f32 / 255.0) };
     match bytes.len() {
         3 => Some(Color::rgb(
             byte(bytes[0], bytes[0])?,
@@ -1641,9 +1695,7 @@ fn parse_hsl_fn(inner: &str) -> Option<Color> {
     if parts.len() < 3 {
         return None;
     }
-    let h_str = parts[0]
-        .trim_end_matches("deg")
-        .trim();
+    let h_str = parts[0].trim_end_matches("deg").trim();
     let h = h_str
         .parse::<f32>()
         .ok()
@@ -1761,16 +1813,25 @@ mod tests {
             }
             css += "--text: var(--a7); } button { color: #00ff00 }";
             let (theme, _) = parse_css_with_stats(&css);
-            assert_eq!((theme.text, theme.button_color), (None, Some(Color::rgb(0., 1., 0.))));
+            assert_eq!(
+                (theme.text, theme.button_color),
+                (None, Some(Color::rgb(0., 1., 0.)))
+            );
             assert!(unknown(&css).iter().any(|u| u.starts_with("--text")));
         }
-        for css in [format!("body {{ color: {} }}", "var(".repeat(16_000)), format!("{}{}", "@a{".repeat(16_000), "}".repeat(16_000))] {
+        for css in [
+            format!("body {{ color: {} }}", "var(".repeat(16_000)),
+            format!("{}{}", "@a{".repeat(16_000), "}".repeat(16_000)),
+        ] {
             assert_eq!(parse_css_with_stats(&css).0, CustomTheme::default());
         }
 
         let named = ":root { --a: #ff0000; --b: var(--a); --text: var(--none, var(--b)) } @media all { @supports (a) { body { background: var(--b) } } }";
         let (theme, _) = parse_css_with_stats(named);
-        assert_eq!((theme.text, theme.bg_top), (Some(Color::rgb(1., 0., 0.)), Some(Color::rgb(1., 0., 0.))));
+        assert_eq!(
+            (theme.text, theme.bg_top),
+            (Some(Color::rgb(1., 0., 0.)), Some(Color::rgb(1., 0., 0.)))
+        );
     }
 
     #[test]
@@ -1878,8 +1939,11 @@ mod tests {
         assert_eq!(active().bg_top, Some(Color::hex(0x101010)));
 
         let tmp = dir.join("custom.css.tmp");
-        std::fs::write(&tmp, "body { background-color: #203040; } button { opacity: 0.6; }")
-            .unwrap();
+        std::fs::write(
+            &tmp,
+            "body { background-color: #203040; } button { opacity: 0.6; }",
+        )
+        .unwrap();
         std::fs::rename(&tmp, &path).unwrap();
 
         let mut reloaded = false;
@@ -1917,9 +1981,16 @@ mod tests {
         watcher.set_enabled(true);
         watcher.poll();
 
-        let mut locked = std::fs::OpenOptions::new().write(true).truncate(true).share_mode(0).open(&path).unwrap();
+        let mut locked = std::fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
         // Another length: both can be written within one tick of the file time.
-        locked.write_all(b"body { background-color: #203040; }\n").unwrap();
+        locked
+            .write_all(b"body { background-color: #203040; }\n")
+            .unwrap();
         locked.sync_all().unwrap();
         for _ in 0..20 {
             std::thread::sleep(Duration::from_millis(50));
@@ -1936,7 +2007,11 @@ mod tests {
         watcher.set_enabled(false);
 
         // The same for the first read.
-        let locked = std::fs::OpenOptions::new().write(true).share_mode(0).open(&path).unwrap();
+        let locked = std::fs::OpenOptions::new()
+            .write(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
         watcher.set_enabled(true);
         watcher.poll();
         assert_eq!(active().bg_top, None);
@@ -1950,10 +2025,28 @@ mod tests {
 
     #[test]
     fn a_stated_wallpaper_opacity_counts_on_any_background() {
-        let solid = CustomTheme { bg_top: Some(Color::BLACK), bg_bottom: Some(Color::BLACK), ..Default::default() };
+        let solid = CustomTheme {
+            bg_top: Some(Color::BLACK),
+            bg_bottom: Some(Color::BLACK),
+            ..Default::default()
+        };
         assert_eq!(solid.wallpaper_alpha(), 0.);
-        assert_eq!(CustomTheme { wallpaper_opacity: Some(0.25), ..solid }.wallpaper_alpha(), 0.25);
-        assert_eq!(CustomTheme { bg_bottom: Some(Color::white(0.5)), ..solid }.wallpaper_alpha(), 1.);
+        assert_eq!(
+            CustomTheme {
+                wallpaper_opacity: Some(0.25),
+                ..solid
+            }
+            .wallpaper_alpha(),
+            0.25
+        );
+        assert_eq!(
+            CustomTheme {
+                bg_bottom: Some(Color::white(0.5)),
+                ..solid
+            }
+            .wallpaper_alpha(),
+            1.
+        );
         assert_eq!(CustomTheme::default().wallpaper_alpha(), 1.);
     }
 
@@ -1965,14 +2058,26 @@ mod tests {
         let skin = SKIN.get();
         set_active(CustomTheme::default());
         set_skin(Skin::Spotify);
-        assert_eq!((active().panel, active().surface_bg), (Some(PANEL), Some(CARD)));
-        set_colors(ThemeColors { panels: Some(0x203040), ..Default::default() });
+        assert_eq!(
+            (active().panel, active().surface_bg),
+            (Some(PANEL), Some(CARD))
+        );
+        set_colors(ThemeColors {
+            panels: Some(0x203040),
+            ..Default::default()
+        });
         assert_eq!(active().panel, Some(Color::hex(0x203040)));
-        assert!(active().surface_bg.unwrap().r > Color::hex(0x203040).r, "cards stand out");
+        assert!(
+            active().surface_bg.unwrap().r > Color::hex(0x203040).r,
+            "cards stand out"
+        );
         assert_eq!(active().surface_bg, active().surface_bg_bottom);
         assert_eq!(base_active().panel, Some(PANEL));
         set_skin(Skin::Glass);
-        assert_eq!((active().panel, active().surface_bg), (None, Some(Color::hex(0x203040))));
+        assert_eq!(
+            (active().panel, active().surface_bg),
+            (None, Some(Color::hex(0x203040)))
+        );
         set_colors(ThemeColors::default());
         set_skin(skin);
     }
@@ -1985,15 +2090,37 @@ mod tests {
         let skin = SKIN.get();
         set_skin(Skin::Glass);
         let (red, blue) = (Color::hex(0xff0000), Color::hex(0x0000ff));
-        let theme = CustomTheme { accent: Some(blue), text: Some(blue), bg_top: Some(red), ..Default::default() };
-        set_active(CustomTheme { accent: Some(red), ..Default::default() });
+        let theme = CustomTheme {
+            accent: Some(blue),
+            text: Some(blue),
+            bg_top: Some(red),
+            ..Default::default()
+        };
+        set_active(CustomTheme {
+            accent: Some(red),
+            ..Default::default()
+        });
         set_theme(theme, false);
         assert_eq!((active().accent, active().text), (Some(red), Some(blue)));
         // The cover lies over the background of a theme, until that is asked for.
-        assert_eq!((active().bg_top, active().wallpaper_alpha()), (Some(red), 1.));
-        set_active(CustomTheme { accent: Some(red), bg_bottom: Some(blue), ..Default::default() });
-        assert_eq!(active().wallpaper_alpha(), 0., "a background of one's own is seen");
-        set_active(CustomTheme { accent: Some(red), ..Default::default() });
+        assert_eq!(
+            (active().bg_top, active().wallpaper_alpha()),
+            (Some(red), 1.)
+        );
+        set_active(CustomTheme {
+            accent: Some(red),
+            bg_bottom: Some(blue),
+            ..Default::default()
+        });
+        assert_eq!(
+            active().wallpaper_alpha(),
+            0.,
+            "a background of one's own is seen"
+        );
+        set_active(CustomTheme {
+            accent: Some(red),
+            ..Default::default()
+        });
         set_backdrop(true, false);
         assert_eq!(active().wallpaper_alpha(), 0.);
 
@@ -2009,7 +2136,11 @@ mod tests {
             tick(&mut ctx)
         }
         assert_eq!((active().text, active().bg_top), (None, Some(USUAL_BG[0])));
-        assert_eq!(active().wallpaper_alpha(), 0., "a theme without a background is not the music either");
+        assert_eq!(
+            active().wallpaper_alpha(),
+            0.,
+            "a theme without a background is not the music either"
+        );
         set_backdrop(false, false);
         assert_eq!((active().bg_top, active().wallpaper_alpha()), (None, 1.));
         set_active(CustomTheme::default());
@@ -2021,7 +2152,15 @@ mod tests {
         let css = ":root { --mine: #fff; --text: var(--mine); --shadow: 3px; --accent: soft; }\n\
             button { color: #000; margin: 4px; } .cover { opacity: 0.5 }";
         let all = unknown(css);
-        assert_eq!(all, ["--shadow: 3px", "--accent: soft", "button { margin: 4px }", ".cover { opacity: 0.5 }"]);
+        assert_eq!(
+            all,
+            [
+                "--shadow: 3px",
+                "--accent: soft",
+                "button { margin: 4px }",
+                ".cover { opacity: 0.5 }"
+            ]
+        );
         assert_eq!(unknown(":root { --text: #fff; "), ["{ }"]);
         assert!(unknown(TEMPLATE_CSS).is_empty());
     }

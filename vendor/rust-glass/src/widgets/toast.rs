@@ -19,7 +19,14 @@ pub(crate) struct ToastState {
 
 impl ToastState {
     pub(crate) fn new(icon: Option<Icon>, text: String) -> Self {
-        Self { icon, text, born: None, t: Spring::new(0.0), y: Spring::default(), key: 0 }
+        Self {
+            icon,
+            text,
+            born: None,
+            t: Spring::new(0.0),
+            y: Spring::default(),
+            key: 0,
+        }
     }
 }
 
@@ -45,15 +52,21 @@ pub(crate) fn show_toasts(ctx: &mut Context) {
         let show = age < 2.6 && i + 4 > n;
         let tune = ctx.tuning(if show { Tuning::APPEAR } else { Tuning::LEAVE });
         moving |= t.t.step(show as u32 as f32, tune, ctx.dt);
-        moving |= t.y.step_within(y, ctx.tuning(Tuning::SMOOTH), ctx.dt, POINTS);
+        moving |=
+            t.y.step_within(y, ctx.tuning(Tuning::SMOOTH), ctx.dt, POINTS);
         if show {
             next_hide = next_hide.min(2.6 - age);
         }
-        let l = ctx.text.layout(&t.text, &TextStyle::new(14.0).weight(Weight::Semibold));
+        let l = ctx
+            .text
+            .layout(&t.text, &TextStyle::new(14.0).weight(Weight::Semibold));
         let iw = if t.icon.is_some() { 28.0 } else { 0.0 };
         let full = vec2(l.size.x + iw + 40.0, 46.0);
         // Starts as a small drop at the top edge.
-        let size = vec2(lerp(46.0, full.x, t.t.value), lerp(34.0, full.y, t.t.value.min(1.1)));
+        let size = vec2(
+            lerp(46.0, full.x, t.t.value),
+            lerp(34.0, full.y, t.t.value.min(1.1)),
+        );
         let cy = lerp(-30.0, t.y.value + 23.0, t.t.value);
         let r = Rect::from_center_size(vec2(ctx.screen.center().x, cy), size.max(Vec2::splat(8.0)));
         shapes.push(GlassShape::new(r, Corner::Capsule));

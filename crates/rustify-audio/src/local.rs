@@ -13,7 +13,9 @@ use symphonia::core::codecs::{Decoder, DecoderOptions};
 use symphonia::core::errors::{decode_error, Error as SymError, SeekErrorKind};
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::{MediaSource, MediaSourceStream, ReadBytes};
-use symphonia::core::meta::{Limit, MetadataOptions, MetadataRevision, StandardTagKey, StandardVisualKey, Value};
+use symphonia::core::meta::{
+    Limit, MetadataOptions, MetadataRevision, StandardTagKey, StandardVisualKey, Value,
+};
 use symphonia::core::probe::{Descriptor, Hint, Instantiate, Probe, QueryDescriptor};
 use symphonia::default::formats::IsoMp4Reader;
 
@@ -35,7 +37,10 @@ fn formats() -> &'static Probe {
         let mut probe = Probe::default();
         // The first match wins, so this one replaces the default MP4 reader.
         for format in IsoMp4Reader::query() {
-            probe.register(&Descriptor { inst: Instantiate::Format(open_mp4), ..*format });
+            probe.register(&Descriptor {
+                inst: Instantiate::Format(open_mp4),
+                ..*format
+            });
         }
         symphonia::default::register_enabled_formats(&mut probe);
         probe
@@ -77,7 +82,11 @@ fn mp4_tables_fit(
             size = source.read_be_u64()?;
             data += 8;
         }
-        let end = if size == 0 { atoms.end } else { at.saturating_add(size) };
+        let end = if size == 0 {
+            atoms.end
+        } else {
+            at.saturating_add(size)
+        };
         // Only the outer level may be cut off, as in an unfinished download.
         if end < data || end > atoms.end && depth > 0 {
             return Ok(false);
@@ -97,7 +106,10 @@ fn mp4_tables_fit(
                 return Ok(false);
             }
         } else if depth < 5
-            && matches!(&kind, b"moov" | b"trak" | b"mdia" | b"minf" | b"stbl" | b"moof" | b"traf")
+            && matches!(
+                &kind,
+                b"moov" | b"trak" | b"mdia" | b"minf" | b"stbl" | b"moof" | b"traf"
+            )
             && !mp4_tables_fit(source, data..end.min(len), len, depth + 1)?
         {
             return Ok(false);
@@ -187,7 +199,11 @@ pub const MAX_SHIFT: f32 = 12.;
 pub const SONG_PACE: std::ops::RangeInclusive<f32> = 0.5..=1.5;
 
 pub(crate) fn song_pace(pace: f32) -> f32 {
-    if pace.is_finite() { pace.clamp(*SONG_PACE.start(), *SONG_PACE.end()) } else { 1. }
+    if pace.is_finite() {
+        pace.clamp(*SONG_PACE.start(), *SONG_PACE.end())
+    } else {
+        1.
+    }
 }
 
 /// Keeps only the current decoded packet. The first is decoded synchronously
@@ -217,7 +233,11 @@ pub struct StreamDecoder {
 impl StreamDecoder {
     /// Plays in another key, as fast as before.
     pub fn transposed(mut self, semitones: f32) -> Self {
-        self.shift = if semitones.is_finite() { semitones.clamp(-MAX_SHIFT, MAX_SHIFT) } else { 0. };
+        self.shift = if semitones.is_finite() {
+            semitones.clamp(-MAX_SHIFT, MAX_SHIFT)
+        } else {
+            0.
+        };
         self
     }
 
@@ -229,7 +249,11 @@ impl StreamDecoder {
 
     /// Plays louder or quieter than it was made, whatever the volume is.
     pub fn levelled(mut self, gain: f32) -> Self {
-        self.gain = if gain.is_finite() { gain.clamp(0., 8.) } else { 1. };
+        self.gain = if gain.is_finite() {
+            gain.clamp(0., 8.)
+        } else {
+            1.
+        };
         self
     }
 
@@ -550,13 +574,23 @@ fn probe_source(source: Box<dyn MediaSource>, ext: &str) -> Option<AudioInfo> {
     if let Some(rev) = probed.format.metadata().skip_to_latest() {
         info.fill(rev);
     }
-    if let Some(rev) = probed.metadata.get().as_mut().and_then(|m| m.skip_to_latest()) {
+    if let Some(rev) = probed
+        .metadata
+        .get()
+        .as_mut()
+        .and_then(|m| m.skip_to_latest())
+    {
         info.fill(rev);
     }
     crate::text::repair(&mut [&mut info.title, &mut info.artist, &mut info.album]);
     if let Some(cp) = probed.format.default_track().map(|t| &t.codec_params) {
         let rate = cp.sample_rate.unwrap_or(0) as u64;
-        info.duration_ms = cp.n_frames.unwrap_or(0).saturating_mul(1000).checked_div(rate).unwrap_or(0);
+        info.duration_ms = cp
+            .n_frames
+            .unwrap_or(0)
+            .saturating_mul(1000)
+            .checked_div(rate)
+            .unwrap_or(0);
     }
     Some(info)
 }
@@ -567,8 +601,14 @@ impl AudioInfo {
         let text = |key: StandardTagKey| {
             let mut all: Vec<String> = Vec::new();
             for tag in rev.tags().iter().filter(|t| t.std_key == Some(key)) {
-                let Value::String(value) = &tag.value else { continue };
-                let value: String = value.chars().filter(|c| !c.is_control()).take(512).collect();
+                let Value::String(value) = &tag.value else {
+                    continue;
+                };
+                let value: String = value
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(512)
+                    .collect();
                 let value = value.trim();
                 if !value.is_empty() && !all.iter().any(|x| x == value) {
                     all.push(value.to_owned())
@@ -578,7 +618,10 @@ impl AudioInfo {
         };
         for (field, keys) in [
             (&mut self.title, &[StandardTagKey::TrackTitle][..]),
-            (&mut self.artist, &[StandardTagKey::Artist, StandardTagKey::AlbumArtist]),
+            (
+                &mut self.artist,
+                &[StandardTagKey::Artist, StandardTagKey::AlbumArtist],
+            ),
             (&mut self.album, &[StandardTagKey::Album]),
         ] {
             for &key in keys {
@@ -592,7 +635,9 @@ impl AudioInfo {
 
 fn embedded_cover_path_allowed(path: &Path) -> bool {
     use std::path::Component;
-    let Some(text) = path.to_str() else { return false };
+    let Some(text) = path.to_str() else {
+        return false;
+    };
     if !path.is_absolute()
         || text.len() > 32_768
         || text.starts_with("//")
@@ -607,7 +652,10 @@ fn embedded_cover_path_allowed(path: &Path) -> bool {
         use std::path::Prefix;
         matches!(path.components().next(),
             Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_)))
-            && !text.as_bytes().get(2..).is_some_and(|rest| rest.contains(&b':'))
+            && !text
+                .as_bytes()
+                .get(2..)
+                .is_some_and(|rest| rest.contains(&b':'))
     }
     // Elsewhere a colon is part of a name like any other character.
     #[cfg(not(windows))]
@@ -622,7 +670,11 @@ fn is_plain_cover_entry(metadata: &std::fs::Metadata, file: bool) -> bool {
             return false;
         }
     }
-    if file { metadata.is_file() } else { metadata.is_dir() }
+    if file {
+        metadata.is_file()
+    } else {
+        metadata.is_dir()
+    }
 }
 
 fn open_embedded_cover_file(path: &Path) -> Option<File> {
@@ -676,13 +728,21 @@ pub fn read_lyric_sidecar<T>(
         (false, "txt"),
         (false, "TXT"),
     ] {
-        let path=audio.with_extension(ext);
-        if path==audio { continue; }
-        let Some(file)=open_embedded_cover_file(&path) else {continue;};
-        if !file.metadata().is_ok_and(|m|m.len()<=MAX) {continue;}
-        let mut bytes=Vec::new();
-        if file.take(MAX+1).read_to_end(&mut bytes).is_ok() && bytes.len() as u64<=MAX {
-            if let Some(found)=read(timed,bytes) {return Some(found);}
+        let path = audio.with_extension(ext);
+        if path == audio {
+            continue;
+        }
+        let Some(file) = open_embedded_cover_file(&path) else {
+            continue;
+        };
+        if !file.metadata().is_ok_and(|m| m.len() <= MAX) {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        if file.take(MAX + 1).read_to_end(&mut bytes).is_ok() && bytes.len() as u64 <= MAX {
+            if let Some(found) = read(timed, bytes) {
+                return Some(found);
+            }
         }
     }
     None
@@ -697,9 +757,11 @@ pub fn probe_embedded_cover(path: &Path) -> Option<Vec<u8>> {
 fn read_embedded_cover(path: &Path) -> Option<Vec<u8>> {
     const MAX: usize = 8 * 1024 * 1024;
     fn select(rev: &MetadataRevision) -> Option<Vec<u8>> {
-        rev.visuals().iter()
-            .filter(|v| v.data.len() <= MAX &&
-                matches!(v.media_type.as_str(), "image/jpeg" | "image/png"))
+        rev.visuals()
+            .iter()
+            .filter(|v| {
+                v.data.len() <= MAX && matches!(v.media_type.as_str(), "image/jpeg" | "image/png")
+            })
             .min_by_key(|v| v.usage != Some(StandardVisualKey::FrontCover))
             .map(|v| v.data.to_vec())
     }
@@ -707,15 +769,25 @@ fn read_embedded_cover(path: &Path) -> Option<Vec<u8>> {
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
     let ext = extension_of(path);
-    if !ext.is_empty() { hint.with_extension(&ext); }
+    if !ext.is_empty() {
+        hint.with_extension(&ext);
+    }
     let limits = MetadataOptions {
         limit_metadata_bytes: Limit::Maximum(MAX),
         limit_visual_bytes: Limit::Maximum(MAX),
     };
     let mut probed = formats()
-        .format(&hint, mss, &FormatOptions::default(), &limits).ok()?;
-    if let Some(cover) = probed.metadata.get().as_mut()
-        .and_then(|m| m.skip_to_latest()).and_then(select) { return Some(cover); }
+        .format(&hint, mss, &FormatOptions::default(), &limits)
+        .ok()?;
+    if let Some(cover) = probed
+        .metadata
+        .get()
+        .as_mut()
+        .and_then(|m| m.skip_to_latest())
+        .and_then(select)
+    {
+        return Some(cover);
+    }
     probed.format.metadata().skip_to_latest().and_then(select)
 }
 
@@ -732,20 +804,31 @@ mod tests {
         tag.extend_from_slice(&(payload.len() as u32).to_be_bytes());
         tag.extend_from_slice(&[0, 0]);
         tag.extend_from_slice(&payload);
-        let n=tag.len() as u32;
-        let size=[(n>>21) as u8&127,(n>>14) as u8&127,(n>>7) as u8&127,n as u8&127];
-        let bytes=[b"ID3\x03\0\0".as_slice(),&size,&tag,&wav()].concat();
+        let n = tag.len() as u32;
+        let size = [
+            (n >> 21) as u8 & 127,
+            (n >> 14) as u8 & 127,
+            (n >> 7) as u8 & 127,
+            n as u8 & 127,
+        ];
+        let bytes = [b"ID3\x03\0\0".as_slice(), &size, &tag, &wav()].concat();
         let tmp = std::env::temp_dir();
         #[cfg(unix)]
         let tmp = tmp.canonicalize().unwrap();
-        let path=tmp.join(format!("rustify-cover-{}-{}.wav", std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        std::fs::write(&path,&bytes).unwrap();
-        let found=probe_embedded_cover(&path);
-        std::fs::write(&path,wav()).unwrap();
-        let missing=probe_embedded_cover(&path);
-        let _=std::fs::remove_file(&path);
-        assert_eq!(found.as_deref(),Some(b"synthetic-cover".as_slice()));
+        let path = tmp.join(format!(
+            "rustify-cover-{}-{}.wav",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&path, &bytes).unwrap();
+        let found = probe_embedded_cover(&path);
+        std::fs::write(&path, wav()).unwrap();
+        let missing = probe_embedded_cover(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(found.as_deref(), Some(b"synthetic-cover".as_slice()));
         assert!(missing.is_none());
     }
 
@@ -759,21 +842,54 @@ mod tests {
             tag.extend_from_slice(text);
         }
         let n = tag.len() as u32;
-        let size = [(n >> 21) as u8 & 127, (n >> 14) as u8 & 127, (n >> 7) as u8 & 127, n as u8 & 127];
+        let size = [
+            (n >> 21) as u8 & 127,
+            (n >> 14) as u8 & 127,
+            (n >> 7) as u8 & 127,
+            n as u8 & 127,
+        ];
         [b"ID3\x03\0\0".as_slice(), &size, &tag, &wav()].concat()
     }
 
     #[test]
     fn text_tags_are_read_with_the_duration() {
         let info = |bytes| probe_source(Box::new(Cursor::new(bytes)), "wav").unwrap();
-        assert_eq!(info(wav()), AudioInfo { duration_ms: 2000, ..Default::default() });
+        assert_eq!(
+            info(wav()),
+            AudioInfo {
+                duration_ms: 2000,
+                ..Default::default()
+            }
+        );
 
-        let western = info(tagged(&[(b"TIT2", b"D\xe9j\xe0 vu"), (b"TPE1", b"Beyonc\xe9"), (b"TALB", b" B'Day ")]));
-        assert_eq!(western, AudioInfo { title: "Déjà vu".into(), artist: "Beyoncé".into(), album: "B'Day".into(), duration_ms: 2000 });
+        let western = info(tagged(&[
+            (b"TIT2", b"D\xe9j\xe0 vu"),
+            (b"TPE1", b"Beyonc\xe9"),
+            (b"TALB", b" B'Day "),
+        ]));
+        assert_eq!(
+            western,
+            AudioInfo {
+                title: "Déjà vu".into(),
+                artist: "Beyoncé".into(),
+                album: "B'Day".into(),
+                duration_ms: 2000
+            }
+        );
 
         // Windows-1251 in a frame that says Latin-1.
-        let cyrillic = info(tagged(&[(b"TIT2", b"\xc3\xf0\xf3\xef\xef\xe0 \xea\xf0\xee\xe2\xe8"), (b"TPE2", b"\xca\xe8\xed\xee")]));
-        assert_eq!((cyrillic.title.as_str(), cyrillic.artist.as_str(), cyrillic.album.as_str()), ("Группа крови", "Кино", ""));
+        let cyrillic = info(tagged(&[
+            (b"TIT2", b"\xc3\xf0\xf3\xef\xef\xe0 \xea\xf0\xee\xe2\xe8"),
+            (b"TPE2", b"\xca\xe8\xed\xee"),
+        ]));
+        assert_eq!(
+            (
+                cyrillic.title.as_str(),
+                cyrillic.artist.as_str(),
+                cyrillic.album.as_str()
+            ),
+            ("Группа крови", "Кино", "")
+        );
     }
 
     #[test]
@@ -793,8 +909,12 @@ mod tests {
         }
         #[cfg(windows)]
         {
-            assert!(embedded_cover_path_allowed(Path::new(r"C:\music\audio.wav")));
-            assert!(!embedded_cover_path_allowed(Path::new(r"C:\music\audio.wav:stream")));
+            assert!(embedded_cover_path_allowed(Path::new(
+                r"C:\music\audio.wav"
+            )));
+            assert!(!embedded_cover_path_allowed(Path::new(
+                r"C:\music\audio.wav:stream"
+            )));
         }
         #[cfg(unix)]
         for text in ["/tmp/music/audio.wav", "/tmp/Live: 2025/audio.wav"] {
@@ -809,11 +929,16 @@ mod tests {
         let tmp = std::env::temp_dir().canonicalize().unwrap().join(format!(
             "rustify-cover-links-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         struct Fixture(std::path::PathBuf);
         impl Drop for Fixture {
-            fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
         }
         std::fs::create_dir(&tmp).unwrap();
         let fixture = Fixture(tmp);
@@ -833,25 +958,35 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn lyric_sidecar_guard_rejects_links_and_oversized_text(){
+    fn lyric_sidecar_guard_rejects_links_and_oversized_text() {
         use std::os::unix::fs::symlink;
-        let dir=std::env::temp_dir().canonicalize().unwrap().join(format!("rustify-sidecar-{}-{}",std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let dir = std::env::temp_dir().canonicalize().unwrap().join(format!(
+            "rustify-sidecar-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
-        let read_lyric_sidecar=|audio:&Path|read_lyric_sidecar(audio,|timed,bytes|Some((timed,bytes)));
-        let audio=dir.join("song.wav");
-        std::fs::write(&audio,wav()).unwrap();
-        let outside=dir.join("unrelated.txt");
-        std::fs::write(&outside,b"not the selected lyrics").unwrap();
-        symlink(&outside,audio.with_extension("lrc")).unwrap();
+        let read_lyric_sidecar =
+            |audio: &Path| read_lyric_sidecar(audio, |timed, bytes| Some((timed, bytes)));
+        let audio = dir.join("song.wav");
+        std::fs::write(&audio, wav()).unwrap();
+        let outside = dir.join("unrelated.txt");
+        std::fs::write(&outside, b"not the selected lyrics").unwrap();
+        symlink(&outside, audio.with_extension("lrc")).unwrap();
         assert!(read_lyric_sidecar(&audio).is_none());
         std::fs::remove_file(audio.with_extension("lrc")).unwrap();
-        std::fs::write(audio.with_extension("lrc"),vec![b'x';128*1024+1]).unwrap();
+        std::fs::write(audio.with_extension("lrc"), vec![b'x'; 128 * 1024 + 1]).unwrap();
         assert!(read_lyric_sidecar(&audio).is_none());
         std::fs::remove_file(audio.with_extension("lrc")).unwrap();
-        std::fs::write(audio.with_extension("txt"),b"explicit local fixture").unwrap();
-        assert_eq!(read_lyric_sidecar(&audio),Some((false,b"explicit local fixture".to_vec())));
-        let _=std::fs::remove_dir_all(dir);
+        std::fs::write(audio.with_extension("txt"), b"explicit local fixture").unwrap();
+        assert_eq!(
+            read_lyric_sidecar(&audio),
+            Some((false, b"explicit local fixture".to_vec()))
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     fn wav() -> Vec<u8> {
@@ -876,7 +1011,11 @@ mod tests {
     /// A square wave at almost full scale. Every lossy codec overshoots there, as with loud masters.
     #[test]
     fn peaks_above_full_scale_survive_the_decoder() {
-        let mut stream = StreamDecoder::open(Box::new(Cursor::new(&include_bytes!("loud.ogg")[..])), "ogg").unwrap();
+        let mut stream = StreamDecoder::open(
+            Box::new(Cursor::new(&include_bytes!("loud.ogg")[..])),
+            "ogg",
+        )
+        .unwrap();
         let mut peaks = 0;
         loop {
             peaks += stream.samples().iter().filter(|s| s.abs() > 1.01).count();
@@ -884,7 +1023,10 @@ mod tests {
                 break;
             }
         }
-        assert!(peaks > 100, "{peaks} samples above full scale: the rest was cut off, which crackles at any volume");
+        assert!(
+            peaks > 100,
+            "{peaks} samples above full scale: the rest was cut off, which crackles at any volume"
+        );
     }
 
     const SWEEP_OGG: &[u8] = include_bytes!("../testdata/sweep.ogg");
@@ -1003,48 +1145,93 @@ mod tests {
             }
             let file = [atom(b"ftyp", b"M4A \0\0\0\0"), file].concat();
             let len = file.len() as u64;
-            let mut source = MediaSourceStream::new(Box::new(Cursor::new(file)), Default::default());
+            let mut source =
+                MediaSourceStream::new(Box::new(Cursor::new(file)), Default::default());
             mp4_tables_fit(&mut source, 0..len, len, 0).unwrap()
         };
-        for (kind, entry) in [(b"stts", 8), (b"stsc", 12), (b"stco", 4), (b"co64", 8), (b"trun", 1)] {
+        for (kind, entry) in [
+            (b"stts", 8),
+            (b"stsc", 12),
+            (b"stco", 4),
+            (b"co64", 8),
+            (b"trun", 1),
+        ] {
             assert!(fits(kind, &[0, 3], 3 * entry));
             assert!(!fits(kind, &[0, u32::MAX], 3 * entry));
         }
         assert!(fits(b"stsz", &[0, 0, 3], 12));
         assert!(!fits(b"stsz", &[0, 0, u32::MAX], 12));
-        assert!(fits(b"stsz", &[0, 512, u32::MAX], 0), "one size for all has no table");
+        assert!(
+            fits(b"stsz", &[0, 512, u32::MAX], 0),
+            "one size for all has no table"
+        );
     }
 
     #[test]
     fn mp4_tags_must_fit_in_the_file() {
         let huge = |kind: &[u8; 4], data: &[u8]| {
-            [&1u32.to_be_bytes()[..], kind, &(1u64 << 40).to_be_bytes(), data].concat()
+            [
+                &1u32.to_be_bytes()[..],
+                kind,
+                &(1u64 << 40).to_be_bytes(),
+                data,
+            ]
+            .concat()
         };
         let text = [&[0, 0, 0, 1, 0, 0, 0, 0][..], b"Title"].concat();
         let tags = |list: Vec<u8>| atom(b"meta", &[&[0; 4][..], &list].concat());
         let good = tags(atom(b"ilst", &atom(b"\xa9nam", &atom(b"data", &text))));
         // Nobody reads the inside of these.
-        let odd = [atom(b"free", b"odd"), atom(b"ilst", &atom(b"what", b"\xff\xff\xff\xffever, it is"))].concat();
+        let odd = [
+            atom(b"free", b"odd"),
+            atom(b"ilst", &atom(b"what", b"\xff\xff\xff\xffever, it is")),
+        ]
+        .concat();
         let name = huge(b"\xa9nam", &huge(b"data", &text));
         let all_huge = huge(b"meta", &[&[0; 4][..], &huge(b"ilst", &name)].concat());
-        let empty = [atom(b"free", b""), atom(b"meta", b""), vec![0; 4], huge(b"ilst", &name)].concat();
+        let empty = [
+            atom(b"free", b""),
+            atom(b"meta", b""),
+            vec![0; 4],
+            huge(b"ilst", &name),
+        ]
+        .concat();
         // The size of the second atom begins in the first one, and would be a "data" there.
-        let across = tags(atom(b"ilst", &[atom(b"\xa9nam", &[0, 0, 0, 1]), b"data\0\0\x01\0\0\0\0\0".to_vec()].concat()));
+        let across = tags(atom(
+            b"ilst",
+            &[
+                atom(b"\xa9nam", &[0, 0, 0, 1]),
+                b"data\0\0\x01\0\0\0\0\0".to_vec(),
+            ]
+            .concat(),
+        ));
         for (meta, fine) in [
             (good, true),
             (tags(odd), true),
             (tags([&[0; 4][..], b"ilst"].concat()), true),
-            (tags(atom(b"ilst", &atom(b"\xa9nam", &huge(b"data", &text)))), false),
+            (
+                tags(atom(b"ilst", &atom(b"\xa9nam", &huge(b"data", &text)))),
+                false,
+            ),
             (tags(atom(b"ilst", &name)), false),
             (all_huge, false),
             (empty, false),
             (across, false),
         ] {
             let ftyp = atom(b"ftyp", b"M4A \0\0\0\0");
-            for file in [[ftyp.clone(), meta.clone()].concat(), [ftyp, atom(b"moov", &atom(b"udta", &meta))].concat()] {
+            for file in [
+                [ftyp.clone(), meta.clone()].concat(),
+                [ftyp, atom(b"moov", &atom(b"udta", &meta))].concat(),
+            ] {
                 let len = file.len() as u64;
-                let mut source = MediaSourceStream::new(Box::new(Cursor::new(file.clone())), Default::default());
-                assert_eq!(mp4_tables_fit(&mut source, 0..len, len, 0).unwrap(), fine, "{}", file.escape_ascii());
+                let mut source =
+                    MediaSourceStream::new(Box::new(Cursor::new(file.clone())), Default::default());
+                assert_eq!(
+                    mp4_tables_fit(&mut source, 0..len, len, 0).unwrap(),
+                    fine,
+                    "{}",
+                    file.escape_ascii()
+                );
                 // This ends the process when it is let through.
                 assert!(decode_file_bytes(file, "m4a").is_err());
             }
@@ -1064,12 +1251,16 @@ mod tests {
 
     #[test]
     fn only_a_file_that_can_be_decoded_is_playable() {
-        let path = std::env::temp_dir().join(format!("rustify-playable-{}.wav", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("rustify-playable-{}.wav", std::process::id()));
         let mut plays = |bytes: &[u8]| {
             std::fs::write(&path, bytes).unwrap();
             playable(&path)
         };
-        assert_eq!([plays(&wav()), plays(b""), plays(b"RIFF and nothing else")], [true, false, false]);
+        assert_eq!(
+            [plays(&wav()), plays(b""), plays(b"RIFF and nothing else")],
+            [true, false, false]
+        );
         std::fs::remove_file(&path).unwrap();
     }
 
@@ -1157,7 +1348,10 @@ mod tests {
         let bytes = std::fs::read(std::env::var("RUSTIFY_REAL").unwrap()).unwrap();
         let audio = decode_file_bytes(bytes, "mp3").unwrap();
         let loud = audio.samples.iter().fold(0f32, |a, s| a.max(s.abs()));
-        println!("{} ms, loudest {loud}", audio.frames() as u64 * 1000 / audio.sample_rate as u64);
+        println!(
+            "{} ms, loudest {loud}",
+            audio.frames() as u64 * 1000 / audio.sample_rate as u64
+        );
         assert!(loud > 0.01);
     }
 }

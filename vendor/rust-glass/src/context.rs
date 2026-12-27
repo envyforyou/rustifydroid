@@ -212,7 +212,9 @@ pub struct Backdrop {
 impl Backdrop {
     /// Returns the surface for content drawn on this glass.
     pub fn surface(&self) -> Surface {
-        Surface::Glass { dark: self.darkness }
+        Surface::Glass {
+            dark: self.darkness,
+        }
     }
 }
 
@@ -574,12 +576,15 @@ impl Context {
         // of a page it left a moment ago.
         if self.frame.is_multiple_of(600) {
             let (f, now, keep) = (self.frame, self.time, self.retention);
-            self.states.retain(|_, v| f - v.1 < 1200 || now - v.2 < keep);
-            self.adapt.retain(|_, a| f - a.used < 1200 || now - a.used_time < keep);
+            self.states
+                .retain(|_, v| f - v.1 < 1200 || now - v.2 < keep);
+            self.adapt
+                .retain(|_, a| f - a.used < 1200 || now - a.used_time < keep);
             self.morphs.retain(|_, m| f - m.seen < 1200);
         }
-        let mut order: Vec<usize> =
-            (0..self.layers.len()).filter(|&i| self.layers[i].used == self.frame).collect();
+        let mut order: Vec<usize> = (0..self.layers.len())
+            .filter(|&i| self.layers[i].used == self.frame)
+            .collect();
         order.sort_by_key(|&i| (self.layers[i].order, self.layers[i].z, i));
         self.paint.flatten(&order);
         self.drawn = order;
@@ -721,7 +726,10 @@ impl Context {
     /// changed out of sight shows in place instead of travelling there.
     pub(crate) fn motion<T: Clone + Default + 'static>(&mut self, id: Id) -> T {
         let last = self.frame.saturating_sub(1);
-        let seen = self.states.get(&(id, TypeId::of::<T>())).is_some_and(|s| s.1 >= last);
+        let seen = self
+            .states
+            .get(&(id, TypeId::of::<T>()))
+            .is_some_and(|s| s.1 >= last);
         if seen { self.get(id) } else { T::default() }
     }
     /// Moves the state out, leaving nothing stored. Cheaper than [`Self::get`] for
@@ -781,7 +789,11 @@ impl Context {
     /// Returns `tuning` as it should be used: unchanged, or short and without
     /// overshoot when [`Theme::reduce_motion`] is on.
     pub fn tuning(&self, tuning: Tuning) -> Tuning {
-        if self.theme.reduce_motion { Tuning::new(tuning.response.min(0.25), 1.0) } else { tuning }
+        if self.theme.reduce_motion {
+            Tuning::new(tuning.response.min(0.25), 1.0)
+        } else {
+            tuning
+        }
     }
 
     // ----- layers -----
@@ -800,7 +812,12 @@ impl Context {
                 self.z_top += 1;
                 // Reuse slots of layers that are gone.
                 let f = self.frame;
-                let l = Layer { id, order, z: self.z_top, used: f };
+                let l = Layer {
+                    id,
+                    order,
+                    z: self.z_top,
+                    used: f,
+                };
                 match self.layers.iter().position(|l| f - l.used > 240) {
                     Some(i) => {
                         self.layers[i] = l;
@@ -869,7 +886,14 @@ impl Context {
     /// Registers `rect` on `layer` for input and returns what happened to it.
     /// Parts outside `clip` do not react. Only the topmost widget under the
     /// pointer is hovered.
-    pub fn interact(&mut self, id: Id, rect: Rect, clip: Rect, layer: usize, sense: Sense) -> Response {
+    pub fn interact(
+        &mut self,
+        id: Id,
+        rect: Rect,
+        clip: Rect,
+        layer: usize,
+        sense: Sense,
+    ) -> Response {
         if self.hidden > 0 || self.ghost {
             return Response::idle(id, rect, None);
         }
@@ -878,9 +902,16 @@ impl Context {
         }
         let visible = rect.intersect(clip);
         if visible.is_positive() {
-            self.hits.push(Hit { id, rect: visible, layer, sense, scroll: 0 });
+            self.hits.push(Hit {
+                id,
+                rect: visible,
+                layer,
+                sense,
+                scroll: 0,
+            });
         }
-        let hovered = self.hovered == Some(id) && (self.active.is_none() || self.active == Some(id));
+        let hovered =
+            self.hovered == Some(id) && (self.active.is_none() || self.active == Some(id));
         let held = self.active == Some(id) && (self.input.down || self.input.released);
         let focused = self.focus == Some(id);
         let key_click = (focused
@@ -947,7 +978,11 @@ impl Context {
     pub fn focus_after(&mut self, mark: usize, id: Id) -> bool {
         let new = self.focus_list.split_off(mark.min(self.focus_list.len()));
         let inside = self.focus.is_some_and(|f| new.contains(&f));
-        let at = self.focus_list.iter().position(|x| *x == id).map_or(self.focus_list.len(), |i| i + 1);
+        let at = self
+            .focus_list
+            .iter()
+            .position(|x| *x == id)
+            .map_or(self.focus_list.len(), |i| i + 1);
         self.focus_list.splice(at..at, new);
         inside
     }
@@ -986,7 +1021,9 @@ impl Context {
             return;
         }
         let n = self.focus_list.len() as i32;
-        let at = self.focus.and_then(|f| self.focus_list.iter().position(|x| *x == f));
+        let at = self
+            .focus
+            .and_then(|f| self.focus_list.iter().position(|x| *x == f));
         let next = match at {
             Some(i) => (i as i32 + dir).rem_euclid(n),
             None if dir > 0 => 0,
@@ -1014,11 +1051,25 @@ impl Context {
             return Vec2::ZERO;
         }
         let scroll = x as u8 | (y as u8) << 1;
-        self.hits.push(Hit { id, rect, layer, sense: Sense::Hover, scroll });
+        self.hits.push(Hit {
+            id,
+            rect,
+            layer,
+            sense: Sense::Hover,
+            scroll,
+        });
         let s = self.input.scroll;
         vec2(
-            if x && self.scroll_target[0] == Some(id) { s.x } else { 0.0 },
-            if y && self.scroll_target[1] == Some(id) { s.y } else { 0.0 },
+            if x && self.scroll_target[0] == Some(id) {
+                s.x
+            } else {
+                0.0
+            },
+            if y && self.scroll_target[1] == Some(id) {
+                s.y
+            } else {
+                0.0
+            },
         )
     }
 
@@ -1039,7 +1090,11 @@ impl Context {
     /// anything that floats above that layer goes on.
     pub fn cancel_press_on(&mut self, layer: usize) {
         // The last frame has all widgets, and the press found its own there.
-        if self.prev_hits.iter().any(|h| Some(h.id) == self.active && h.layer == layer) {
+        if self
+            .prev_hits
+            .iter()
+            .any(|h| Some(h.id) == self.active && h.layer == layer)
+        {
             self.active = None
         }
     }
@@ -1059,22 +1114,45 @@ impl Context {
     pub fn any_active(&self) -> bool {
         self.active.is_some()
     }
+    /// Returns `true` when the active widget accepts drag gestures (e.g. a slider or splitter).
+    pub(crate) fn active_is_drag(&self) -> bool {
+        self.active.is_some_and(|id| {
+            self.prev_hits
+                .iter()
+                .any(|h| h.id == id && h.sense == Sense::Drag)
+        })
+    }
     /// Returns the order of the layer with the widget that takes a press at the
     /// pointer, or `None` if a press there does nothing. Call it at the end of
     /// a frame, because it goes by the widgets drawn so far.
     pub fn pressable_at_pointer(&self) -> Option<Order> {
         let p = self.input.pointer?;
-        let at = self.hits.iter().enumerate().filter(|(_, h)| h.scroll == 0 && h.rect.contains(p));
-        let (_, h) = at.max_by_key(|(i, h)| (self.layers[h.layer].order, self.layers[h.layer].z, *i))?;
+        let at = self
+            .hits
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| h.scroll == 0 && h.rect.contains(p));
+        let (_, h) =
+            at.max_by_key(|(i, h)| (self.layers[h.layer].order, self.layers[h.layer].z, *i))?;
         (h.sense != Sense::Hover).then(|| self.layers[h.layer].order)
     }
     /// Returns the widgets in `area`, the uppermost first, with where they are, what they react to
     /// and the orders of their layers. Like [`Self::pressable_at_pointer`] it goes by the widgets
     /// drawn so far.
     pub fn widgets_in(&self, area: Rect) -> Vec<(Rect, Sense, Order)> {
-        let mut found: Vec<(usize, &Hit)> = self.hits.iter().enumerate().filter(|(_, h)| h.scroll == 0 && h.rect.intersects(&area)).collect();
-        found.sort_by_key(|(i, h)| std::cmp::Reverse((self.layers[h.layer].order, self.layers[h.layer].z, *i)));
-        found.into_iter().map(|(_, h)| (h.rect, h.sense, self.layers[h.layer].order)).collect()
+        let mut found: Vec<(usize, &Hit)> = self
+            .hits
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| h.scroll == 0 && h.rect.intersects(&area))
+            .collect();
+        found.sort_by_key(|(i, h)| {
+            std::cmp::Reverse((self.layers[h.layer].order, self.layers[h.layer].z, *i))
+        });
+        found
+            .into_iter()
+            .map(|(_, h)| (h.rect, h.sense, self.layers[h.layer].order))
+            .collect()
     }
 
     // ----- glass -----
@@ -1107,18 +1185,35 @@ impl Context {
         } else if a.known {
             // Hysteresis keeps the style stable over mid tones. Dark appearance
             // only gives way to really bright content and the other way round.
-            let (to_dark, to_light) = if dark_theme { (0.62, 0.78) } else { (0.30, 0.44) };
-            let mean = if self.paint.negative { 1.0 - a.mean } else { a.mean };
+            let (to_dark, to_light) = if dark_theme {
+                (0.62, 0.78)
+            } else {
+                (0.30, 0.44)
+            };
+            let mean = if self.paint.negative {
+                1.0 - a.mean
+            } else {
+                a.mean
+            };
             if a.is_dark && mean > to_light {
                 a.is_dark = false;
             } else if !a.is_dark && mean < to_dark {
                 a.is_dark = true;
             }
         }
-        let mut moving = a.dark.step(a.is_dark as u32 as f32, Tuning::new(0.32, 1.0), dt);
-        moving |= a.boost.step((a.dev * 4.0).min(1.0), Tuning::new(0.4, 1.0), dt);
-        let out =
-            Backdrop { darkness: self.theme.transition_darkness.unwrap_or(a.dark.value.clamp(0.0, 1.0)), shadow_boost: a.boost.value.clamp(0.0, 1.0) };
+        let mut moving = a
+            .dark
+            .step(a.is_dark as u32 as f32, Tuning::new(0.32, 1.0), dt);
+        moving |= a
+            .boost
+            .step((a.dev * 4.0).min(1.0), Tuning::new(0.4, 1.0), dt);
+        let out = Backdrop {
+            darkness: self
+                .theme
+                .transition_darkness
+                .unwrap_or(a.dark.value.clamp(0.0, 1.0)),
+            shadow_boost: a.boost.value.clamp(0.0, 1.0),
+        };
         if moving {
             self.repaint = true;
         }
@@ -1173,7 +1268,13 @@ impl Context {
     /// Describes an element for screen readers. Returns `None` while none is
     /// listening, so building labels costs nothing then.
     /// [`Ui::access`](crate::Ui::access) fills in the layer for you.
-    pub fn access_node(&mut self, id: Id, role: Role, rect: Rect, layer: usize) -> Option<&mut Node> {
+    pub fn access_node(
+        &mut self,
+        id: Id,
+        role: Role,
+        rect: Rect,
+        layer: usize,
+    ) -> Option<&mut Node> {
         if !self.access.on || self.hidden > 0 {
             return None;
         }
@@ -1221,13 +1322,19 @@ impl Context {
 
     /// Returns `true` if a screen reader asked for `action` on `id` this frame.
     pub fn access_requested(&self, id: Id, action: &Action) -> bool {
-        self.access.requests.iter().any(|(i, x)| *i == id && x == action)
+        self.access
+            .requests
+            .iter()
+            .any(|(i, x)| *i == id && x == action)
     }
 
     /// Returns the text a screen reader wants to put into the field `id`.
     pub fn take_access_text(&mut self, id: Id) -> Option<String> {
-        let i =
-            self.access.requests.iter().position(|(i, a)| *i == id && matches!(a, Action::SetValue(_)))?;
+        let i = self
+            .access
+            .requests
+            .iter()
+            .position(|(i, a)| *i == id && matches!(a, Action::SetValue(_)))?;
         match self.access.requests.remove(i).1 {
             Action::SetValue(s) => Some(s),
             _ => None,
@@ -1237,8 +1344,11 @@ impl Context {
     /// Returns what a screen reader wants to select in the field `id`, in bytes
     /// of its value. The caret goes to the second one.
     pub fn take_access_selection(&mut self, id: Id) -> Option<(usize, usize)> {
-        let i =
-            self.access.requests.iter().position(|(i, a)| *i == id && matches!(a, Action::Select(..)))?;
+        let i = self
+            .access
+            .requests
+            .iter()
+            .position(|(i, a)| *i == id && matches!(a, Action::Select(..)))?;
         match self.access.requests.remove(i).1 {
             Action::Select(anchor, caret) => Some((anchor, caret)),
             _ => None,
@@ -1247,8 +1357,11 @@ impl Context {
 
     /// Returns the value a screen reader wants to give the slider or stepper `id`.
     pub fn take_access_number(&mut self, id: Id) -> Option<f64> {
-        let i =
-            self.access.requests.iter().position(|(i, a)| *i == id && matches!(a, Action::SetNumber(_)))?;
+        let i = self
+            .access
+            .requests
+            .iter()
+            .position(|(i, a)| *i == id && matches!(a, Action::SetNumber(_)))?;
         match self.access.requests.remove(i).1 {
             Action::SetNumber(v) => Some(v),
             _ => None,
@@ -1272,7 +1385,11 @@ impl Context {
             Action::Increment | Action::Decrement => {
                 self.focus = Some(id);
                 self.focus_by_key = true;
-                let k = if a == Action::Increment { Key::Right } else { Key::Left };
+                let k = if a == Action::Increment {
+                    Key::Right
+                } else {
+                    Key::Left
+                };
                 self.input.push_key(k, Default::default());
             }
             Action::ReplaceSelection(t) => {
@@ -1289,7 +1406,11 @@ impl Context {
         let layers: Vec<LayerInfo> = self
             .drawn
             .iter()
-            .map(|&i| LayerInfo { index: i, id: self.layers[i].id, order: self.layers[i].order })
+            .map(|&i| LayerInfo {
+                index: i,
+                id: self.layers[i].id,
+                order: self.layers[i].order,
+            })
             .collect();
         crate::accessibility::tree(
             &self.access.nodes,
@@ -1329,7 +1450,13 @@ impl Context {
     /// ```
     pub fn morph(&mut self, key: Id, view: Id, rect: Rect) -> Rect {
         let frame = self.frame;
-        let fresh = Morph { view, shape: SpringRect::new(rect), target: rect, moving: false, seen: frame };
+        let fresh = Morph {
+            view,
+            shape: SpringRect::new(rect),
+            target: rect,
+            moving: false,
+            seen: frame,
+        };
         let mut morph = match self.morphs.get(&key) {
             Some(m) if frame - m.seen < 1200 => *m,
             _ => fresh,
@@ -1353,11 +1480,17 @@ impl Context {
             // Done once it is a fraction of a point away and nearly still,
             // rather than when the spring has died out completely.
             let s = &morph.shape;
-            let off = (s.rect().min - rect.min).abs().max((s.rect().max - rect.max).abs());
+            let off = (s.rect().min - rect.min)
+                .abs()
+                .max((s.rect().max - rect.max).abs());
             let speed = s.center.velocity().abs().max(s.size.velocity().abs());
             morph.moving = springing && (off.x.max(off.y) > 0.25 || speed.x.max(speed.y) > 8.0);
             self.repaint = true;
-            if morph.moving { morph.shape.rect() } else { rect }
+            if morph.moving {
+                morph.shape.rect()
+            } else {
+                rect
+            }
         } else {
             morph.shape = SpringRect::new(rect);
             rect
@@ -1377,7 +1510,12 @@ impl Context {
     /// Picks up `payload`. [`Ui::drag_source`](crate::Ui::drag_source) calls it
     /// for you.
     pub fn start_drag(&mut self, source: Id, payload: Box<dyn Any>, grab: Vec2, size: Vec2) {
-        self.drag = Some(Drag { source, payload, grab, size });
+        self.drag = Some(Drag {
+            source,
+            payload,
+            grab,
+            size,
+        });
         self.active = Some(source);
         self.repaint = true;
     }
@@ -1421,23 +1559,46 @@ impl Context {
     pub fn add_image(&mut self, width: u32, height: u32, rgba: Vec<u8>) -> ImageId {
         let id = ImageId(self.next_image);
         self.next_image += 1;
-        self.uploads.push(ImageUpload { id, w: width, h: height, rgba, nv12: None });
+        self.uploads.push(ImageUpload {
+            id,
+            w: width,
+            h: height,
+            rgba,
+            nv12: None,
+        });
         id
     }
 
     /// Stream a decoded NV12 surface to the GPU without creating mipmaps or
     /// converting it on the UI thread. Reuse an ID allocated by this method.
-    pub fn upload_nv12(&mut self, reuse: Option<ImageId>, pitch: u32, rows: u32,
-                       data: std::sync::Arc<Vec<u8>>) -> Option<ImageId> {
-        if self.paint.software || pitch < 2 || rows < 2 || rows % 2 != 0 ||
-            pitch > 8192 || rows > 5460 || data.len() < pitch as usize * (rows + rows/2) as usize {
+    pub fn upload_nv12(
+        &mut self,
+        reuse: Option<ImageId>,
+        pitch: u32,
+        rows: u32,
+        data: std::sync::Arc<Vec<u8>>,
+    ) -> Option<ImageId> {
+        if self.paint.software
+            || pitch < 2
+            || rows < 2
+            || rows % 2 != 0
+            || pitch > 8192
+            || rows > 5460
+            || data.len() < pitch as usize * (rows + rows / 2) as usize
+        {
             return None;
         }
         let id = reuse.unwrap_or_else(|| {
             self.next_image += 1;
             ImageId(self.next_image - 1)
         });
-        self.uploads.push(ImageUpload { id, w: pitch, h: rows + rows/2, rgba: Vec::new(), nv12: Some(data) });
+        self.uploads.push(ImageUpload {
+            id,
+            w: pitch,
+            h: rows + rows / 2,
+            rgba: Vec::new(),
+            nv12: Some(data),
+        });
         Some(id)
     }
 
@@ -1445,7 +1606,11 @@ impl Context {
     /// renderer and the drawing itself.
     pub(crate) fn forget_drawing(&mut self) {
         self.text.forget();
-        self.paint = Paint { software: self.paint.software, ppp: self.paint.ppp, ..Default::default() };
+        self.paint = Paint {
+            software: self.paint.software,
+            ppp: self.paint.ppp,
+            ..Default::default()
+        };
         self.uploads = Vec::new();
         self.removed_images = Vec::new();
     }
@@ -1472,18 +1637,25 @@ impl Context {
     }
 
     /// Lays out `text`, for [`Painter::text_centered`] and its relatives.
-    pub fn layout_text(&mut self, text: &str, style: &TextStyle) -> std::rc::Rc<crate::text::TextLayout> {
+    pub fn layout_text(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+    ) -> std::rc::Rc<crate::text::TextLayout> {
         self.text.layout(text, style)
     }
 
     /// Returns the size of `text` in one line at `size` points.
     pub fn measure(&mut self, text: &str, size: f32, weight: Weight) -> Vec2 {
-        self.text.layout(text, &TextStyle::new(size).weight(weight)).size
+        self.text
+            .layout(text, &TextStyle::new(size).weight(weight))
+            .size
     }
 
     /// Shows a short message at the top of the window for a few seconds.
     pub fn toast(&mut self, icon: Option<crate::icon::Icon>, text: impl Into<String>) {
-        self.toasts.push(crate::widgets::toast::ToastState::new(icon, text.into()));
+        self.toasts
+            .push(crate::widgets::toast::ToastState::new(icon, text.into()));
     }
     pub(crate) fn take_toasts(&mut self) -> Vec<crate::widgets::toast::ToastState> {
         std::mem::take(&mut self.toasts)
@@ -1606,7 +1778,10 @@ mod tests {
             (Sense::Click, 150.0, None),
         ] {
             frame(&mut c, &[Event::PointerMoved(vec2(x, 10.0))], |c| {
-                let (a, b) = (c.layer(Id::new("a"), Order::Content), c.layer(Id::new("b"), Order::Bar));
+                let (a, b) = (
+                    c.layer(Id::new("a"), Order::Content),
+                    c.layer(Id::new("b"), Order::Bar),
+                );
                 let (page, bar) = (rect(0.0, 0.0, 100.0, 100.0), rect(0.0, 0.0, 50.0, 50.0));
                 c.interact(Id::new("bar"), bar, bar, b, sense);
                 c.interact(Id::new("page"), page, page, a, Sense::Click);
@@ -1617,12 +1792,20 @@ mod tests {
 
     #[test]
     fn every_tab_moves_the_focus_its_own_way() {
-        let shift = |on| Event::Modifiers(crate::input::Modifiers { shift: on, ..Default::default() });
+        let shift = |on| {
+            Event::Modifiers(crate::input::Modifiers {
+                shift: on,
+                ..Default::default()
+            })
+        };
         let tab = Event::Key(Key::Tab);
         for (events, want) in [
             (vec![tab.clone(), tab.clone()], "c"),
             (vec![shift(true), tab.clone(), shift(false)], "c"),
-            (vec![tab.clone(), shift(true), tab.clone(), shift(false)], "a"),
+            (
+                vec![tab.clone(), shift(true), tab.clone(), shift(false)],
+                "a",
+            ),
         ] {
             let mut c = Context::new();
             c.set_focus(Some(Id::new("a")));
@@ -1657,7 +1840,10 @@ mod tests {
                 });
             };
             run(&mut c, &[]);
-            run(&mut c, &[Event::PointerMoved(vec2(10.0, 10.0)), Event::PointerDown]);
+            run(
+                &mut c,
+                &[Event::PointerMoved(vec2(10.0, 10.0)), Event::PointerDown],
+            );
             run(&mut c, end);
             run(&mut c, &[]);
             assert_eq!(clicked, want, "{end:?}");
@@ -1674,7 +1860,15 @@ mod tests {
                 let l = c.layer(Id::new("l"), Order::Content);
                 for id in [a, b] {
                     c.focusable(id);
-                    if c.interact(id, rect(0.0, 0.0, 9.0, 9.0), Rect::EVERYTHING, l, Sense::Click).clicked {
+                    if c.interact(
+                        id,
+                        rect(0.0, 0.0, 9.0, 9.0),
+                        Rect::EVERYTHING,
+                        l,
+                        Sense::Click,
+                    )
+                    .clicked
+                    {
                         clicked = Some(id);
                     }
                 }
@@ -1723,7 +1917,10 @@ mod tests {
         assert_eq!(shown, moved);
         // Another view: travels there.
         frame(&mut c, &[], |c| shown = c.morph(key, detail, large));
-        assert!(shown.width() < large.width() && shown.min.x < large.min.x, "{shown:?}");
+        assert!(
+            shown.width() < large.width() && shown.min.x < large.min.x,
+            "{shown:?}"
+        );
         assert!(c.is_morphing(key));
         for _ in 0..120 {
             frame(&mut c, &[], |c| shown = c.morph(key, detail, large));

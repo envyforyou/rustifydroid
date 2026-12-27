@@ -105,7 +105,10 @@ pub fn vorbis_info(data: &[u8]) -> Result<(u32, u16), String> {
         .ok_or_else(|| "truncated Ogg page".to_string())? as usize;
     let header_size = 27 + segments;
     let payload = start + header_size;
-    if payload + 16 > data.len() || data[payload] != 1 || &data[payload + 1..payload + 7] != b"vorbis" {
+    if payload + 16 > data.len()
+        || data[payload] != 1
+        || &data[payload + 1..payload + 7] != b"vorbis"
+    {
         return Err("no Vorbis identification packet".into());
     }
     let channels = data[payload + 11] as u16;

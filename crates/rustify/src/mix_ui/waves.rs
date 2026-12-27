@@ -149,12 +149,16 @@ fn base_curve(kind: CurveKind, b: &Blend, incoming: bool, u: f32) -> Option<f32>
         CurveKind::Volume => {
             let (leaves, enters) = b.volume.gains(u, 0.0025);
             let gain = if incoming { enters } else { leaves };
-            Some(if b.volume == VolumeBlend::Smooth { gain * gain } else { gain })
+            Some(if b.volume == VolumeBlend::Smooth {
+                gain * gain
+            } else {
+                gain
+            })
         }
-        CurveKind::Eq => b
-            .eq
-            .bass(u)
-            .map(|swap| 0.5 * if incoming { swap } else { 1. - swap }),
+        CurveKind::Eq => {
+            b.eq.bass(u)
+                .map(|swap| 0.5 * if incoming { swap } else { 1. - swap })
+        }
         CurveKind::Filter => b.filter.cutoff(incoming, u),
     }
 }
@@ -179,7 +183,11 @@ fn curve_points(
     let mut out = Vec::with_capacity(121);
     for i in 0..=120 {
         let u = i as f32 / 120.;
-        let y = if curve.is_active() { curve.sample(u, base) } else { base(u) };
+        let y = if curve.is_active() {
+            curve.sample(u, base)
+        } else {
+            base(u)
+        };
         out.push(vec2(
             inner.left() + u * inner.width(),
             inner.bottom() - y.clamp(0., 1.) * inner.height(),
@@ -243,7 +251,11 @@ fn format_curve_value(kind: CurveKind, b: &Blend, incoming: bool, value: f32) ->
         CurveKind::Filter => {
             let low = filter_is_low(b, incoming);
             let cutoff = value.clamp(0., 1.);
-            let hz = if low { 200. * 90f32.powf(cutoff) } else { 20. * 400f32.powf(cutoff) };
+            let hz = if low {
+                200. * 90f32.powf(cutoff)
+            } else {
+                20. * 400f32.powf(cutoff)
+            };
             let text = if hz < 1000. {
                 format!("{hz:.0} Hz")
             } else {
@@ -273,8 +285,16 @@ fn dist_to_path(p: Vec2, points: &[Vec2]) -> f32 {
 
 /// Draws the part of a rounded rectangle outline up to `progress`, 0..1.
 fn outline_progress(ui: &mut Ui, rect: Rect, radius: f32, progress: f32, width: f32, color: Color) {
-    let r = radius.min(rect.width() * 0.5).min(rect.height() * 0.5).max(0.);
-    let (l, t, rt, bt) = (rect.left() + r, rect.top() + r, rect.right() - r, rect.bottom() - r);
+    let r = radius
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5)
+        .max(0.);
+    let (l, t, rt, bt) = (
+        rect.left() + r,
+        rect.top() + r,
+        rect.right() - r,
+        rect.bottom() - r,
+    );
     let mut pts = Vec::new();
     let arc = |cx: f32, cy: f32, start: f32, pts: &mut Vec<Vec2>| {
         for i in 0..=8 {
@@ -360,7 +380,9 @@ impl Desk {
             e.draft = Some(t);
             return;
         }
-        let previous = e.nudge.filter(|&(lane, last, _)| i == lane && now - last < 1.5);
+        let previous = e
+            .nudge
+            .filter(|&(lane, last, _)| i == lane && now - last < 1.5);
         if nudge && previous.is_some() {
             e.draft = Some(t);
             e.changed();
@@ -430,7 +452,11 @@ impl Desk {
         b: &Blend,
         enabled: bool,
     ) {
-        let (bg, edge) = if css::spotify() { (Color::hex(CARD_BG), Color::hex(0x333333)) } else { (Color::black(0.24), Color::white(0.1)) };
+        let (bg, edge) = if css::spotify() {
+            (Color::hex(CARD_BG), Color::hex(0x333333))
+        } else {
+            (Color::black(0.24), Color::white(0.1))
+        };
         ui.painter().fill(a, corner(4.), bg);
         ui.painter().stroke(a, corner(4.), 2., edge);
         let a = a.shrink(2.);
@@ -511,7 +537,9 @@ impl Desk {
             });
             self.move_wave(e, i, b, target, ui.ctx.time, true);
         }
-        let nudged = e.nudge.filter(|&(n, at, _)| n == i && ui.ctx.time - at < 1.5);
+        let nudged = e
+            .nudge
+            .filter(|&(n, at, _)| n == i && ui.ctx.time - at < 1.5);
         if let Some((_, at, start)) = nudged {
             let delta = pos as i64 - start as i64;
             let label = tf("{n} ms", &[("n", &format!("{delta:+}"))]);
@@ -519,7 +547,8 @@ impl Desk {
             let a = Rect::from_center_size(lane.center(), vec2(width, 24.));
             ui.painter().fill(a, 6., Color::black(0.78));
             center(ui, a, &label, 12., Weight::Bold, WHITE);
-            ui.ctx.request_repaint_after(Duration::from_secs_f64(1.5 - (ui.ctx.time - at)));
+            ui.ctx
+                .request_repaint_after(Duration::from_secs_f64(1.5 - (ui.ctx.time - at)));
         }
     }
 
@@ -540,15 +569,38 @@ impl Desk {
         let margin = (a.height() * 0.085).clamp(10., 32.);
         let clip = ui.clip;
         ui.clip = clip.expand2(vec2(16., 0.)).intersect(frame);
-        ui.painter().fill(card, 16., if css::spotify() { Color::hex(0x252525) } else { Color::black(0.3) });
+        ui.painter().fill(
+            card,
+            16.,
+            if css::spotify() {
+                Color::hex(0x252525)
+            } else {
+                Color::black(0.3)
+            },
+        );
 
         let mut lanes = [Rect::default(); 2];
         let mut inners = [Rect::default(); 2];
         let grids = [self.grid(&songs[0].uri), self.grid(&songs[1].uri)];
         for i in 0..2 {
-            let lane = sub(frame, 0., i as f32 * frame.height() / 2., frame.width(), frame.height() / 2.);
-            let y = if i == 0 { lane.top() + margin } else { lane.top() + 21. };
-            let inner = rect(card.left(), y, card.width(), (lane.height() - margin - 21.).max(1.));
+            let lane = sub(
+                frame,
+                0.,
+                i as f32 * frame.height() / 2.,
+                frame.width(),
+                frame.height() / 2.,
+            );
+            let y = if i == 0 {
+                lane.top() + margin
+            } else {
+                lane.top() + 21.
+            };
+            let inner = rect(
+                card.left(),
+                y,
+                card.width(),
+                (lane.height() - margin - 21.).max(1.),
+            );
             lanes[i] = lane;
             inners[i] = inner;
             let song = &songs[i];
@@ -566,9 +618,13 @@ impl Desk {
                         && b.loop_ms > 0
                         && b.loop_ms < b.length_ms as u32
                     {
-                        delta = b.loop_position(delta as u64, u64::from(b.loop_ms), b.length_ms) as f32;
+                        delta =
+                            b.loop_position(delta as u64, u64::from(b.loop_ms), b.length_ms) as f32;
                     }
-                    (pos as f32 + delta * speed, if faint { 0.18 * edge } else { 1. })
+                    (
+                        pos as f32 + delta * speed,
+                        if faint { 0.18 * edge } else { 1. },
+                    )
                 });
                 if b.bars > 0 && e.dragging.is_some() {
                     let y = if i == 0 { inner.bottom() } else { inner.top() };
@@ -577,7 +633,12 @@ impl Desk {
                         if x >= lane.left() && x <= lane.right() {
                             let dy = if bar { 12. } else { 6. };
                             let tip = if i == 0 { y - dy } else { y + dy };
-                            ui.painter().line(vec2(x, y), vec2(x, tip), 1., Color::white(if bar { 0.7 } else { 0.35 }));
+                            ui.painter().line(
+                                vec2(x, y),
+                                vec2(x, tip),
+                                1.,
+                                Color::white(if bar { 0.7 } else { 0.35 }),
+                            );
                         }
                     }
                 }
@@ -586,13 +647,40 @@ impl Desk {
 
         let show_bars = b.bars > 0 && !bars.is_empty();
         let flat = css::spotify();
-        let (size, mut bar_size) = if flat { (vec2(48., 32.), vec2(80., 32.)) } else { (Vec2::splat(46.), vec2(88., 36.)) };
+        let (size, mut bar_size) = if flat {
+            (vec2(48., 32.), vec2(80., 32.))
+        } else {
+            (Vec2::splat(46.), vec2(88., 36.))
+        };
         let words = tf("{n} bars", &[("n", &b.bars.to_string())]);
-        bar_size.x = bar_size.x.max((ui.ctx.measure(&words, 12., Weight::Medium).x + if flat { 36. } else { 46. }).ceil());
-        let btn = Rect::from_center_size(card.center() - vec2(if show_bars { (bar_size.x + 6.) * 0.5 } else { 0. }, 0.), size);
-        let bar_area = rect(btn.right() + 6., btn.center().y - bar_size.y * 0.5, bar_size.x, bar_size.y);
-        let over_controls = btn.expand(4.).contains(ui.ctx.pointer_or(vec2(-10000., -10000.)))
-            || (show_bars && bar_area.expand(4.).contains(ui.ctx.pointer_or(vec2(-10000., -10000.))));
+        bar_size.x = bar_size.x.max(
+            (ui.ctx.measure(&words, 12., Weight::Medium).x + if flat { 36. } else { 46. }).ceil(),
+        );
+        let btn = Rect::from_center_size(
+            card.center()
+                - vec2(
+                    if show_bars {
+                        (bar_size.x + 6.) * 0.5
+                    } else {
+                        0.
+                    },
+                    0.,
+                ),
+            size,
+        );
+        let bar_area = rect(
+            btn.right() + 6.,
+            btn.center().y - bar_size.y * 0.5,
+            bar_size.x,
+            bar_size.y,
+        );
+        let over_controls = btn
+            .expand(4.)
+            .contains(ui.ctx.pointer_or(vec2(-10000., -10000.)))
+            || (show_bars
+                && bar_area
+                    .expand(4.)
+                    .contains(ui.ctx.pointer_or(vec2(-10000., -10000.))));
 
         let mut clicked_curve = false;
         let mut hovered_node: Option<(usize, usize)> = None;
@@ -628,7 +716,8 @@ impl Desk {
                 let mut best = 8.5f32;
                 for lane_i in 0..2 {
                     for kind in [CurveKind::Filter, CurveKind::Eq, CurveKind::Volume] {
-                        let Some(path) = curve_points(kind, b, lane_i == 1, inners[lane_i], None) else {
+                        let Some(path) = curve_points(kind, b, lane_i == 1, inners[lane_i], None)
+                        else {
                             continue;
                         };
                         let d = dist_to_path(pointer, &path);
@@ -679,7 +768,13 @@ impl Desk {
                                     continue;
                                 }
                                 let custom = curve_override(b, kind, lane_i == 1);
-                                let Some(path) = curve_points(kind, b, lane_i == 1, inners[lane_i], custom.is_active().then_some(custom)) else {
+                                let Some(path) = curve_points(
+                                    kind,
+                                    b,
+                                    lane_i == 1,
+                                    inners[lane_i],
+                                    custom.is_active().then_some(custom),
+                                ) else {
                                     continue;
                                 };
                                 if dist_to_path(pointer, &path) > 10. {
@@ -691,15 +786,29 @@ impl Desk {
                                 }
                                 let inner = inners[lane_i];
                                 let u = ((pointer.x - inner.left()) / inner.width()).clamp(0., 1.);
-                                if handles.points().iter().any(|p| (p.position - u).abs() < 0.025) {
+                                if handles
+                                    .points()
+                                    .iter()
+                                    .any(|p| (p.position - u).abs() < 0.025)
+                                {
                                     continue;
                                 }
-                                let base = |x: f32| base_curve(kind, b, lane_i == 1, x).unwrap_or(0.);
-                                let value = if custom.is_active() { custom.sample(u, base) } else { base(u) };
-                                let mut pts: Vec<(f32, f32)> = handles.points().iter().map(|p| (p.position, p.value)).collect();
+                                let base =
+                                    |x: f32| base_curve(kind, b, lane_i == 1, x).unwrap_or(0.);
+                                let value = if custom.is_active() {
+                                    custom.sample(u, base)
+                                } else {
+                                    base(u)
+                                };
+                                let mut pts: Vec<(f32, f32)> = handles
+                                    .points()
+                                    .iter()
+                                    .map(|p| (p.position, p.value))
+                                    .collect();
                                 pts.push((u, value));
                                 pts.sort_by(|a, b| a.0.total_cmp(&b.0));
-                                let idx = pts.iter().position(|p| (p.0 - u).abs() < 1e-6).unwrap_or(0);
+                                let idx =
+                                    pts.iter().position(|p| (p.0 - u).abs() < 1e-6).unwrap_or(0);
                                 insert = Some((lane_i, Curve::from_points(&pts), idx));
                                 break;
                             }
@@ -746,22 +855,27 @@ impl Desk {
                         let endpoint = drag.index == 0 || drag.index + 1 == n;
                         let locked = drag.kind == CurveKind::Volume && endpoint;
                         if !locked {
-                            let value = ((inner.bottom() - pointer.y) / inner.height()).clamp(0., 1.);
+                            let value =
+                                ((inner.bottom() - pointer.y) / inner.height()).clamp(0., 1.);
                             let position = if endpoint {
                                 old.position
                             } else {
                                 let left = pts[drag.index - 1].position;
                                 let right = pts[drag.index + 1].position;
-                                let raw = ((pointer.x - inner.left()) / inner.width()).clamp(0., 1.);
+                                let raw =
+                                    ((pointer.x - inner.left()) / inner.width()).clamp(0., 1.);
                                 if right - left > 0.06 {
                                     raw.clamp(left + 0.03, right - 0.03)
                                 } else {
                                     old.position
                                 }
                             };
-                            if (position - old.position).abs() > 1e-4 || (value - old.value).abs() > 1e-4 {
+                            if (position - old.position).abs() > 1e-4
+                                || (value - old.value).abs() > 1e-4
+                            {
                                 let first_move = !drag.moved;
-                                let mut next: Vec<(f32, f32)> = pts.iter().map(|p| (p.position, p.value)).collect();
+                                let mut next: Vec<(f32, f32)> =
+                                    pts.iter().map(|p| (p.position, p.value)).collect();
                                 next[drag.index] = (position, value);
                                 drag.curve = Curve::from_points(&next);
                                 drag.moved = true;
@@ -814,16 +928,21 @@ impl Desk {
                         Color::hex(curve_color(kind)).fade(if dim { 0.15 } else { 1. }),
                         if dim { 2.2 } else { 2.8 },
                     );
-                    if e.editing_curve == Some(kind) || e.curve_drag.as_ref().is_some_and(|d| d.kind == kind) {
-                        let handles = dragged.copied().unwrap_or_else(|| handles_for(kind, b, incoming));
+                    if e.editing_curve == Some(kind)
+                        || e.curve_drag.as_ref().is_some_and(|d| d.kind == kind)
+                    {
+                        let handles = dragged
+                            .copied()
+                            .unwrap_or_else(|| handles_for(kind, b, incoming));
                         let n = handles.points().len();
                         for (idx, p) in handles.points().iter().enumerate() {
                             let pos = vec2(
                                 inner.left() + p.position * inner.width(),
                                 inner.bottom() - p.value * inner.height(),
                             );
-                            let active = e.curve_drag.as_ref().is_some_and(|d| d.kind == kind && d.lane == lane_i && d.index == idx)
-                                || hovered_node == Some((lane_i, idx));
+                            let active = e.curve_drag.as_ref().is_some_and(|d| {
+                                d.kind == kind && d.lane == lane_i && d.index == idx
+                            }) || hovered_node == Some((lane_i, idx));
                             let locked = kind == CurveKind::Volume && (idx == 0 || idx + 1 == n);
                             let fill = if active {
                                 Color::hex(curve_color(kind))
@@ -855,12 +974,20 @@ impl Desk {
                     );
                     let text = format_curve_value(drag.kind, b, drag.lane == 1, point.value);
                     let w = ui.ctx.measure(&text, 12.5, Weight::Bold).x + 14.;
-                    let badge = Rect::from_center_size(vec2(pos.x, pos.y - 26.), vec2(w.max(42.), 22.));
+                    let badge =
+                        Rect::from_center_size(vec2(pos.x, pos.y - 26.), vec2(w.max(42.), 22.));
                     let badge = Rect {
-                        min: vec2(badge.left().max(card.left() + 4.), badge.top().max(card.top() + 4.)),
-                        max: vec2(badge.right().min(card.right() - 4.), badge.bottom().min(card.bottom() - 4.)),
+                        min: vec2(
+                            badge.left().max(card.left() + 4.),
+                            badge.top().max(card.top() + 4.),
+                        ),
+                        max: vec2(
+                            badge.right().min(card.right() - 4.),
+                            badge.bottom().min(card.bottom() - 4.),
+                        ),
                     };
-                    ui.painter().fill(badge, 5., Color::hex(curve_color(drag.kind)));
+                    ui.painter()
+                        .fill(badge, 5., Color::hex(curve_color(drag.kind)));
                     center(ui, badge, &text, 12.5, Weight::Bold, Color::BLACK);
                 }
             }
@@ -873,9 +1000,14 @@ impl Desk {
                             inners[lane_i].left() + p.position * inners[lane_i].width(),
                             inners[lane_i].bottom() - p.value * inners[lane_i].height(),
                         );
-                        let locked = kind == CurveKind::Volume && (idx == 0 || idx + 1 == handles.points().len());
+                        let locked = kind == CurveKind::Volume
+                            && (idx == 0 || idx + 1 == handles.points().len());
                         if e.curve_drag.is_none() {
-                            ui.ctx.cursor = if locked { Cursor::Pointer } else { Cursor::Grab };
+                            ui.ctx.cursor = if locked {
+                                Cursor::Pointer
+                            } else {
+                                Cursor::Grab
+                            };
                         }
                     }
                 }
@@ -904,33 +1036,69 @@ impl Desk {
             }
         }
         if enabled {
-            let progress = self.local.mix_preview.or_else(|| self.playing_transition(e));
+            let progress = self
+                .local
+                .mix_preview
+                .or_else(|| self.playing_transition(e));
             let x = card.left() + progress.unwrap_or_default().clamp(0., 1.) * card.width();
-            ui.painter().line(vec2(x, card.top()), vec2(x, card.bottom()), 2., accent_color());
+            ui.painter().line(
+                vec2(x, card.top()),
+                vec2(x, card.bottom()),
+                2.,
+                accent_color(),
+            );
 
             let hide_preview = e.curve_drag.is_some()
                 || e.dragging.is_some()
                 || (e.hover_curve.is_some() && e.editing_curve.is_none());
             if !hide_preview {
                 let active = self.local.mix_preview.is_some() || e.audition.is_some();
-                let label = if active { "Stop transition preview" } else { "Play transition preview" };
+                let label = if active {
+                    "Stop transition preview"
+                } else {
+                    "Play transition preview"
+                };
                 let (r, h) = hit(ui, "mix-preview", btn, tr(label));
                 let (now, scale, ink) = wave_bezel(ui, &r, btn, h);
-                let stop = ui.ctx.animate_bool(r.id.with("stop"), active, Tuning::new(0.26, 0.8)).clamp(0., 1.);
+                let stop = ui
+                    .ctx
+                    .animate_bool(r.id.with("stop"), active, Tuning::new(0.26, 0.8))
+                    .clamp(0., 1.);
                 let mut p = ui.painter();
                 if stop < 0.99 {
                     // A triangle looks centered a little to the right.
                     let at = now.center() + vec2(if flat { 0. } else { 1. }, 0.);
-                    p.icon(at, if flat { 15. } else { 21. } * scale * (1. - 0.45 * stop), Icon::Play, ink.fade(1. - stop))
+                    p.icon(
+                        at,
+                        if flat { 15. } else { 21. } * scale * (1. - 0.45 * stop),
+                        Icon::Play,
+                        ink.fade(1. - stop),
+                    )
                 }
                 if stop > 0.01 {
                     let (side, round) = if flat { (12., 1.) } else { (15., 4.) };
-                    p.fill(Rect::from_center_size(now.center(), Vec2::splat(side * scale * (0.55 + 0.45 * stop))), round, ink.fade(stop))
+                    p.fill(
+                        Rect::from_center_size(
+                            now.center(),
+                            Vec2::splat(side * scale * (0.55 + 0.45 * stop)),
+                        ),
+                        round,
+                        ink.fade(stop),
+                    )
                 }
                 if let Some(pending) = &e.pending {
                     if pending.ring {
-                        let frac = ((ui.ctx.time - pending.started) / (pending.deadline - pending.started).max(0.001)).clamp(0., 1.) as f32;
-                        outline_progress(ui, btn.expand(1.), if flat { 13. } else { btn.height() }, frac, 2., Color::white(0.75));
+                        let frac = ((ui.ctx.time - pending.started)
+                            / (pending.deadline - pending.started).max(0.001))
+                        .clamp(0., 1.) as f32;
+                        outline_progress(
+                            ui,
+                            btn.expand(1.),
+                            if flat { 13. } else { btn.height() },
+                            frac,
+                            2.,
+                            Color::white(0.75),
+                        );
                         ui.ctx.request_repaint_after(Duration::from_millis(25));
                     }
                 }
@@ -947,16 +1115,32 @@ impl Desk {
                 if show_bars {
                     let (r, h) = hit(ui, "bars", bar_area, tr("Length in bars"));
                     let (now, _, ink) = wave_bezel(ui, &r, bar_area, h);
-                    let labels: Vec<_> = bars.iter().map(|n| tf("{n} bars", &[("n", &n.to_string())])).collect();
+                    let labels: Vec<_> = bars
+                        .iter()
+                        .map(|n| tf("{n} bars", &[("n", &n.to_string())]))
+                        .collect();
                     let selected = bars.iter().position(|&n| n == b.bars).unwrap_or(0);
                     let inset = if flat { 0. } else { 4. };
-                    center(ui, sub(now, inset, 0., now.width() - 18. - 2. * inset, now.height()), &labels[selected], 12., Weight::Medium, ink);
-                    ui.painter().icon(vec2(now.right() - 12. - inset, now.center().y), 14., Icon::ChevronDown, ink);
+                    center(
+                        ui,
+                        sub(now, inset, 0., now.width() - 18. - 2. * inset, now.height()),
+                        &labels[selected],
+                        12.,
+                        Weight::Medium,
+                        ink,
+                    );
+                    ui.painter().icon(
+                        vec2(now.right() - 12. - inset, now.center().y),
+                        14.,
+                        Icon::ChevronDown,
+                        ink,
+                    );
                     if r.clicked() {
                         ui.ctx.toggle_popup(r.id);
                     }
                     let labels: Vec<_> = labels.iter().map(String::as_str).collect();
-                    if let Some(idx) = controls::select(ui, r.id, bar_area, 15., &labels, selected) {
+                    if let Some(idx) = controls::select(ui, r.id, bar_area, 15., &labels, selected)
+                    {
                         let mut t = e.draft.unwrap_or_else(|| self.automatic(b));
                         t.bars = bars[idx];
                         t.preset = None;
@@ -971,8 +1155,18 @@ impl Desk {
 
 #[test]
 fn drag_snaps_to_beats_and_overview_to_bars_only_with_beatmatching() {
-    let grid = [(100, true), (600, false), (1100, false), (1600, false), (2100, true)];
-    let mut b = Blend { length_ms: 4000, bars: 2, ..Default::default() };
+    let grid = [
+        (100, true),
+        (600, false),
+        (1100, false),
+        (1600, false),
+        (2100, true),
+    ];
+    let mut b = Blend {
+        length_ms: 4000,
+        bars: 2,
+        ..Default::default()
+    };
     assert_eq!(snapped(552, 0, 2500, &grid, false, &b), 600);
     assert_eq!(snapped(552, 0, 2500, &grid, true, &b), 100);
     assert_eq!(snapped(1800, 0, 2000, &grid, true, &b), 1800);

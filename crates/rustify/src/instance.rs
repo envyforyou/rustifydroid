@@ -14,9 +14,9 @@ fn player_file(path: &std::path::Path) -> bool {
         && !name.starts_with("rustify-cli")
 }
 
+pub use imp::Guard;
 #[cfg(windows)]
 pub use imp::{close_running, mark};
-pub use imp::Guard;
 
 pub enum Start {
     First(Guard),
@@ -24,27 +24,35 @@ pub enum Start {
 }
 
 pub fn acquire(handoff: bool, background: bool) -> Start {
-    let deadline = Instant::now() + Duration::from_secs(if handoff { 15 } else { 4 });
-    let mut last_focus = None;
-    loop {
-        if let Some(guard) = imp::try_acquire() {
-            return Start::First(guard);
-        }
-        if background {
-            return Start::Existing;
-        }
-        if !handoff
-            && last_focus.is_none_or(|at: Instant| at.elapsed() >= Duration::from_millis(250))
-        {
-            last_focus = Some(Instant::now());
-            if imp::focus_existing() {
+    #[cfg(target_os = "android")]
+    {
+        let _ = (handoff, background);
+        return Start::First(imp::empty_guard());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let deadline = Instant::now() + Duration::from_secs(if handoff { 15 } else { 4 });
+        let mut last_focus = None;
+        loop {
+            if let Some(guard) = imp::try_acquire() {
+                return Start::First(guard);
+            }
+            if background {
                 return Start::Existing;
             }
+            if !handoff
+                && last_focus.is_none_or(|at: Instant| at.elapsed() >= Duration::from_millis(250))
+            {
+                last_focus = Some(Instant::now());
+                if imp::focus_existing() {
+                    return Start::Existing;
+                }
+            }
+            if Instant::now() >= deadline {
+                return Start::Existing;
+            }
+            std::thread::sleep(Duration::from_millis(45));
         }
-        if Instant::now() >= deadline {
-            return Start::Existing;
-        }
-        std::thread::sleep(Duration::from_millis(45));
     }
 }
 
@@ -333,6 +341,11 @@ mod imp {
         _file: Option<File>,
     }
 
+    #[cfg(target_os = "android")]
+    pub fn empty_guard() -> Guard {
+        Guard { _file: None }
+    }
+
     fn lock_path() -> PathBuf {
         crate::user_data::data_dir().join("instance.lock")
     }
@@ -366,7 +379,13 @@ mod imp {
         #[cfg(target_os = "macos")]
         {
             return Command::new("osascript")
-                .args(["-e", &format!("tell application \"{}\" to activate", rustify_core::user_data::OWN_NAME.unwrap_or("Rustify"))])
+                .args([
+                    "-e",
+                    &format!(
+                        "tell application \"{}\" to activate",
+                        rustify_core::user_data::OWN_NAME.unwrap_or("Rustify")
+                    ),
+                ])
                 .output()
                 .is_ok_and(|out| out.status.success());
         }

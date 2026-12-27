@@ -19,22 +19,62 @@ pub enum Kind {
     Switch(bool),
     /// One of a few words. The first one is usual.
     Choice(&'static [&'static str]),
-    Slider { least: f32, most: f32, usual: f32, unit: &'static str },
+    Slider {
+        least: f32,
+        most: f32,
+        usual: f32,
+        unit: &'static str,
+    },
     /// Anything else. It draws its lines itself, and keeps what they change.
     Own(fn(&mut Desk, &mut Ui)),
 }
 impl Setting {
     pub const fn switch(key: &'static str, label: &'static str, on: bool) -> Self {
-        Self { key, label, note: "", kind: Kind::Switch(on) }
+        Self {
+            key,
+            label,
+            note: "",
+            kind: Kind::Switch(on),
+        }
     }
-    pub const fn choice(key: &'static str, label: &'static str, words: &'static [&'static str]) -> Self {
-        Self { key, label, note: "", kind: Kind::Choice(words) }
+    pub const fn choice(
+        key: &'static str,
+        label: &'static str,
+        words: &'static [&'static str],
+    ) -> Self {
+        Self {
+            key,
+            label,
+            note: "",
+            kind: Kind::Choice(words),
+        }
     }
-    pub const fn slider(key: &'static str, label: &'static str, (least, most): (f32, f32), usual: f32, unit: &'static str) -> Self {
-        Self { key, label, note: "", kind: Kind::Slider { least, most, usual, unit } }
+    pub const fn slider(
+        key: &'static str,
+        label: &'static str,
+        (least, most): (f32, f32),
+        usual: f32,
+        unit: &'static str,
+    ) -> Self {
+        Self {
+            key,
+            label,
+            note: "",
+            kind: Kind::Slider {
+                least,
+                most,
+                usual,
+                unit,
+            },
+        }
     }
     pub const fn own(key: &'static str, label: &'static str, draw: fn(&mut Desk, &mut Ui)) -> Self {
-        Self { key, label, note: "", kind: Kind::Own(draw) }
+        Self {
+            key,
+            label,
+            note: "",
+            kind: Kind::Own(draw),
+        }
     }
     pub const fn note(self, note: &'static str) -> Self {
         Self { note, ..self }
@@ -56,23 +96,48 @@ impl Extras {
         themes::official(self.skin.unwrap_or_default())
     }
     fn theme_setting(&self, key: &str) -> Option<(&'static Kind, Option<&Value>)> {
-        let setting = settings_of(self.skin.unwrap_or_default()).iter().find(|s| s.key == key)?;
-        Some((&setting.kind, self.theme_settings.get(self.worn()).and_then(|all| all.get(key))))
+        let setting = settings_of(self.skin.unwrap_or_default())
+            .iter()
+            .find(|s| s.key == key)?;
+        Some((
+            &setting.kind,
+            self.theme_settings
+                .get(self.worn())
+                .and_then(|all| all.get(key)),
+        ))
     }
     /// Whether this switch of the theme in use is on. One that only other themes have is off.
     pub fn theme_switch(&self, key: &str) -> bool {
-        let Some((Kind::Switch(usual), kept)) = self.theme_setting(key) else { return false };
+        let Some((Kind::Switch(usual), kept)) = self.theme_setting(key) else {
+            return false;
+        };
         kept.and_then(Value::as_bool).unwrap_or(*usual)
     }
     /// The word that is chosen, in English.
     pub fn theme_choice(&self, key: &str) -> &'static str {
-        let Some((Kind::Choice(words), kept)) = self.theme_setting(key) else { return "" };
+        let Some((Kind::Choice(words), kept)) = self.theme_setting(key) else {
+            return "";
+        };
         let kept = kept.and_then(Value::as_str);
-        words.iter().find(|w| Some(**w) == kept).or(words.first()).copied().unwrap_or("")
+        words
+            .iter()
+            .find(|w| Some(**w) == kept)
+            .or(words.first())
+            .copied()
+            .unwrap_or("")
     }
     pub fn theme_number(&self, key: &str) -> f32 {
-        let Some((Kind::Slider { least, most, usual, .. }, kept)) = self.theme_setting(key) else { return 0. };
-        kept.and_then(Value::as_f64).map_or(*usual, |v| (v as f32).clamp(*least, *most))
+        let Some((
+            Kind::Slider {
+                least, most, usual, ..
+            },
+            kept,
+        )) = self.theme_setting(key)
+        else {
+            return 0.;
+        };
+        kept.and_then(Value::as_f64)
+            .map_or(*usual, |v| (v as f32).clamp(*least, *most))
     }
     /// `None` takes back what was changed.
     pub fn set_theme_setting(&mut self, key: &str, value: Option<Value>) {
@@ -92,7 +157,11 @@ impl Extras {
     /// Whether anything about the theme in use is not as it comes.
     fn theme_changed(&self) -> bool {
         let id = self.worn();
-        self.theme_settings.get(id).is_some_and(|all| !all.is_empty()) || self.shapes.get(id).is_some_and(|all| !all.is_empty()) || self.glass() != Default::default()
+        self.theme_settings
+            .get(id)
+            .is_some_and(|all| !all.is_empty())
+            || self.shapes.get(id).is_some_and(|all| !all.is_empty())
+            || self.glass() != Default::default()
     }
     fn reset_theme(&mut self) {
         let id = self.worn();
@@ -115,8 +184,14 @@ impl Desk {
         ui.vertical(w, |ui| {
             ui.spacing = 8.;
             let skin = self.extra.skin.unwrap_or_default();
-            section_title(ui, Skin::ALL.iter().find(|s| s.0 == skin).map_or("", |s| s.1));
-            self.say(ui, tr("These settings belong to the theme in use. Every theme has its own."));
+            section_title(
+                ui,
+                Skin::ALL.iter().find(|s| s.0 == skin).map_or("", |s| s.1),
+            );
+            self.say(
+                ui,
+                tr("These settings belong to the theme in use. Every theme has its own."),
+            );
             self.theme_settings(ui);
             ui.space(18.);
             self.shape_editor(ui, skin);
@@ -152,7 +227,10 @@ impl Desk {
     }
     /// One setting of the theme in use, if it has one with this name.
     pub fn theme_setting(&mut self, ui: &mut Ui, key: &str) {
-        if let Some(s) = settings_of(self.extra.skin.unwrap_or_default()).iter().find(|s| s.key == key) {
+        if let Some(s) = settings_of(self.extra.skin.unwrap_or_default())
+            .iter()
+            .find(|s| s.key == key)
+        {
             self.theme_line(ui, s)
         }
     }
@@ -177,14 +255,25 @@ impl Desk {
                 let b = setting_row(ui, label, size);
                 let chosen = self.extra.theme_choice(s.key);
                 let mut at = words.iter().position(|w| *w == chosen).unwrap_or(0);
-                if ui.in_rect(s.key, b, |ui| ui.add(Segmented::new(&mut at, &labels).width(b.width()))).changed() {
+                if ui
+                    .in_rect(s.key, b, |ui| {
+                        ui.add(Segmented::new(&mut at, &labels).width(b.width()))
+                    })
+                    .changed()
+                {
                     new = words.get(at).map(|w| Some(Value::from(*w)))
                 }
             }
-            Kind::Slider { least, most, usual, unit } => {
+            Kind::Slider {
+                least,
+                most,
+                usual,
+                unit,
+            } => {
                 let b = setting_row(ui, label, library::control_width(ui));
                 let now = self.extra.theme_number(s.key);
-                let (value, ended) = slider_in(ui, b, s.key, label, now, least..=most, unit, now != usual);
+                let (value, ended) =
+                    slider_in(ui, b, s.key, label, now, least..=most, unit, now != usual);
                 (new, done) = (value.map(|v| v.map(Value::from)), ended)
             }
             Kind::Own(_) => (),
@@ -215,14 +304,23 @@ impl Desk {
     /// A sentence below a setting. The search leaves it out.
     fn say(&self, ui: &mut Ui, s: &str) {
         if !s.is_empty() && self.v.settings_query.trim().is_empty() {
-            ui.styled_text(s, TextStyle::new(14.).wrap(ui.available_width()), muted_color());
+            ui.styled_text(
+                s,
+                TextStyle::new(14.).wrap(ui.available_width()),
+                muted_color(),
+            );
         }
     }
     fn look_of_all(&mut self, ui: &mut Ui) {
         if self.finds(&["Zoom level", "zoom", "scale"]) {
             self.zoom_level(ui)
         }
-        if icons::TO_CHOOSE && self.finds(&["App icon", "icon", "logo", "Glass", "Dark", "Graphite", "Silver", "Midnight", "Classic"]) {
+        if icons::TO_CHOOSE
+            && self.finds(&[
+                "App icon", "icon", "logo", "Glass", "Dark", "Graphite", "Silver", "Midnight",
+                "Classic",
+            ])
+        {
             self.app_icon(ui)
         }
         if self.setting_switch(ui, tr("Library as covers only"), self.extra.compact) {
@@ -232,16 +330,25 @@ impl Desk {
         let labels = ArtworkQuality::ALL.map(|q| tr(q.label()));
         if let Some(b) = self.setting_of(ui, tr("Artwork quality"), &labels) {
             let mut quality = self.extra.artwork as usize;
-            if ui.in_rect("artwork-quality", b, |ui| ui.add(Segmented::new(&mut quality, &labels).width(b.width()))).changed() {
+            if ui
+                .in_rect("artwork-quality", b, |ui| {
+                    ui.add(Segmented::new(&mut quality, &labels).width(b.width()))
+                })
+                .changed()
+            {
                 self.set_artwork(ui.ctx, ArtworkQuality::ALL[quality])
             }
         }
         self.say(
             ui,
             match self.extra.artwork {
-                ArtworkQuality::Low => tr("Loads the smallest covers. Saves traffic and memory, but looks soft."),
+                ArtworkQuality::Low => {
+                    tr("Loads the smallest covers. Saves traffic and memory, but looks soft.")
+                }
                 ArtworkQuality::Default => tr("Loads covers as large as they are shown."),
-                ArtworkQuality::Highest => tr("Loads the original of large covers, up to 700 KB each."),
+                ArtworkQuality::Highest => {
+                    tr("Loads the original of large covers, up to 700 KB each.")
+                }
             },
         )
     }
@@ -249,8 +356,16 @@ impl Desk {
         const LIMITS: [FpsLimit; 3] = [FpsLimit::Fps60, FpsLimit::Fps90, FpsLimit::Adaptive];
         let labels = [tr("60 fps"), tr("90 fps"), tr("Adaptive")];
         if let Some(b) = self.setting_of(ui, tr("Frame rate limit"), &labels) {
-            let mut limit = LIMITS.iter().position(|l| *l == self.extra.fps_limit).unwrap_or(2);
-            if ui.in_rect("fps-limit", b, |ui| ui.add(Segmented::new(&mut limit, &labels).width(b.width()))).changed() {
+            let mut limit = LIMITS
+                .iter()
+                .position(|l| *l == self.extra.fps_limit)
+                .unwrap_or(2);
+            if ui
+                .in_rect("fps-limit", b, |ui| {
+                    ui.add(Segmented::new(&mut limit, &labels).width(b.width()))
+                })
+                .changed()
+            {
                 self.extra.fps_limit = LIMITS[limit];
                 self.save()
             }
@@ -284,7 +399,11 @@ mod tests {
         for (skin, theme) in Skin::ALL {
             let mut keys = HashSet::new();
             for s in settings_of(skin) {
-                assert!(keys.insert(s.key) && s.key.chars().all(|c| c.is_ascii_lowercase() || c == '-'), "{theme}: {}", s.key);
+                assert!(
+                    keys.insert(s.key) && s.key.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
+                    "{theme}: {}",
+                    s.key
+                );
                 let mut words = vec![s.label];
                 words.extend(Some(s.note).filter(|n| !n.is_empty()));
                 match s.kind {
@@ -292,37 +411,68 @@ mod tests {
                         assert!(all.len() > 1, "{theme}: {}", s.key);
                         words.extend(all)
                     }
-                    Kind::Slider { least, most, usual, .. } => assert!(least <= usual && usual <= most, "{theme}: {}", s.key),
+                    Kind::Slider {
+                        least, most, usual, ..
+                    } => assert!(least <= usual && usual <= most, "{theme}: {}", s.key),
                     _ => (),
                 }
-                for (word, language) in words.iter().flat_map(|w| Language::ALL.into_iter().skip(1).map(move |l| (w, l))) {
-                    assert!(lookup(language, word).is_some(), "{theme}: {word:?} has no translation, {language:?}")
+                for (word, language) in words
+                    .iter()
+                    .flat_map(|w| Language::ALL.into_iter().skip(1).map(move |l| (w, l)))
+                {
+                    assert!(
+                        lookup(language, word).is_some(),
+                        "{theme}: {word:?} has no translation, {language:?}"
+                    )
                 }
             }
         }
     }
     #[test]
     fn themes_keep_their_settings_apart() {
-        let mut e = Extras { skin: Some(Skin::Glass), ..Default::default() };
-        assert!(e.theme_switch("blurred-artwork") && e.theme_choice("background") == "From the music");
+        let mut e = Extras {
+            skin: Some(Skin::Glass),
+            ..Default::default()
+        };
+        assert!(
+            e.theme_switch("blurred-artwork") && e.theme_choice("background") == "From the music"
+        );
         e.set_theme_setting("blurred-artwork", Some(false.into()));
         e.set_theme_setting("background", Some("From the theme".into()));
         e.glass_mut().blur = Some(10);
         e.skin = Some(Skin::Spotify);
-        assert_eq!((e.theme_number("cover-color"), e.theme_choice("background"), e.glass()), (100., "", Default::default()));
+        assert_eq!(
+            (
+                e.theme_number("cover-color"),
+                e.theme_choice("background"),
+                e.glass()
+            ),
+            (100., "", Default::default())
+        );
         e.set_theme_setting("cover-color", Some(40f32.into()));
         let mut e: Extras = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
         assert_eq!(e.theme_number("cover-color"), 40.);
         e.set_theme_setting("cover-color", None);
         assert_eq!(e.theme_number("cover-color"), 100.);
         e.skin = Some(Skin::Glass);
-        assert!(!e.theme_switch("blurred-artwork") && e.theme_choice("background") == "From the theme" && e.glass().blur == Some(10));
+        assert!(
+            !e.theme_switch("blurred-artwork")
+                && e.theme_choice("background") == "From the theme"
+                && e.glass().blur == Some(10)
+        );
         assert!(e.theme_changed());
         e.reset_theme();
-        assert!(!e.theme_changed() && e.theme_switch("blurred-artwork") && e.theme_choice("background") == "From the music" && e.glass().blur.is_none());
+        assert!(
+            !e.theme_changed()
+                && e.theme_switch("blurred-artwork")
+                && e.theme_choice("background") == "From the music"
+                && e.glass().blur.is_none()
+        );
         // Another version may have kept something else under these names.
         let odd = r#"{ "skin": "Glass", "theme_settings": { "liquid-glass": { "blurred-artwork": "no", "background": [7] }, "of-tomorrow": { "a": null } } }"#;
         let e: Extras = serde_json::from_str(odd).unwrap();
-        assert!(e.theme_switch("blurred-artwork") && e.theme_choice("background") == "From the music");
+        assert!(
+            e.theme_switch("blurred-artwork") && e.theme_choice("background") == "From the music"
+        );
     }
 }

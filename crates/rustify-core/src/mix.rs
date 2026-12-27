@@ -26,10 +26,18 @@ pub struct Tempo {
 /// The value of every entity in a batched response, by URI.
 pub(crate) fn entries(raw: &[u8]) -> Result<Vec<(String, &[u8])>, SpotifyError> {
     let mut out = Vec::new();
-    for array in parse_fields(raw)?.into_iter().filter(|f| f.num == 2 && f.wire == 2) {
-        for data in parse_fields(array.bytes)?.into_iter().filter(|f| f.num == 3 && f.wire == 2) {
+    for array in parse_fields(raw)?
+        .into_iter()
+        .filter(|f| f.num == 2 && f.wire == 2)
+    {
+        for data in parse_fields(array.bytes)?
+            .into_iter()
+            .filter(|f| f.num == 3 && f.wire == 2)
+        {
             let data = parse_fields(data.bytes)?;
-            let (Some(uri), Some(any)) = (first_bytes(&data, 2), first_bytes(&data, 3)) else { continue };
+            let (Some(uri), Some(any)) = (first_bytes(&data, 2), first_bytes(&data, 3)) else {
+                continue;
+            };
             if let Some(value) = first_bytes(&parse_fields(any)?, 2) {
                 out.push((String::from_utf8_lossy(uri).into_owned(), value))
             }
@@ -40,16 +48,31 @@ pub(crate) fn entries(raw: &[u8]) -> Result<Vec<(String, &[u8])>, SpotifyError> 
 
 fn parse_tempo(value: &[u8]) -> Option<Tempo> {
     let fields = parse_fields(value).ok()?;
-    let bpm = fields.iter().find(|f| f.num == 1 && f.wire == 1).and_then(|f| f.bytes.try_into().ok()).map(f64::from_le_bytes)?;
+    let bpm = fields
+        .iter()
+        .find(|f| f.num == 1 && f.wire == 1)
+        .and_then(|f| f.bytes.try_into().ok())
+        .map(f64::from_le_bytes)?;
     if !bpm.is_finite() || bpm <= 0. {
         return None;
     }
-    let camelot = first_bytes(&fields, 2).and_then(|key| parse_fields(key).ok()).and_then(|key| first_bytes(&key, 3)).and_then(|c| parse_fields(c).ok()).unwrap_or_default();
-    let string = |n| first_bytes(&camelot, n).and_then(|b| std::str::from_utf8(b).ok()).unwrap_or_default();
+    let camelot = first_bytes(&fields, 2)
+        .and_then(|key| parse_fields(key).ok())
+        .and_then(|key| first_bytes(&key, 3))
+        .and_then(|c| parse_fields(c).ok())
+        .unwrap_or_default();
+    let string = |n| {
+        first_bytes(&camelot, n)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or_default()
+    };
     Some(Tempo {
         bpm: bpm as f32,
         key: string(1).to_owned(),
-        color: string(2).strip_prefix('#').filter(|c| c.len() == 6).and_then(|c| u32::from_str_radix(c, 16).ok()),
+        color: string(2)
+            .strip_prefix('#')
+            .filter(|c| c.len() == 6)
+            .and_then(|c| u32::from_str_radix(c, 16).ok()),
     })
 }
 
@@ -64,15 +87,23 @@ pub struct Grid {
 
 fn parse_beats(value: &[u8]) -> Option<Vec<(u32, bool)>> {
     let fields = parse_fields(value).ok()?;
-    let per_bar = first_varint(&fields, 1).filter(|n| (2..=12).contains(n)).unwrap_or(4) as usize;
+    let per_bar = first_varint(&fields, 1)
+        .filter(|n| (2..=12).contains(n))
+        .unwrap_or(4) as usize;
     let mut beats: Vec<(u32, bool)> = fields
         .iter()
         .filter(|f| f.num == 2 && f.wire == 2)
         .filter_map(|f| {
             let beat = parse_fields(f.bytes).ok()?;
             // Protobuf leaves zeros out, so a song that begins on a beat has no time there.
-            let at = beat.iter().find(|f| f.num == 1 && f.wire == 5).map_or(Some(0.), |f| f.bytes.try_into().ok().map(f32::from_le_bytes))?;
-            (at.is_finite() && at >= 0.).then(|| ((at * 1000.) as u32, first_varint(&beat, 3) == Some(1)))
+            let at = beat
+                .iter()
+                .find(|f| f.num == 1 && f.wire == 5)
+                .map_or(Some(0.), |f| {
+                    f.bytes.try_into().ok().map(f32::from_le_bytes)
+                })?;
+            (at.is_finite() && at >= 0.)
+                .then(|| ((at * 1000.) as u32, first_varint(&beat, 3) == Some(1)))
         })
         .collect();
     beats.sort_by_key(|b| b.0);
@@ -88,13 +119,21 @@ fn parse_wave(value: &[u8]) -> Option<Vec<[u8; 3]>> {
         let mut rest = first_bytes(&fields, n).unwrap_or_default();
         let mut out: Vec<u64> = Vec::with_capacity(rest.len());
         while let Some(end) = rest.iter().position(|b| b & 0x80 == 0) {
-            out.push(rest[..=end].iter().take(9).enumerate().fold(0, |v, (i, b)| v | ((b & 0x7f) as u64) << (7 * i)));
+            out.push(
+                rest[..=end]
+                    .iter()
+                    .take(9)
+                    .enumerate()
+                    .fold(0, |v, (i, b)| v | ((b & 0x7f) as u64) << (7 * i)),
+            );
             rest = &rest[end + 1..];
         }
         out
     };
     let bands = [3, 4, 5].map(band);
-    let peaks = bands.each_ref().map(|b| b.iter().copied().max().unwrap_or(0));
+    let peaks = bands
+        .each_ref()
+        .map(|b| b.iter().copied().max().unwrap_or(0));
     if peaks == [0; 3] {
         return None;
     }
@@ -106,7 +145,11 @@ fn parse_wave(value: &[u8]) -> Option<Vec<[u8; 3]>> {
         let ratio = value / peaks[band].max(1) as f64;
         (255. * ratio.powf([0.55, 0.8, 1.8][band])).round() as u8
     };
-    Some((0..len).map(|i| [0, 1, 2].map(|band| level(i, band))).collect())
+    Some(
+        (0..len)
+            .map(|i| [0, 1, 2].map(|band| level(i, band)))
+            .collect(),
+    )
 }
 
 /// Ready-made transitions Spotify offers under these names.
@@ -126,8 +169,16 @@ pub enum Preset {
 }
 impl Preset {
     pub const ALL: [Self; 10] = [
-        Self::Fade, Self::Rise, Self::Blend, Self::Wave, Self::Melt,
-        Self::Slam, Self::Dissolve, Self::Surge, Self::Afterglow, Self::NoTransition,
+        Self::Fade,
+        Self::Rise,
+        Self::Blend,
+        Self::Wave,
+        Self::Melt,
+        Self::Slam,
+        Self::Dissolve,
+        Self::Surge,
+        Self::Afterglow,
+        Self::NoTransition,
     ];
     /// The name Spotify shows for this transition.
     pub fn label(self) -> &'static str {
@@ -146,18 +197,48 @@ impl Preset {
     }
     /// The settings this preset starts from.
     pub fn transition(self) -> Transition {
-        let mut t = Transition { preset: Some(self), ..Default::default() };
+        let mut t = Transition {
+            preset: Some(self),
+            ..Default::default()
+        };
         match self {
-            Self::Fade => { t.eq = EqBlend::None; }
-            Self::Rise => { t.volume = VolumeBlend::Overlap; }
-            Self::Blend => { t.volume = VolumeBlend::Overlap; t.eq = EqBlend::EqSwap; }
-            Self::Wave => { t.volume = VolumeBlend::Overlap; t.filter = FilterBlend::LowPassIn; }
-            Self::Melt => { t.volume = VolumeBlend::Overlap; t.filter = FilterBlend::HighPassIn; }
-            Self::Slam => { t.volume = VolumeBlend::Cut; t.eq = EqBlend::None; }
-            Self::Dissolve => { t.volume = VolumeBlend::FadeInFadeOut; t.eq = EqBlend::None; }
-            Self::Surge => { t.volume = VolumeBlend::Overlap; t.filter = FilterBlend::HighPass; }
-            Self::Afterglow => { t.eq = EqBlend::EqSwap; }
-            Self::NoTransition => { t.volume = VolumeBlend::Cut; t.eq = EqBlend::None; }
+            Self::Fade => {
+                t.eq = EqBlend::None;
+            }
+            Self::Rise => {
+                t.volume = VolumeBlend::Overlap;
+            }
+            Self::Blend => {
+                t.volume = VolumeBlend::Overlap;
+                t.eq = EqBlend::EqSwap;
+            }
+            Self::Wave => {
+                t.volume = VolumeBlend::Overlap;
+                t.filter = FilterBlend::LowPassIn;
+            }
+            Self::Melt => {
+                t.volume = VolumeBlend::Overlap;
+                t.filter = FilterBlend::HighPassIn;
+            }
+            Self::Slam => {
+                t.volume = VolumeBlend::Cut;
+                t.eq = EqBlend::None;
+            }
+            Self::Dissolve => {
+                t.volume = VolumeBlend::FadeInFadeOut;
+                t.eq = EqBlend::None;
+            }
+            Self::Surge => {
+                t.volume = VolumeBlend::Overlap;
+                t.filter = FilterBlend::HighPass;
+            }
+            Self::Afterglow => {
+                t.eq = EqBlend::EqSwap;
+            }
+            Self::NoTransition => {
+                t.volume = VolumeBlend::Cut;
+                t.eq = EqBlend::None;
+            }
         }
         t
     }
@@ -182,15 +263,33 @@ pub enum FxStyle {
 }
 impl FxStyle {
     pub const ALL: [Self; 12] = [
-        Self::None, Self::ReverbOutCentre, Self::ReverbCutEnd, Self::ReverbOutEnd,
-        Self::EchoHalfCutEnd, Self::EchoHalfOutEnd, Self::Echo3QCutEnd, Self::Echo3QOutEnd,
-        Self::Echo1CutEnd, Self::Echo1OutEnd, Self::DelayHalfCutEnd, Self::Delay3QCutEnd,
+        Self::None,
+        Self::ReverbOutCentre,
+        Self::ReverbCutEnd,
+        Self::ReverbOutEnd,
+        Self::EchoHalfCutEnd,
+        Self::EchoHalfOutEnd,
+        Self::Echo3QCutEnd,
+        Self::Echo3QOutEnd,
+        Self::Echo1CutEnd,
+        Self::Echo1OutEnd,
+        Self::DelayHalfCutEnd,
+        Self::Delay3QCutEnd,
     ];
     /// The options shown in the Spotify control menu, in order.
     pub const MENU: [Self; 12] = [
-        Self::ReverbOutCentre, Self::ReverbCutEnd, Self::ReverbOutEnd, Self::DelayHalfCutEnd,
-        Self::Delay3QCutEnd, Self::EchoHalfCutEnd, Self::EchoHalfOutEnd, Self::Echo3QCutEnd,
-        Self::Echo3QOutEnd, Self::Echo1CutEnd, Self::Echo1OutEnd, Self::None,
+        Self::ReverbOutCentre,
+        Self::ReverbCutEnd,
+        Self::ReverbOutEnd,
+        Self::DelayHalfCutEnd,
+        Self::Delay3QCutEnd,
+        Self::EchoHalfCutEnd,
+        Self::EchoHalfOutEnd,
+        Self::Echo3QCutEnd,
+        Self::Echo3QOutEnd,
+        Self::Echo1CutEnd,
+        Self::Echo1OutEnd,
+        Self::None,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -234,13 +333,23 @@ impl LoopStyle {
     }
 
     pub const ALL: [Self; 7] = [
-        Self::None, Self::OneBeat, Self::TwoBeat, Self::FourBeat,
-        Self::EightBeat, Self::SixteenBeat, Self::HalvingEnd,
+        Self::None,
+        Self::OneBeat,
+        Self::TwoBeat,
+        Self::FourBeat,
+        Self::EightBeat,
+        Self::SixteenBeat,
+        Self::HalvingEnd,
     ];
     /// The options shown in the Spotify control menu, in order.
     pub const MENU: [Self; 7] = [
-        Self::OneBeat, Self::TwoBeat, Self::FourBeat, Self::EightBeat,
-        Self::SixteenBeat, Self::HalvingEnd, Self::None,
+        Self::OneBeat,
+        Self::TwoBeat,
+        Self::FourBeat,
+        Self::EightBeat,
+        Self::SixteenBeat,
+        Self::HalvingEnd,
+        Self::None,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -337,20 +446,34 @@ pub struct Song<'a> {
 }
 impl Song<'_> {
     fn beat_ms(&self) -> f32 {
-        if self.bpm > 0. { 60_000. / self.bpm } else { 500. }
+        if self.bpm > 0. {
+            60_000. / self.bpm
+        } else {
+            500.
+        }
     }
     fn beats(&self) -> &[(u32, bool)] {
         self.grid.map_or(&[], |g| &g.beats)
     }
     fn bars_ms(&self, count: u8) -> u64 {
-        let mut bars = self.beats().iter().enumerate().filter(|(_, b)| b.1).map(|(i, _)| i);
-        let per_bar = bars.next().zip(bars.next()).map_or(4, |(from, to)| to - from);
+        let mut bars = self
+            .beats()
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.1)
+            .map(|(i, _)| i);
+        let per_bar = bars
+            .next()
+            .zip(bars.next())
+            .map_or(4, |(from, to)| to - from);
         (f32::from(count) * per_bar as f32 * self.beat_ms()) as u64
     }
     /// The last bar from which `length` still fits before the music ends, moved by `shift` beats.
     fn leaves(&self, length: u64, shift: i16) -> u64 {
         let beats = self.beats();
-        let end = beats.last().map_or(self.duration_ms, |b| (b.0 as u64 + self.beat_ms() as u64).min(self.duration_ms));
+        let end = beats.last().map_or(self.duration_ms, |b| {
+            (b.0 as u64 + self.beat_ms() as u64).min(self.duration_ms)
+        });
         let latest = end.saturating_sub(length);
         let at = match beats.iter().rposition(|b| b.1 && b.0 as u64 <= latest) {
             Some(n) => beats[n.saturating_add_signed(shift as isize).min(beats.len() - 1)].0 as u64,
@@ -371,7 +494,10 @@ impl Song<'_> {
 /// the tempo falls on them too. `None` when they are too far apart to hide it.
 fn matched(a: f32, b: f32) -> Option<f32> {
     let ratio = if a > 0. && b > 0. { a / b } else { return None };
-    [1., 2., 0.5].into_iter().map(|k| ratio * k).find(|r| (0.92..=1.08).contains(r))
+    [1., 2., 0.5]
+        .into_iter()
+        .map(|k| ratio * k)
+        .find(|r| (0.92..=1.08).contains(r))
 }
 /// Whether the two songs have beat grids and a tempo ratio that can be matched.
 pub fn beatmatchable(a: &Song, b: &Song) -> Option<f32> {
@@ -386,13 +512,19 @@ fn limit_ms(a: &Song, b: &Song) -> u64 {
 pub fn bar_options(a: &Song, b: &Song) -> impl Iterator<Item = u8> {
     let limit = limit_ms(a, b);
     let durations = [2, 4, 8, 16].map(|n| (n, a.bars_ms(n)));
-    durations.into_iter().filter_map(move |(n, length)| (250..=limit).contains(&length).then_some(n))
+    durations
+        .into_iter()
+        .filter_map(move |(n, length)| (250..=limit).contains(&length).then_some(n))
 }
 /// Two analyzed songs can swap bass even when their tempos are too far apart to sync.
 fn auto(grids: bool) -> Transition {
     Transition {
         bars: if grids { 8 } else { 4 },
-        eq: if grids { EqBlend::BassSwap } else { EqBlend::None },
+        eq: if grids {
+            EqBlend::BassSwap
+        } else {
+            EqBlend::None
+        },
         ..Default::default()
     }
 }
@@ -405,14 +537,25 @@ pub fn plan(a: &Song, b: &Song, chosen: Option<&Transition>) -> Option<Blend> {
     let possible = beatmatchable(a, b);
     let beaten = chosen.map_or(true, |t| !matches!(t.beatmatch, Beatmatch::Off));
     let speed = possible.filter(|_| beaten);
-    let t = chosen.copied().unwrap_or_else(|| auto(!a.beats().is_empty() && !b.beats().is_empty()));
+    let t = chosen
+        .copied()
+        .unwrap_or_else(|| auto(!a.beats().is_empty() && !b.beats().is_empty()));
     let bars = if speed.is_some() {
-        bar_options(a, b).filter(|&n| n <= t.bars).last().unwrap_or(0)
+        bar_options(a, b)
+            .filter(|&n| n <= t.bars)
+            .last()
+            .unwrap_or(0)
     } else {
         0
     };
     // Keep the chosen bars for re-enabling beatmatching, independently of the free fade.
-    let count = if bars > 0 { bars } else if !beaten { 4 } else { t.bars };
+    let count = if bars > 0 {
+        bars
+    } else if !beaten {
+        4
+    } else {
+        t.bars
+    };
     let length_ms = a.bars_ms(count).min(limit_ms(a, b));
     let beat_ms = a.beat_ms();
     let (echo_ms, echo_cut) = match t.effect {
@@ -431,12 +574,21 @@ pub fn plan(a: &Song, b: &Song, chosen: Option<&Transition>) -> Option<Blend> {
         _ => (0., false, false),
     };
     let echo_amount = if echo_ms > 0 { 0.42 } else { 0. };
-    let echo_feedback = if matches!(t.effect, FxStyle::DelayHalfCutEnd | FxStyle::Delay3QCutEnd) || echo_ms == 0 { 0. } else { 0.38 };
+    let echo_feedback =
+        if matches!(t.effect, FxStyle::DelayHalfCutEnd | FxStyle::Delay3QCutEnd) || echo_ms == 0 {
+            0.
+        } else {
+            0.38
+        };
     let speed = speed.filter(|_| bars > 0).unwrap_or(1.);
     let heard = (length_ms as f64 * speed as f64).ceil() as u64;
     (length_ms >= 250).then(|| Blend {
-        leave_ms: t.start_ms[0].unwrap_or_else(|| a.leaves(length_ms, t.shift[0])).min(a.duration_ms - length_ms),
-        enter_ms: t.start_ms[1].unwrap_or_else(|| b.enters(t.shift[1])).min(b.duration_ms.saturating_sub(heard)),
+        leave_ms: t.start_ms[0]
+            .unwrap_or_else(|| a.leaves(length_ms, t.shift[0]))
+            .min(a.duration_ms - length_ms),
+        enter_ms: t.start_ms[1]
+            .unwrap_or_else(|| b.enters(t.shift[1]))
+            .min(b.duration_ms.saturating_sub(heard)),
         length_ms,
         bars,
         speed,
@@ -465,11 +617,20 @@ impl SpClient {
     /// Beats and waveform of one track. Either may be missing.
     pub async fn grid(&self, uri: &str) -> Result<Grid, SpotifyError> {
         let (uris, mut grid) = ([uri], Grid::default());
-        let (beats, wave) = tokio::join!(self.extended_metadata(&uris, BEATS), self.extended_metadata(&uris, WAVEFORM));
+        let (beats, wave) = tokio::join!(
+            self.extended_metadata(&uris, BEATS),
+            self.extended_metadata(&uris, WAVEFORM)
+        );
         if let Some((_, value)) = entries(&beats?)?.first() {
             grid.beats = parse_beats(value).unwrap_or_default()
         }
-        if let Some((_, value)) = wave.as_deref().ok().and_then(|raw| entries(raw).ok()).unwrap_or_default().first() {
+        if let Some((_, value)) = wave
+            .as_deref()
+            .ok()
+            .and_then(|raw| entries(raw).ok())
+            .unwrap_or_default()
+            .first()
+        {
             grid.wave = parse_wave(value).unwrap_or_default()
         }
         Ok(grid)
@@ -477,7 +638,10 @@ impl SpClient {
     /// Tempo and key of up to [`TEMPO_BATCH`] tracks by URI. Those Spotify has not analyzed are left out.
     pub async fn tempos(&self, uris: &[String]) -> Result<HashMap<String, Tempo>, SpotifyError> {
         let raw = self.extended_metadata(uris, AUDIO_ATTRIBUTES).await?;
-        Ok(entries(&raw)?.into_iter().filter_map(|(uri, value)| Some((uri, parse_tempo(value)?))).collect())
+        Ok(entries(&raw)?
+            .into_iter()
+            .filter_map(|(uri, value)| Some((uri, parse_tempo(value)?)))
+            .collect())
     }
 }
 
@@ -503,10 +667,19 @@ mod tests {
 
     /// A song with a bar of four beats, beginning at `from`.
     fn grid(bpm: f32, from: u32, beats: usize) -> Grid {
-        Grid { beats: (0..beats).map(|n| (from + (n as f32 * 60_000. / bpm) as u32, n % 4 == 0)).collect(), wave: Vec::new() }
+        Grid {
+            beats: (0..beats)
+                .map(|n| (from + (n as f32 * 60_000. / bpm) as u32, n % 4 == 0))
+                .collect(),
+            wave: Vec::new(),
+        }
     }
     fn song(bpm: f32, grid: Option<&Grid>) -> Song<'_> {
-        Song { duration_ms: 180_000, bpm, grid }
+        Song {
+            duration_ms: 180_000,
+            bpm,
+            grid,
+        }
     }
 
     fn blend_kind(b: &Blend) -> (f32, EqBlend) {
@@ -527,12 +700,18 @@ mod tests {
             field_bytes(&mut raw, 2, &beat);
         }
         let beats = parse_beats(&raw).unwrap();
-        assert_eq!((beats[0], beats[1], beats[3]), ((0, true), (500, false), (1500, true)));
+        assert_eq!(
+            (beats[0], beats[1], beats[3]),
+            ((0, true), (500, false), (1500, true))
+        );
         let mut raw = Vec::new();
         field_bytes(&mut raw, 3, &[0, 200, 1, 50]);
         field_bytes(&mut raw, 4, &[20, 40, 0]);
         field_bytes(&mut raw, 5, &[50, 100]);
-        assert_eq!(parse_wave(&raw).unwrap(), [[0, 146, 73], [255, 255, 255], [119, 0, 0]]);
+        assert_eq!(
+            parse_wave(&raw).unwrap(),
+            [[0, 146, 73], [255, 255, 255], [119, 0, 0]]
+        );
         let mut silent = Vec::new();
         field_bytes(&mut silent, 3, &[0, 0, 0]);
         assert!(parse_wave(&silent).is_none());
@@ -544,41 +723,82 @@ mod tests {
         let (a, b) = (grid(120., 250, 340), grid(124., 700, 300));
         let blend = plan(&song(120., Some(&a)), &song(124., Some(&b)), None).unwrap();
         assert_eq!((blend.length_ms, blend.enter_ms), (16_000, 700));
-        assert!(a.beats.contains(&(blend.leave_ms as u32, true)), "{} is no first beat", blend.leave_ms);
+        assert!(
+            a.beats.contains(&(blend.leave_ms as u32, true)),
+            "{} is no first beat",
+            blend.leave_ms
+        );
         let end = a.beats.last().unwrap().0 as u64 + 500;
-        assert!(blend.leave_ms + blend.length_ms <= end && blend.leave_ms + blend.length_ms + 2_000 > end, "as late as it fits");
+        assert!(
+            blend.leave_ms + blend.length_ms <= end
+                && blend.leave_ms + blend.length_ms + 2_000 > end,
+            "as late as it fits"
+        );
         assert!((blend.speed - 120. / 124.).abs() < 1e-3);
-        let moved = Transition { shift: [-4, 8], ..Default::default() };
+        let moved = Transition {
+            shift: [-4, 8],
+            ..Default::default()
+        };
         let moved = plan(&song(120., Some(&a)), &song(124., Some(&b)), Some(&moved)).unwrap();
-        assert_eq!((blend.leave_ms - moved.leave_ms, moved.enter_ms), (2_000, b.beats[8].0 as u64));
+        assert_eq!(
+            (blend.leave_ms - moved.leave_ms, moved.enter_ms),
+            (2_000, b.beats[8].0 as u64)
+        );
     }
 
     #[test]
     fn free_time_keeps_the_chosen_bars_and_exact_positions() {
         let (a, b) = (grid(120., 0, 360), grid(122., 0, 366));
         let (a, b) = (song(120., Some(&a)), song(122., Some(&b)));
-        let mut t = Transition { bars: 8, start_ms: [Some(140_010), Some(90)], ..Default::default() };
+        let mut t = Transition {
+            bars: 8,
+            start_ms: [Some(140_010), Some(90)],
+            ..Default::default()
+        };
         let sync = plan(&a, &b, Some(&t)).unwrap();
-        assert_eq!((sync.bars, sync.length_ms, sync.leave_ms, sync.enter_ms), (8, 16_000, 140_010, 90));
+        assert_eq!(
+            (sync.bars, sync.length_ms, sync.leave_ms, sync.enter_ms),
+            (8, 16_000, 140_010, 90)
+        );
         t.beatmatch = Beatmatch::Off;
         let free = plan(&a, &b, Some(&t)).unwrap();
         assert_eq!((free.speed, free.bars, free.length_ms), (1., 0, 8000));
         t.beatmatch = Beatmatch::On;
         assert_eq!(plan(&a, &b, Some(&t)), Some(sync));
-        assert_eq!(bar_options(&a, &Song { duration_ms: 60_000, ..b }).collect::<Vec<_>>(), [2, 4]);
+        assert_eq!(
+            bar_options(
+                &a,
+                &Song {
+                    duration_ms: 60_000,
+                    ..b
+                }
+            )
+            .collect::<Vec<_>>(),
+            [2, 4]
+        );
         let legacy: Transition = serde_json::from_str(r#"{"shift":[-1,2]}"#).unwrap();
         assert_eq!(legacy.start_ms, [None; 2]);
         assert_eq!(plan(&a, &b, Some(&legacy)).unwrap().enter_ms, 983);
         let far = plan(&a, &Song { bpm: 150., ..b }, None).unwrap();
-        assert_eq!((far.speed, far.eq, far.bars, far.length_ms), (1., EqBlend::BassSwap, 0, 16_000));
+        assert_eq!(
+            (far.speed, far.eq, far.bars, far.length_ms),
+            (1., EqBlend::BassSwap, 0, 16_000)
+        );
     }
 
     #[test]
     fn looping_and_delay_follow_the_outgoing_tempo() {
         let a = song(120., None);
-        let mut t = Transition { looping: LoopStyle::TwoBeat, effect: FxStyle::Delay3QCutEnd, ..Default::default() };
+        let mut t = Transition {
+            looping: LoopStyle::TwoBeat,
+            effect: FxStyle::Delay3QCutEnd,
+            ..Default::default()
+        };
         let delay = plan(&a, &a, Some(&t)).unwrap();
-        assert_eq!((delay.loop_ms, delay.echo_ms, delay.echo_feedback), (1000, 375, 0.));
+        assert_eq!(
+            (delay.loop_ms, delay.echo_ms, delay.echo_feedback),
+            (1000, 375, 0.)
+        );
         t.looping = LoopStyle::HalvingEnd;
         t.effect = FxStyle::EchoHalfOutEnd;
         let echo = plan(&a, &a, Some(&t)).unwrap();
@@ -590,11 +810,18 @@ mod tests {
     #[test]
     fn tempo_is_matched_only_where_it_can_be_hidden() {
         assert!((matched(139., 135.).unwrap() - 1.0296).abs() < 1e-3);
-        assert!((matched(140., 70.).unwrap() - 1.).abs() < 1e-3, "every other beat falls on one");
+        assert!(
+            (matched(140., 70.).unwrap() - 1.).abs() < 1e-3,
+            "every other beat falls on one"
+        );
         assert_eq!(matched(90., 128.), None);
         assert_eq!(matched(0., 128.), None);
         let blind = plan(&song(120., None), &song(122., None), None).unwrap();
-        assert_eq!((blend_kind(&blind), blind.length_ms), ((1., EqBlend::None), 8_000), "without beats it is a short fade");
+        assert_eq!(
+            (blend_kind(&blind), blind.length_ms),
+            ((1., EqBlend::None), 8_000),
+            "without beats it is a short fade"
+        );
         let far = plan(&song(90., None), &song(128., None), None).unwrap();
         assert_eq!((far.speed, far.eq, far.enter_ms), (1., EqBlend::None, 0));
         assert_eq!(far.leave_ms + far.length_ms, 180_000);
@@ -602,14 +829,25 @@ mod tests {
 
     #[test]
     fn short_songs_and_wild_shifts_stay_inside_the_song() {
-        let short = Song { duration_ms: 600, bpm: 120., grid: None };
+        let short = Song {
+            duration_ms: 600,
+            bpm: 120.,
+            grid: None,
+        };
         assert_eq!(plan(&short, &song(120., None), None), None);
         let g = grid(120., 0, 340);
         for shift in [[-30_000, -30_000], [30_000, 30_000]] {
             for grid in [None, Some(&g)] {
-                let t = Transition { shift, bars: 16, ..Default::default() };
+                let t = Transition {
+                    shift,
+                    bars: 16,
+                    ..Default::default()
+                };
                 let blend = plan(&song(120., grid), &song(120., grid), Some(&t)).unwrap();
-                assert!(blend.leave_ms + blend.length_ms <= 180_000, "{shift:?}: {blend:?}");
+                assert!(
+                    blend.leave_ms + blend.length_ms <= 180_000,
+                    "{shift:?}: {blend:?}"
+                );
             }
         }
     }
@@ -618,7 +856,14 @@ mod tests {
     fn tempo_and_key_are_read_per_track() {
         let mut array = Vec::new();
         field_varint(&mut array, 2, AUDIO_ATTRIBUTES);
-        for (uri, value) in [("spotify:track:a", attributes(138.7, Some(("2A", "#5CEFA2")))), ("spotify:track:b", attributes(90., None)), ("spotify:track:c", attributes(0., None))] {
+        for (uri, value) in [
+            (
+                "spotify:track:a",
+                attributes(138.7, Some(("2A", "#5CEFA2"))),
+            ),
+            ("spotify:track:b", attributes(90., None)),
+            ("spotify:track:c", attributes(0., None)),
+        ] {
             let (mut any, mut data) = (Vec::new(), Vec::new());
             field_string(&mut any, 1, "type.googleapis.com/x");
             field_bytes(&mut any, 2, &value);
@@ -628,9 +873,29 @@ mod tests {
         }
         let mut raw = Vec::new();
         field_bytes(&mut raw, 2, &array);
-        let all: HashMap<_, _> = entries(&raw).unwrap().into_iter().filter_map(|(u, v)| Some((u, parse_tempo(v)?))).collect();
-        assert_eq!(all["spotify:track:a"], Tempo { bpm: 138.7, key: "2A".into(), color: Some(0x5cefa2) });
-        assert_eq!(all["spotify:track:b"], Tempo { bpm: 90., ..Default::default() });
-        assert!(!all.contains_key("spotify:track:c"), "0 BPM means that it is not known");
+        let all: HashMap<_, _> = entries(&raw)
+            .unwrap()
+            .into_iter()
+            .filter_map(|(u, v)| Some((u, parse_tempo(v)?)))
+            .collect();
+        assert_eq!(
+            all["spotify:track:a"],
+            Tempo {
+                bpm: 138.7,
+                key: "2A".into(),
+                color: Some(0x5cefa2)
+            }
+        );
+        assert_eq!(
+            all["spotify:track:b"],
+            Tempo {
+                bpm: 90.,
+                ..Default::default()
+            }
+        );
+        assert!(
+            !all.contains_key("spotify:track:c"),
+            "0 BPM means that it is not known"
+        );
     }
 }

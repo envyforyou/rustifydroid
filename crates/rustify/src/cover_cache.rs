@@ -40,8 +40,14 @@ fn load_at(dir: &Path, url: &str) -> Option<Vec<u8>> {
     }
     let bytes = fs::read(&path).ok()?;
     // What was used last is the last to go. Once a day is often enough for that.
-    if meta.modified().is_ok_and(|t| t.elapsed().is_ok_and(|age| age > DAY)) {
-        let _ = fs::File::options().write(true).open(&path).and_then(|f| f.set_modified(SystemTime::now()));
+    if meta
+        .modified()
+        .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > DAY))
+    {
+        let _ = fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|f| f.set_modified(SystemTime::now()));
     }
     Some(bytes)
 }
@@ -93,7 +99,11 @@ fn entries(dir: &Path) -> Vec<(SystemTime, u64, PathBuf)> {
         let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
         if ext != "img" {
             // Left behind by a Rustify that was closed while it wrote.
-            if ext.starts_with("tmp-") && meta.modified().is_ok_and(|t| t.elapsed().is_ok_and(|age| age > DAY)) {
+            if ext.starts_with("tmp-")
+                && meta
+                    .modified()
+                    .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > DAY))
+            {
                 let _ = fs::remove_file(path);
             }
             continue;
@@ -190,7 +200,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rustify-cover-lru-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let age = |name: String, days: u32| {
-            let file = fs::File::options().write(true).open(dir.join(name)).unwrap();
+            let file = fs::File::options()
+                .write(true)
+                .open(dir.join(name))
+                .unwrap();
             file.set_modified(SystemTime::now() - DAY * days).unwrap()
         };
         for (url, days) in [("old", 9), ("older", 8), ("new", 7)] {
@@ -203,8 +216,14 @@ mod tests {
         }
         assert!(load_at(&dir, "old").is_some());
         prune_at(&dir, 12);
-        assert_eq!(["old", "older", "new"].map(|u| load_at(&dir, u).is_some()), [true, false, true]);
-        assert_eq!(["a.img.tmp-1", "b.img.tmp-2"].map(|n| dir.join(n).exists()), [false, true]);
+        assert_eq!(
+            ["old", "older", "new"].map(|u| load_at(&dir, u).is_some()),
+            [true, false, true]
+        );
+        assert_eq!(
+            ["a.img.tmp-1", "b.img.tmp-2"].map(|n| dir.join(n).exists()),
+            [false, true]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

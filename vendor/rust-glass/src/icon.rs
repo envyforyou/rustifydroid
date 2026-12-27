@@ -239,7 +239,14 @@ pub(crate) mod shuffle {
     const APART: f32 = 8.5;
     /// The line of each arrow, and where the lower one goes below the other.
     const LINES: [(&[[f32; 8]], Option<[usize; 2]>); 2] = [
-        (&[[2.5, 18.0, 3.0, 18.0, 3.5, 18.0, 4.0, 18.0], [4.0, 18.0, 10.4, 18.0, 11.6, 6.0, 18.0, 6.0], [18.0, 6.0, 19.0, 6.0, 20.0, 6.0, 21.0, 6.0]], None),
+        (
+            &[
+                [2.5, 18.0, 3.0, 18.0, 3.5, 18.0, 4.0, 18.0],
+                [4.0, 18.0, 10.4, 18.0, 11.6, 6.0, 18.0, 6.0],
+                [18.0, 6.0, 19.0, 6.0, 20.0, 6.0, 21.0, 6.0],
+            ],
+            None,
+        ),
         (
             &[
                 [2.5, 6.0, 3.0, 6.0, 3.5, 6.0, 4.0, 6.0],
@@ -270,7 +277,12 @@ pub(crate) mod shuffle {
                 for n in 1..=PARTS {
                     let t = n as f32 / PARTS as f32;
                     let u = 1.0 - t;
-                    let at = |k: usize| u * u * u * c[k] + 3.0 * u * u * t * c[k + 2] + 3.0 * u * t * t * c[k + 4] + t * t * t * c[k + 6];
+                    let at = |k: usize| {
+                        u * u * u * c[k]
+                            + 3.0 * u * u * t * c[k + 2]
+                            + 3.0 * u * t * t * c[k + 4]
+                            + t * t * t * c[k + 6]
+                    };
                     let (far, last) = points[points.len() - 1];
                     let p = [at(0), at(1)];
                     points.push((far + (p[0] - last[0]).hypot(p[1] - last[1]), p));
@@ -293,14 +305,22 @@ pub(crate) mod shuffle {
             let n = self.points.partition_point(|p| p.0 <= far);
             let (a, b) = (self.points[n - 1], self.points[n]);
             let t = (far - a.0) / (b.0 - a.0);
-            [a.1[0] + (b.1[0] - a.1[0]) * t, a.1[1] + (b.1[1] - a.1[1]) * t]
+            [
+                a.1[0] + (b.1[0] - a.1[0]) * t,
+                a.1[1] + (b.1[1] - a.1[1]) * t,
+            ]
         }
         /// Draws an arrow whose line goes from `from` to `to`.
         fn arrow(&self, from: f32, to: f32, out: &mut Vec<Command>) {
             let mut piece = |from: f32, to: f32| {
                 if to > from {
                     out.push(Command::MoveTo(self.at(from).into()));
-                    out.extend(self.points.iter().filter(|p| p.0 > from && p.0 < to).map(|p| Command::LineTo(p.1.into())));
+                    out.extend(
+                        self.points
+                            .iter()
+                            .filter(|p| p.0 > from && p.0 < to)
+                            .map(|p| Command::LineTo(p.1.into())),
+                    );
                     out.push(Command::LineTo(self.at(to).into()));
                 }
             };
@@ -313,7 +333,10 @@ pub(crate) mod shuffle {
             }
             let (tip, before) = (self.at(to), self.at(to - 0.6));
             let long = (tip[0] - before[0]).hypot(tip[1] - before[1]).max(1e-3);
-            let (x, y) = ((tip[0] - before[0]) / long * 3.2, (tip[1] - before[1]) / long * 3.2);
+            let (x, y) = (
+                (tip[0] - before[0]) / long * 3.2,
+                (tip[1] - before[1]) / long * 3.2,
+            );
             out.push(Command::MoveTo(Vector::new(tip[0] - x + y, tip[1] - y - x)));
             out.push(Command::LineTo(tip.into()));
             out.push(Command::LineTo(Vector::new(tip[0] - x - y, tip[1] - y + x)));
@@ -336,7 +359,9 @@ pub(crate) mod shuffle {
         let mut out = vec![0u8; (n * n) as usize];
         Mask::new(&path)
             .size(n, n)
-            .transform(Some(Transform::scale(scale, scale).then_translate(around as f32, around as f32)))
+            .transform(Some(
+                Transform::scale(scale, scale).then_translate(around as f32, around as f32),
+            ))
             .style(Stroke::new(2.5).cap(Cap::Round).join(Join::Round))
             .render_into(&mut out, None);
         // They fade where they come from and where they go.
@@ -360,17 +385,42 @@ mod tests {
         let around = shuffle::margin(px);
         let n = px + 2 * around;
         let moved = |step| shuffle::rasterize(step, px).0;
-        let inside = |v: &[u8]| -> Vec<u8> { (0..px * px).map(|i| v[((i / px + around) * n + i % px + around) as usize]).collect() };
+        let inside = |v: &[u8]| -> Vec<u8> {
+            (0..px * px)
+                .map(|i| v[((i / px + around) * n + i % px + around) as usize])
+                .collect()
+        };
         for step in [0, shuffle::STEPS] {
             let (all, at) = (moved(step), inside(&moved(step)));
             // The curves are cut into straight pieces at other places, which a few edges show.
-            let off: Vec<u8> = at.iter().zip(&still).map(|(a, b)| a.abs_diff(*b)).filter(|d| *d > 24).collect();
-            assert!(off.len() < 24 && off.iter().all(|d| *d < 90), "step {step} is off by {off:?}");
-            let (sum, whole) = (|v: &[u8]| v.iter().map(|v| *v as u32).sum::<u32>(), at.iter().map(|v| *v as u32).sum::<u32>());
-            assert!(sum(&all) - whole < whole / 100, "something is seen next to it");
+            let off: Vec<u8> = at
+                .iter()
+                .zip(&still)
+                .map(|(a, b)| a.abs_diff(*b))
+                .filter(|d| *d > 24)
+                .collect();
+            assert!(
+                off.len() < 24 && off.iter().all(|d| *d < 90),
+                "step {step} is off by {off:?}"
+            );
+            let (sum, whole) = (
+                |v: &[u8]| v.iter().map(|v| *v as u32).sum::<u32>(),
+                at.iter().map(|v| *v as u32).sum::<u32>(),
+            );
+            assert!(
+                sum(&all) - whole < whole / 100,
+                "something is seen next to it"
+            );
         }
         let half = inside(&moved(shuffle::STEPS / 2));
-        assert!(half.iter().zip(&still).filter(|(a, b)| a.abs_diff(**b) > 128).count() > 100, "they move");
+        assert!(
+            half.iter()
+                .zip(&still)
+                .filter(|(a, b)| a.abs_diff(**b) > 128)
+                .count()
+                > 100,
+            "they move"
+        );
     }
 
     #[test]

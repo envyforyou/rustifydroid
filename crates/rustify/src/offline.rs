@@ -78,7 +78,7 @@ fn downloadable_tracks(tracks: Vec<Track>) -> Vec<Track> {
     let mut seen = HashSet::new();
     tracks
         .into_iter()
-        .filter(can_download)
+        .filter(|t| can_download(t) || t.playable && local_files::is_local_uri(&t.uri))
         .filter(|t| seen.insert(t.uri.clone()))
         .collect()
 }
@@ -108,11 +108,14 @@ impl Desk {
         let Some(path) = path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) else {
             return;
         };
-        self.extra.download_dir = Some(path.clone());
-        self.save();
         if let Some(pick) = pending {
             self.start_export(ctx, pick.tracks, pick.source, Some(PathBuf::from(path)));
         } else {
+            #[cfg(not(target_os = "android"))]
+            {
+                self.extra.download_dir = Some(path);
+                self.save();
+            }
             ctx.request_repaint();
         }
     }
@@ -125,6 +128,11 @@ impl Desk {
         folder: Option<PathBuf>,
     ) {
         let tracks = downloadable_tracks(tracks);
+        #[cfg(target_os = "android")]
+        let tracks: Vec<_> = tracks
+            .into_iter()
+            .filter(|t| t.playable && local_files::is_local_uri(&t.uri))
+            .collect();
         if tracks.is_empty() {
             ctx.toast(Some(Icon::Info), tr("No playable tracks to download."));
             return;
@@ -155,7 +163,10 @@ impl Desk {
         let title = if request.tracks.len() == 1 {
             first.clone()
         } else {
-            tf("{count} tracks", &[("count", &request.tracks.len().to_string())])
+            tf(
+                "{count} tracks",
+                &[("count", &request.tracks.len().to_string())],
+            )
         };
         let total = request.tracks.len();
         self.v.export = Some(ActiveExport {
@@ -278,17 +289,25 @@ impl Desk {
     pub fn kept(&self, uri: &str) -> Kept {
         if let Some(d) = &self.download {
             if d.uri == canonical_uri(uri) {
-                return if d.total > 1 { Kept::Loads(d.done, d.total) } else { Kept::Loads(0, 0) }
+                return if d.total > 1 {
+                    Kept::Loads(d.done, d.total)
+                } else {
+                    Kept::Loads(0, 0)
+                };
             }
             if let Some(n) = d.songs.iter().position(|s| s == uri) {
                 if n == d.done {
-                    return Kept::Loads(0, 0)
+                    return Kept::Loads(0, 0);
                 } else if n < d.done {
-                    return Kept::Yes
+                    return Kept::Yes;
                 }
             }
         }
-        if self.is_downloaded(uri) { Kept::Yes } else { Kept::No }
+        if self.is_downloaded(uri) {
+            Kept::Yes
+        } else {
+            Kept::No
+        }
     }
 
     /// Downloads one track for offline listening, without writing an export file.
@@ -351,8 +370,13 @@ impl Desk {
             Some(Page::Album(a)) => Some(OfflinePlaylist::from_album(a)),
             _ => None,
         };
-        let title = snapshot.as_ref().map(|p| p.title.clone()).unwrap_or_default();
-        let songs = snapshot.as_ref().map_or_else(Vec::new, |p| p.download_uris());
+        let title = snapshot
+            .as_ref()
+            .map(|p| p.title.clone())
+            .unwrap_or_default();
+        let songs = snapshot
+            .as_ref()
+            .map_or_else(Vec::new, |p| p.download_uris());
         let total = songs.len();
         let cancel = Arc::new(AtomicBool::new(false));
         self.download = Some(ActiveDownload {
@@ -491,7 +515,11 @@ impl Desk {
             .export
             .as_ref()
             .map(|e| (e.done, e.total, e.canceling))
-            .or_else(|| self.download.as_ref().map(|d| (d.done, d.total, d.canceling)))
+            .or_else(|| {
+                self.download
+                    .as_ref()
+                    .map(|d| (d.done, d.total, d.canceling))
+            })
         else {
             return shift;
         };
@@ -500,11 +528,17 @@ impl Desk {
         } else {
             0.
         };
-        let bar = ui.ctx.animate(Id::new("library-download-bar"), target, Tuning::SMOOTH).clamp(0., 1.);
+        let bar = ui
+            .ctx
+            .animate(Id::new("library-download-bar"), target, Tuning::SMOOTH)
+            .clamp(0., 1.);
         ui.ctx.request_repaint_after(Duration::from_millis(33));
         let title = tr("Downloading");
         let count = if total > 0 {
-            tf("{done} of {total}", &[("done", &done.to_string()), ("total", &total.to_string())])
+            tf(
+                "{done} of {total}",
+                &[("done", &done.to_string()), ("total", &total.to_string())],
+            )
         } else {
             String::new()
         };
@@ -519,11 +553,16 @@ impl Desk {
                 right(ui, inner, &count, 13., Weight::Semibold, WHITE);
             }
             let track = rect(inner.left(), a.top() + 38., inner.width(), 4.);
-            ui.painter().fill(track, Corner::Capsule, Color::white(0.11));
+            ui.painter()
+                .fill(track, Corner::Capsule, Color::white(0.11));
             let w = track.width() * bar;
             if w > 0.5 {
                 let fill = rect(track.left(), track.top(), w.max(4.), track.height());
-                ui.painter().fill(fill, Corner::Capsule, SPOTIFY_GREEN.fade(if canceling { 0.45 } else { 1. }));
+                ui.painter().fill(
+                    fill,
+                    Corner::Capsule,
+                    SPOTIFY_GREEN.fade(if canceling { 0.45 } else { 1. }),
+                );
             }
         });
         shift
@@ -557,7 +596,12 @@ impl Desk {
         else {
             return shift;
         };
-        let (label, tip) = (DownloadButton::Active { done, total, canceling }).labels();
+        let (label, tip) = (DownloadButton::Active {
+            done,
+            total,
+            canceling,
+        })
+        .labels();
         let b = sub(a, a.width() * 0.5 - 16., 0., 32., 32.);
         let id = ui.make_id("rail-download");
         let r = ui.interact(id, b, Sense::Click);
@@ -568,7 +612,9 @@ impl Desk {
         if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, b) {
             n.label(&label);
         }
-        let h = ui.ctx.animate_bool(id.with("hover"), r.hovered, Tuning::SNAP);
+        let h = ui
+            .ctx
+            .animate_bool(id.with("hover"), r.hovered, Tuning::SNAP);
         let d = press(ui, &r);
         ui.focus_ring(id, b, 12.);
         if r.hovered {
@@ -576,7 +622,11 @@ impl Desk {
         }
         let progress = if total > 0 {
             ui.ctx
-                .animate(id.with("progress"), (done as f32 / total as f32).clamp(0., 1.), Tuning::SMOOTH)
+                .animate(
+                    id.with("progress"),
+                    (done as f32 / total as f32).clamp(0., 1.),
+                    Tuning::SMOOTH,
+                )
                 .clamp(0., 1.)
         } else {
             0.
@@ -589,7 +639,16 @@ impl Desk {
         let mid = b.center();
         let scale = 1. + 0.04 * h - 0.08 * d;
         let mut p = ui.painter();
-        download_ring(&mut p, mid, 13. * scale, 2.6, progress, total, spin, canceling);
+        download_ring(
+            &mut p,
+            mid,
+            13. * scale,
+            2.6,
+            progress,
+            total,
+            spin,
+            canceling,
+        );
         p.fill(
             Rect::from_center_size(mid, Vec2::splat(5.6 * scale)),
             1.3,

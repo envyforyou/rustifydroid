@@ -128,7 +128,10 @@ pub fn play(
         props: props(title),
         ..Default::default()
     };
-    let source = Frames { fill: Box::new(fill), samples: Vec::new() };
+    let source = Frames {
+        fill: Box::new(fill),
+        samples: Vec::new(),
+    };
     block_on(server.create_playback_stream(params, source))
         .map(Stream)
         .map_err(|e| format!("sound server: {e}"))
@@ -163,7 +166,10 @@ mod tests {
 
     #[test]
     fn a_request_for_half_a_frame_waits() {
-        let mut source = Frames { fill: Box::new(|out| out.fill(0.5)), samples: Vec::new() };
+        let mut source = Frames {
+            fill: Box::new(|out| out.fill(0.5)),
+            samples: Vec::new(),
+        };
         let mut read = |len: usize| {
             let mut out = vec![9; len];
             let mut cx = Context::from_waker(futures::task::noop_waker_ref());
@@ -172,7 +178,14 @@ mod tests {
         let half = 0.5f32.to_le_bytes();
         let (written, out) = read(18);
         assert_eq!(written, Poll::Ready(16));
-        assert_eq!(out, [half, half, half, half].concat().into_iter().chain([9, 9]).collect::<Vec<_>>());
+        assert_eq!(
+            out,
+            [half, half, half, half]
+                .concat()
+                .into_iter()
+                .chain([9, 9])
+                .collect::<Vec<_>>()
+        );
         assert_eq!(read(2).0, Poll::Pending, "0 would end the stream");
         assert_eq!(read(8).0, Poll::Ready(8));
     }

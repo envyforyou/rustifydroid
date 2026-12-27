@@ -181,7 +181,11 @@ fn paint(
     let [l, t, r, b] = s.rect;
     let [cl, ct, cr, cb] = s.clip;
     let pad = 1. + 2.5 * s.soft + if s.kind == 5 { s.stroke } else { 0. };
-    let pad = if s.turn != 0. { pad * 1.5 + 0.5 * (r - l).max(b - t) } else { pad };
+    let pad = if s.turn != 0. {
+        pad * 1.5 + 0.5 * (r - l).max(b - t)
+    } else {
+        pad
+    };
     let (sin, cos) = s.turn.sin_cos();
     // A clip cuts at the middle of a pixel, as in common.wgsl.
     let from = |edge: f32, clip: f32| (edge - pad).floor().max((clip - 0.5).ceil()) as usize;
@@ -234,7 +238,11 @@ fn paint(
                         }
                     } else if s.kind == SOFT_IMAGE {
                         let src = &tex.data[k * 4..k * 4 + 4];
-                        let mut rgb = [src[0] as f32 / 255., src[1] as f32 / 255., src[2] as f32 / 255.];
+                        let mut rgb = [
+                            src[0] as f32 / 255.,
+                            src[1] as f32 / 255.,
+                            src[2] as f32 / 255.,
+                        ];
                         let py = y - t;
                         if s.radius[0] > 0. && py < s.radius[0] {
                             let sa = s.radius[1] * (1. - (py / s.radius[0]).clamp(0., 1.));
@@ -253,7 +261,12 @@ fn paint(
                                 rgb[ch] += (s.color[ch] - rgb[ch]) * s.color2[3];
                             }
                         }
-                        c = [(rgb[2] * 255. + 0.5) as u8, (rgb[1] * 255. + 0.5) as u8, (rgb[0] * 255. + 0.5) as u8, 255];
+                        c = [
+                            (rgb[2] * 255. + 0.5) as u8,
+                            (rgb[1] * 255. + 0.5) as u8,
+                            (rgb[0] * 255. + 0.5) as u8,
+                            255,
+                        ];
                         a *= src[3] as f32 / 255.;
                     } else {
                         let src = &tex.data[k * 4..k * 4 + 4];
@@ -344,42 +357,78 @@ mod tests {
     fn painted(w: usize, h: usize, s: ShapeInst, texture: Option<&Texture>) -> Vec<Vec<[u8; 4]>> {
         let mut px = vec![0; w * h * 4];
         paint(&mut px, w, h, &s, &[], texture);
-        let row = |r: &[u8]| r.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]]).collect();
+        let row = |r: &[u8]| {
+            r.chunks_exact(4)
+                .map(|p| [p[0], p[1], p[2], p[3]])
+                .collect()
+        };
         px.chunks_exact(w * 4).map(row).collect()
     }
 
     fn shape(kind: u32, rect: [f32; 4]) -> ShapeInst {
         let (uv, clip) = ([0., 0., 1., 1.], [-1e6, -1e6, 1e6, 1e6]);
-        ShapeInst { rect, uv, clip, kind, color: [1.; 4], color2: [1.; 4], ..Zeroable::zeroed() }
+        ShapeInst {
+            rect,
+            uv,
+            clip,
+            kind,
+            color: [1.; 4],
+            color2: [1.; 4],
+            ..Zeroable::zeroed()
+        }
     }
 
     #[test]
     fn a_lit_glyph_changes_color_from_left_to_right() {
         let mut s = shape(1, [0., 0., 8., 8.]);
         (s.color, s.color2, s.radius) = ([0., 0., 1., 1.], [1., 0., 0., 1.], [4., 1.]);
-        let glyph = Texture { w: 1, h: 1, data: vec![255] };
+        let glyph = Texture {
+            w: 1,
+            h: 1,
+            data: vec![255],
+        };
         let rows = painted(8, 8, s, Some(&glyph));
         assert!(rows.iter().all(|r| *r == rows[0]), "the same in every row");
-        assert_eq!((rows[0][0], rows[0][7]), ([0, 0, 255, 255], [255, 0, 0, 255]));
+        assert_eq!(
+            (rows[0][0], rows[0][7]),
+            ([0, 0, 255, 255], [255, 0, 0, 255])
+        );
     }
 
     #[test]
     fn an_image_takes_a_tint_and_an_emoji_does_not() {
-        let white = Texture { w: 1, h: 1, data: vec![255; 4] };
+        let white = Texture {
+            w: 1,
+            h: 1,
+            data: vec![255; 4],
+        };
         for (kind, want) in [(3, [0, 0, 255, 255]), (2, [255; 4])] {
-            let s = ShapeInst { color: [1., 0., 0., 1.], color2: [1., 0., 0., 1.], ..shape(kind, [0., 0., 4., 4.]) };
+            let s = ShapeInst {
+                color: [1., 0., 0., 1.],
+                color2: [1., 0., 0., 1.],
+                ..shape(kind, [0., 0., 4., 4.])
+            };
             assert_eq!(painted(4, 4, s, Some(&white))[1][1], want);
         }
     }
 
     #[test]
     fn a_clip_between_pixels_cuts_at_their_middle() {
-        let s = |clip| ShapeInst { clip, ..shape(0, [0., 0., 20., 20.]) };
+        let s = |clip| ShapeInst {
+            clip,
+            ..shape(0, [0., 0., 20., 20.])
+        };
         let lit = |clip: [f32; 4]| {
             let rows = painted(20, 20, s(clip), None);
             let on = |p: &[u8; 4]| p[0] > 0;
             let (xs, ys) = (&rows[8], rows.iter().map(|r| r[8]).collect::<Vec<_>>());
-            [xs.iter().position(on), xs.iter().rposition(on), ys.iter().position(on), ys.iter().rposition(on)].map(Option::unwrap)
+            [
+                xs.iter().position(on),
+                xs.iter().rposition(on),
+                ys.iter().position(on),
+                ys.iter().rposition(on),
+            ]
+            .map(Option::unwrap)
         };
         assert_eq!(lit([4.8, 5.2, 15.2, 14.8]), [5, 14, 5, 14]);
         assert_eq!(lit([4.5, 5.5, 14.5, 15.4]), [4, 14, 5, 14]);
@@ -388,22 +437,34 @@ mod tests {
 
     #[test]
     fn a_picture_that_leans_lies_flat() {
-        let red = Texture { w: 1, h: 1, data: vec![255, 0, 0, 255] };
+        let red = Texture {
+            w: 1,
+            h: 1,
+            data: vec![255, 0, 0, 255],
+        };
         let mut s: ShapeInst = bytemuck::Zeroable::zeroed();
         (s.rect, s.clip, s.uv) = ([0., 0., 4., 4.], [0., 0., 4., 4.], [0., 0., 1., 1.]);
         (s.color, s.color2, s.kind) = ([1.; 4], [0.1, 0.1, 1000., 0.3], LEANING);
         let mut pixels = vec![0; 4 * 4 * 4];
         paint(&mut pixels, 4, 4, &s, &[], Some(&red));
         // Blue comes first here.
-        assert!(pixels.chunks(4).all(|p| p == [0, 0, 255, 255]), "{pixels:?}");
+        assert!(
+            pixels.chunks(4).all(|p| p == [0, 0, 255, 255]),
+            "{pixels:?}"
+        );
     }
 
     #[test]
     fn a_soft_image_fades_into_its_tint() {
-        let red = Texture { w: 1, h: 1, data: vec![255, 0, 0, 255] };
+        let red = Texture {
+            w: 1,
+            h: 1,
+            data: vec![255, 0, 0, 255],
+        };
         let mut s: ShapeInst = bytemuck::Zeroable::zeroed();
         (s.rect, s.clip, s.uv) = ([0., 0., 4., 4.], [0., 0., 4., 4.], [0., 0., 1., 1.]);
-        (s.color, s.color2, s.power, s.kind) = ([0., 0., 1., 1.], [0., 0., 1., 0.5], 1., SOFT_IMAGE);
+        (s.color, s.color2, s.power, s.kind) =
+            ([0., 0., 1., 1.], [0., 0., 1., 0.5], 1., SOFT_IMAGE);
         let rows = painted(4, 4, s, Some(&red));
         // Halfway between red (0,0,255) and blue tint (255,0,0) in BGRA.
         assert_eq!(rows[1][1], [128, 0, 128, 255]);
@@ -467,4 +528,111 @@ pub(crate) fn present(window: &winit::window::Window, pixels: &[u8], w: u32, h: 
             ReleaseDC(hwnd, dc);
         }
     }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn present_android(pixels: &[u8], w: u32, h: u32) {
+    use ndk::hardware_buffer_format::HardwareBufferFormat;
+    use std::{ffi::c_void, mem::MaybeUninit};
+
+    let Some(window) = crate::android::android_app().and_then(|app| app.native_window()) else {
+        return;
+    };
+    #[repr(C)]
+    struct WindowBuffer {
+        width: i32,
+        height: i32,
+        stride: i32,
+        format: i32,
+        bits: *mut c_void,
+        reserved: [u32; 6],
+    }
+    #[link(name = "android")]
+    unsafe extern "C" {
+        fn ANativeWindow_lock(
+            window: *mut c_void,
+            buffer: *mut WindowBuffer,
+            dirty_bounds: *const c_void,
+        ) -> i32;
+        fn ANativeWindow_unlockAndPost(window: *mut c_void) -> i32;
+    }
+    let mut buffer = MaybeUninit::<WindowBuffer>::uninit();
+    // SAFETY: `window` keeps the native surface alive, and Android initializes `buffer` on success.
+    if unsafe {
+        ANativeWindow_lock(
+            window.ptr().as_ptr().cast(),
+            buffer.as_mut_ptr(),
+            std::ptr::null(),
+        )
+    } != 0
+    {
+        return;
+    }
+    // SAFETY: the successful lock initialized the buffer and grants exclusive write access
+    // until the matching unlock-and-post below.
+    let buffer = unsafe { buffer.assume_init() };
+    let (dst_w, dst_h) = (buffer.width.max(0) as usize, buffer.height.max(0) as usize);
+    let format = HardwareBufferFormat::from(buffer.format);
+    if dst_w == 0 || dst_h == 0 || w == 0 || h == 0 {
+        // SAFETY: every successful lock must be paired with this call.
+        unsafe { ANativeWindow_unlockAndPost(window.ptr().as_ptr().cast()) };
+        return;
+    }
+    let bpp = match format {
+        HardwareBufferFormat::R8G8B8A8_UNORM | HardwareBufferFormat::R8G8B8X8_UNORM => 4,
+        HardwareBufferFormat::R5G6B5_UNORM => 2,
+        _ => {
+            // SAFETY: every successful lock must be paired with this call.
+            unsafe { ANativeWindow_unlockAndPost(window.ptr().as_ptr().cast()) };
+            return;
+        }
+    };
+    if buffer.bits.is_null() || buffer.stride < buffer.width || buffer.stride < 0 {
+        // SAFETY: every successful lock must be paired with this call.
+        unsafe { ANativeWindow_unlockAndPost(window.ptr().as_ptr().cast()) };
+        return;
+    }
+    let stride = buffer.stride as usize;
+    // SAFETY: ANativeWindow_lock grants writable storage for stride * height pixels
+    // in the reported format. No other reference aliases it until unlock-and-post.
+    let bytes = unsafe {
+        std::slice::from_raw_parts_mut(buffer.bits.cast::<u8>(), stride * dst_h * bpp)
+    };
+    let src_w = w as usize;
+    let src_h = h as usize;
+    for y in 0..dst_h {
+        let sy = y * src_h / dst_h;
+        let row = &pixels[sy * src_w * 4..(sy + 1) * src_w * 4];
+        for x in 0..dst_w {
+            let sx = x * src_w / dst_w;
+            let src = &row[sx * 4..sx * 4 + 4];
+            let at = (y * stride + x) * bpp;
+            let out = &mut bytes[at..at + bpp];
+            match format {
+                HardwareBufferFormat::R8G8B8A8_UNORM => {
+                    out[0] = src[2];
+                    out[1] = src[1];
+                    out[2] = src[0];
+                    out[3] = 255;
+                }
+                HardwareBufferFormat::R8G8B8X8_UNORM => {
+                    out[0] = src[2];
+                    out[1] = src[1];
+                    out[2] = src[0];
+                    out[3] = 255;
+                }
+                HardwareBufferFormat::R5G6B5_UNORM => {
+                    let r = (u16::from(src[2]) >> 3) << 11;
+                    let g = (u16::from(src[1]) >> 2) << 5;
+                    let b = u16::from(src[0]) >> 3;
+                    for (dst, value) in out.iter_mut().zip((r | g | b).to_ne_bytes()) {
+                        *dst = value;
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+    // SAFETY: release and post the writable buffer acquired above.
+    unsafe { ANativeWindow_unlockAndPost(window.ptr().as_ptr().cast()) };
 }

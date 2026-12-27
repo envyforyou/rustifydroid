@@ -166,19 +166,18 @@ async fn dpop_refresh(
 ) -> Result<RefreshedToken, SpotifyError> {
     let (status, headers, body) = post_token(dbrts, initial_nonce).await?;
     let mut used_nonce = initial_nonce.map(|s| s.to_string());
-    let (status, headers, body) =
-        if status == 400 && body.get("error").and_then(|e| e.as_str()) == Some("use_dpop_nonce") {
-            let nonce = header_value(&headers, "dpop-nonce").ok_or_else(|| {
-                SpotifyError::Status {
-                    status,
-                    body: "use_dpop_nonce without dpop-nonce header".into(),
-                }
-            })?;
-            used_nonce = Some(nonce.clone());
-            post_token(dbrts, Some(&nonce)).await?
-        } else {
-            (status, headers, body)
-        };
+    let (status, headers, body) = if status == 400
+        && body.get("error").and_then(|e| e.as_str()) == Some("use_dpop_nonce")
+    {
+        let nonce = header_value(&headers, "dpop-nonce").ok_or_else(|| SpotifyError::Status {
+            status,
+            body: "use_dpop_nonce without dpop-nonce header".into(),
+        })?;
+        used_nonce = Some(nonce.clone());
+        post_token(dbrts, Some(&nonce)).await?
+    } else {
+        (status, headers, body)
+    };
     if status != 200 {
         let msg = body
             .get("error_description")
@@ -235,9 +234,8 @@ pub async fn refresh_plain(refresh_token: &str) -> Result<RefreshedToken, Spotif
         .await?;
     let status = resp.status().as_u16();
     let bytes = resp.bytes().await?;
-    let json = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-        json!({ "raw": String::from_utf8_lossy(&bytes).to_string() })
-    });
+    let json = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| json!({ "raw": String::from_utf8_lossy(&bytes).to_string() }));
     if status != 200 {
         let msg = json
             .get("error_description")
@@ -518,8 +516,7 @@ impl AuthSession {
         let mut state = self.inner.state.lock().await;
         let now = now_ms();
         if !state.access_token.is_empty()
-            && (state.expires_at_ms == u64::MAX
-                || state.expires_at_ms.saturating_sub(now) > 60_000)
+            && (state.expires_at_ms == u64::MAX || state.expires_at_ms.saturating_sub(now) > 60_000)
         {
             return Ok(state.access_token.clone());
         }
@@ -534,7 +531,10 @@ impl AuthSession {
 
     /// Called after an HTTP 401. Refreshes only if another task has not already
     /// replaced `failed_token`.
-    pub async fn refresh_after_unauthorized(&self, failed_token: &str) -> Result<String, SpotifyError> {
+    pub async fn refresh_after_unauthorized(
+        &self,
+        failed_token: &str,
+    ) -> Result<String, SpotifyError> {
         let mut state = self.inner.state.lock().await;
         if state.access_token != failed_token && !state.access_token.is_empty() {
             return Ok(state.access_token.clone());
@@ -549,7 +549,13 @@ impl AuthSession {
 /// Whether Spotify itself refused a refresh token, as opposed to the request
 /// failing on the way.
 pub fn login_rejected(err: &SpotifyError) -> bool {
-    matches!(err, SpotifyError::Status { status: 400 | 401 | 403, .. })
+    matches!(
+        err,
+        SpotifyError::Status {
+            status: 400 | 401 | 403,
+            ..
+        }
+    )
 }
 
 async fn post_token(
@@ -575,9 +581,8 @@ async fn post_token(
     let status = resp.status().as_u16();
     let headers = resp.headers().clone();
     let bytes = resp.bytes().await?;
-    let json = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-        json!({ "raw": String::from_utf8_lossy(&bytes).to_string() })
-    });
+    let json = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| json!({ "raw": String::from_utf8_lossy(&bytes).to_string() }));
     Ok((status, headers, json))
 }
 
@@ -603,12 +608,8 @@ fn form_encode(s: &str) -> String {
 pub fn make_dpop_proof(pem_private_key: &str, nonce: Option<&str>) -> Result<String, SpotifyError> {
     let rng = SystemRandom::new();
     let pkcs8_der = decode_pem_or_der(pem_private_key)?;
-    let key_pair = EcdsaKeyPair::from_pkcs8(
-        &ECDSA_P256_SHA256_ASN1_SIGNING,
-        &pkcs8_der,
-        &rng,
-    )
-    .map_err(|e| SpotifyError::Io(std::io::Error::other(format!("dpop key: {e}"))))?;
+    let key_pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &pkcs8_der, &rng)
+        .map_err(|e| SpotifyError::Io(std::io::Error::other(format!("dpop key: {e}"))))?;
     let public = key_pair.public_key().as_ref();
     let (x, y) = if public.len() == 65 && public[0] == 4 {
         (&public[1..33], &public[33..65])
@@ -696,9 +697,15 @@ fn der_ecdsa_to_raw(der: &[u8]) -> Result<Vec<u8>, SpotifyError> {
             return Err(SpotifyError::Io(std::io::Error::other("DER length")));
         }
         let v = &der[pos..pos + len];
-        let v = if v.len() == 33 && v[0] == 0 { &v[1..] } else { v };
+        let v = if v.len() == 33 && v[0] == 0 {
+            &v[1..]
+        } else {
+            v
+        };
         if v.len() > 32 {
-            return Err(SpotifyError::Io(std::io::Error::other("DER integer too long")));
+            return Err(SpotifyError::Io(std::io::Error::other(
+                "DER integer too long",
+            )));
         }
         out.extend(std::iter::repeat(0).take(32 - v.len()));
         out.extend_from_slice(v);
@@ -805,7 +812,10 @@ mod tests {
     use super::*;
 
     fn status(status: u16) -> SpotifyError {
-        SpotifyError::Status { status, body: String::new() }
+        SpotifyError::Status {
+            status,
+            body: String::new(),
+        }
     }
 
     #[test]

@@ -49,13 +49,28 @@ where
 #[test]
 fn the_curve_stays_between_its_points() {
     let g = rect(0., 0., 300., 100.);
-    let points = [vec2(25., 80.), vec2(75., 20.), vec2(125., 20.), vec2(175., 60.), vec2(225., 10.), vec2(275., 50.)];
+    let points = [
+        vec2(25., 80.),
+        vec2(75., 20.),
+        vec2(125., 20.),
+        vec2(175., 60.),
+        vec2(225., 10.),
+        vec2(275., 50.),
+    ];
     let line = through(&points, g);
-    assert_eq!((line[0], line[line.len() - 1]), (vec2(0., 80.), vec2(300., 50.)));
+    assert_eq!(
+        (line[0], line[line.len() - 1]),
+        (vec2(0., 80.), vec2(300., 50.))
+    );
     assert!(points.iter().all(|p| line.contains(p)) && line.windows(2).all(|l| l[0].x < l[1].x));
     for p in points.windows(2) {
         let (low, high) = (p[0].y.min(p[1].y) - 0.01, p[0].y.max(p[1].y) + 0.01);
-        assert!(line.iter().filter(|l| l.x >= p[0].x && l.x <= p[1].x).all(|l| (low..=high).contains(&l.y)), "{p:?}");
+        assert!(
+            line.iter()
+                .filter(|l| l.x >= p[0].x && l.x <= p[1].x)
+                .all(|l| (low..=high).contains(&l.y)),
+            "{p:?}"
+        );
     }
 }
 #[cfg(test)]
@@ -315,7 +330,11 @@ fn effect_hint(e: EqEffect) -> &'static str {
 }
 fn signed(v: f32) -> String {
     let v = (v * 10.).round() / 10.;
-    if v == 0. { "0".into() } else { format!("{v:+}").replace('-', "−") }
+    if v == 0. {
+        "0".into()
+    } else {
+        format!("{v:+}").replace('-', "−")
+    }
 }
 
 impl Desk {
@@ -330,7 +349,13 @@ impl Desk {
         // A narrow card needs a line for the output, and one for the slider while there is one. Next
         // to a side panel in the smallest window it is `tiny`: the row of presets breaks as well.
         let tiny = w < 380.;
-        let (second, tools) = if tiny { (36., 40.) } else if narrow { (20., 0.) } else { (0., 0.) };
+        let (second, tools) = if tiny {
+            (36., 40.)
+        } else if narrow {
+            (20., 0.)
+        } else {
+            (0., 0.)
+        };
         let low = second + tools;
         let top = low + if name_row { 48. } else { 0. };
         let view = top + if tiny && remote { 24. } else { 0. };
@@ -351,38 +376,87 @@ impl Desk {
         text(ui, head, title_label, 20., Weight::Bold, WHITE);
         let device = match &self.extra.output {
             None => tr("System default"),
-            Some(id) => self.v.outputs.as_ref().and_then(|list| list.iter().find(|(k, _)| k == id)).map_or(tr("Selected output"), |(_, v)| v.as_str()),
+            Some(id) => self
+                .v
+                .outputs
+                .as_ref()
+                .and_then(|list| list.iter().find(|(k, _)| k == id))
+                .map_or(tr("Selected output"), |(_, v)| v.as_str()),
         };
-        let b = if tiny { sub(card, 16., 48., w - 164., 36.) } else if narrow { line(44., 20.) } else { sub(head, title + 14., 1., w - title - 246., 36.) };
+        let b = if tiny {
+            sub(card, 16., 48., w - 164., 36.)
+        } else if narrow {
+            line(44., 20.)
+        } else {
+            sub(head, title + 14., 1., w - title - 246., 36.)
+        };
         if !narrow {
-            if let Some(icon_pos) = (b.left() >= head.left()).then_some(vec2(b.left() + 8., b.center().y)) {
-                ui.painter().icon(icon_pos, 16., Icon::Devices, muted_color());
+            if let Some(icon_pos) =
+                (b.left() >= head.left()).then_some(vec2(b.left() + 8., b.center().y))
+            {
+                ui.painter()
+                    .icon(icon_pos, 16., Icon::Devices, muted_color());
             }
         }
-        let device_text = if !narrow { sub(b, if b.width() > 24. { 22. } else { 0. }, 0., (b.width() - 22.).max(0.), b.height()) } else { b };
+        let device_text = if !narrow {
+            sub(
+                b,
+                if b.width() > 24. { 22. } else { 0. },
+                0.,
+                (b.width() - 22.).max(0.),
+                b.height(),
+            )
+        } else {
+            b
+        };
         text(ui, device_text, device, 13., Weight::Medium, MUTED);
         let r = ui.interact(ui.make_id("profile-hint"), b, Sense::Hover);
         if r.hovered {
-            tooltip(ui.ctx, r.id, b, tr("Settings are remembered for each output"))
+            tooltip(
+                ui.ctx,
+                r.id,
+                b,
+                tr("Settings are remembered for each output"),
+            )
         }
         let mut mode = self.extra.eq_pro as usize;
-        let a = if tiny { sub(head, w - 154., 37., 154., 36.) } else { sub(head, w - 220., 1., 154., 36.) };
+        let a = if tiny {
+            sub(head, w - 154., 37., 154., 36.)
+        } else {
+            sub(head, w - 220., 1., 154., 36.)
+        };
         let mode_labels = [tr("Basic"), tr("Pro")];
-        if ui.in_rect("eq-mode", a, |ui| ui.add(Segmented::new(&mut mode, &mode_labels).width(154.))).changed() {
+        if ui
+            .in_rect("eq-mode", a, |ui| {
+                ui.add(Segmented::new(&mut mode, &mode_labels).width(154.))
+            })
+            .changed()
+        {
             self.extra.eq_pro = mode == 1;
             self.extra.eq_name = None;
         }
-        switch(ui, "eq-switch", sub(head, w - 52., 0., 52., 36.), &mut self.extra.eq_enabled, tr("Equalizer"));
+        switch(
+            ui,
+            "eq-switch",
+            sub(head, w - 52., 0., 52., 36.),
+            &mut self.extra.eq_enabled,
+            tr("Equalizer"),
+        );
 
         let b = line(56. + second, 36.);
         let menu_w = if tiny { w } else { (w - 200.).min(256.) };
-        let saved = self.extra.eq_name.as_ref().and_then(|name| self.extra.eq_saved.iter().position(|(n, _)| n == name));
+        let saved = self
+            .extra
+            .eq_name
+            .as_ref()
+            .and_then(|name| self.extra.eq_saved.iter().position(|(n, _)| n == name));
         let mut selected = match saved {
             Some(k) => EQ_CUSTOM + k,
             None if self.extra.eq_preset < EQ_CUSTOM => self.extra.eq_preset,
             None => EQ_CUSTOM + self.extra.eq_saved.len(),
         };
-        let mut fits = |s: &str, room: f32| ui.ctx.measure(s, 14., Weight::Semibold).x <= menu_w - room;
+        let mut fits =
+            |s: &str, room: f32| ui.ctx.measure(s, 14., Weight::Semibold).x <= menu_w - room;
         let short_names: Vec<_> = self
             .extra
             .eq_saved
@@ -403,21 +477,45 @@ impl Desk {
         if selected == options.len() {
             options.push(tr("Custom"));
         }
-        if picker(ui, "eq-presets", sub(b, 0., 0., menu_w, 36.), &mut selected, &options) {
+        if picker(
+            ui,
+            "eq-presets",
+            sub(b, 0., 0., menu_w, 36.),
+            &mut selected,
+            &options,
+        ) {
             self.extra.preset(selected);
             self.v.eq.naming = false;
             self.v.eq.deleting = None;
         }
-        let b = if tiny { b.translate(vec2(0., tools)) } else { sub(b, menu_w + 8., 0., w - menu_w - 8., 36.) };
+        let b = if tiny {
+            b.translate(vec2(0., tools))
+        } else {
+            sub(b, menu_w + 8., 0., w - menu_w - 8., 36.)
+        };
         let add_label = tr("Save as preset");
-        if icon(ui, "eq-add", sub(b, 0., 0., 36., 36.), Icon::Plus, add_label, self.v.eq.naming) {
+        if icon(
+            ui,
+            "eq-add",
+            sub(b, 0., 0., 36., 36.),
+            Icon::Plus,
+            add_label,
+            self.v.eq.naming,
+        ) {
             self.v.eq.naming = !self.v.eq.naming;
             self.v.eq.name.clear();
             self.v.eq.deleting = None;
         }
         let mut left_end = 36.;
         if let Some(name) = &self.extra.eq_name {
-            if icon(ui, "eq-delete", sub(b, 38., 0., 36., 36.), Icon::Trash, tr("Delete saved preset"), false) {
+            if icon(
+                ui,
+                "eq-delete",
+                sub(b, 38., 0., 36., 36.),
+                Icon::Trash,
+                tr("Delete saved preset"),
+                false,
+            ) {
                 self.v.eq.deleting = Some(name.clone());
                 self.v.eq.naming = false;
             }
@@ -426,10 +524,15 @@ impl Desk {
         let reset_label = tr("Reset");
         let reset_full = (ui.ctx.measure(reset_label, 14., Weight::Semibold).x + 40.).max(68.);
         let compact_controls = b.width() - left_end < reset_full + 42.;
-        let reset_w = if compact_controls { 35. } else { reset_full.min((b.width() - left_end - 42.).max(35.)) };
+        let reset_w = if compact_controls {
+            35.
+        } else {
+            reset_full.min((b.width() - left_end - 42.).max(35.))
+        };
         let reset_x = (b.width() - reset_w).max(0.);
         let undo_x = (reset_x - 6. - 35.).max(left_end);
-        let swapping = self.v.eq.undo.is_some() && undo_button(ui, sub(b, undo_x, 0., 35., 35.), self.v.eq.redo);
+        let swapping = self.v.eq.undo.is_some()
+            && undo_button(ui, sub(b, undo_x, 0., 35., 35.), self.v.eq.redo);
         if swapping {
             if let Some(previous) = self.v.eq.undo.take() {
                 self.extra.restore_profile(previous);
@@ -438,9 +541,23 @@ impl Desk {
             self.v.eq.deleting = None;
         }
         let reset_clicked = if compact_controls {
-            icon(ui, "eq-reset", sub(b, reset_x, 0., 35., 35.), Icon::Undo, tr("Reset to flat"), false)
+            icon(
+                ui,
+                "eq-reset",
+                sub(b, reset_x, 0., 35., 35.),
+                Icon::Undo,
+                tr("Reset to flat"),
+                false,
+            )
         } else {
-            pill(ui, "eq-reset", sub(b, reset_x, 1., reset_w, 34.), reset_label, None, false)
+            pill(
+                ui,
+                "eq-reset",
+                sub(b, reset_x, 1., reset_w, 34.),
+                reset_label,
+                None,
+                false,
+            )
         };
         if reset_clicked {
             self.extra.preset(0);
@@ -449,9 +566,19 @@ impl Desk {
             persist |= self.preset_editor(ui, line(101. + low, 40.));
         }
 
-        let on = ui.ctx.animate_bool(ui.make_id("eq-brightness"), self.extra.eq_enabled, Tuning::SMOOTH);
+        let on = ui.ctx.animate_bool(
+            ui.make_id("eq-brightness"),
+            self.extra.eq_enabled,
+            Tuning::SMOOTH,
+        );
         let mut cfg = self.extra.eq_config();
-        if self.chart(ui, line(100. + top, 208.), &mut cfg, 0.48 + 0.52 * on, &mut held) {
+        if self.chart(
+            ui,
+            line(100. + top, 208.),
+            &mut cfg,
+            0.48 + 0.52 * on,
+            &mut held,
+        ) {
             self.extra.eq_gains = BASIC.map(|i| cfg.gains[i]);
             if self.extra.eq_pro {
                 self.extra.eq_detail = DETAIL.map(|i| cfg.gains[i]);
@@ -462,13 +589,31 @@ impl Desk {
         let b = line(312. + view, 30.);
         let spectrum_label = tr("Spectrum");
         let spectrum_w = (ui.ctx.measure(spectrum_label, 13., Weight::Semibold).x + 34.).max(80.);
-        let response_label = if self.v.eq.response { tr("Edit bands") } else { tr("Response") };
+        let response_label = if self.v.eq.response {
+            tr("Edit bands")
+        } else {
+            tr("Response")
+        };
         let response_w = (ui.ctx.measure(response_label, 13., Weight::Semibold).x + 34.).max(79.);
         let spectrum_x = w - spectrum_w;
         let response_x = spectrum_x - 5. - response_w;
-        let hint = if tiny { line(308. + top, 30.) } else { sub(b, 0., 0., (response_x - 8.).max(0.), 30.) };
+        let hint = if tiny {
+            line(308. + top, 30.)
+        } else {
+            sub(b, 0., 0., (response_x - 8.).max(0.), 30.)
+        };
         if remote {
-            if link_text_ex(ui, "eq-connect", hint, tr("Play on Rustify to see the spectrum"), 12.5, Weight::Regular, WHITE).0 {
+            if link_text_ex(
+                ui,
+                "eq-connect",
+                hint,
+                tr("Play on Rustify to see the spectrum"),
+                12.5,
+                Weight::Regular,
+                WHITE,
+            )
+            .0
+            {
                 self.connect.refresh();
                 self.v.pane = Pane::Connect;
             }
@@ -487,17 +632,33 @@ impl Desk {
             // The end of it goes where there is no room for all.
             let mut hint_text = hint_text;
             while ui.ctx.measure(hint_text, 12.5, Weight::Regular).x > hint.width() {
-                let Some((first, _)) = hint_text.rsplit_once('·') else { break };
+                let Some((first, _)) = hint_text.rsplit_once('·') else {
+                    break;
+                };
                 hint_text = first.trim_end()
             }
             text_snug(ui, hint, hint_text, 12.5, Weight::Regular, MUTED);
         }
-        if chip(ui, "eq-response", sub(b, response_x, 0., response_w, 30.), response_label, 13., self.v.eq.response) {
+        if chip(
+            ui,
+            "eq-response",
+            sub(b, response_x, 0., response_w, 30.),
+            response_label,
+            13.,
+            self.v.eq.response,
+        ) {
             self.v.eq.response ^= true;
             self.v.eq.levels.clear();
             ui.ctx.request_repaint();
         }
-        if chip(ui, "eq-spectrum", sub(b, spectrum_x, 0., spectrum_w, 30.), spectrum_label, 13., spectrum) {
+        if chip(
+            ui,
+            "eq-spectrum",
+            sub(b, spectrum_x, 0., spectrum_w, 30.),
+            spectrum_label,
+            13.,
+            spectrum,
+        ) {
             self.extra.eq_no_spectrum = spectrum;
             self.v.eq.levels.clear();
             persist = true;
@@ -508,22 +669,60 @@ impl Desk {
         let amp = self.player.equalizer().preamp_db();
         let auto_label = tr("Auto preamp");
         let x = 72. + ui.ctx.measure(auto_label, 14., Weight::Semibold).x;
-        text(ui, sub(b, 60., 0., x - 60., 36.), auto_label, 14., Weight::Semibold, WHITE);
-        if switch(ui, "auto-preamp", sub(b, 0., 0., x - 8., 36.), &mut auto, auto_label) {
+        text(
+            ui,
+            sub(b, 60., 0., x - 60., 36.),
+            auto_label,
+            14.,
+            Weight::Semibold,
+            WHITE,
+        );
+        if switch(
+            ui,
+            "auto-preamp",
+            sub(b, 0., 0., x - 8., 36.),
+            &mut auto,
+            auto_label,
+        ) {
             if auto {
                 self.v.eq.manual = self.extra.eq_preamp;
             }
-            self.extra.eq_preamp = (!auto).then(|| self.v.eq.manual.unwrap_or((amp * 2.).round() * 0.5));
+            self.extra.eq_preamp =
+                (!auto).then(|| self.v.eq.manual.unwrap_or((amp * 2.).round() * 0.5));
             self.extra.edited();
         }
-        let limiter = if self.extra.eq_enabled { tr("Limiter on") } else { tr("Equalizer off") };
-        let said = (ui.ctx.measure(limiter, 13., Weight::Medium).x + 2.).ceil().clamp(98., (w - x - 76.).clamp(98., 170.));
+        let limiter = if self.extra.eq_enabled {
+            tr("Limiter on")
+        } else {
+            tr("Equalizer off")
+        };
+        let said = (ui.ctx.measure(limiter, 13., Weight::Medium).x + 2.)
+            .ceil()
+            .clamp(98., (w - x - 76.).clamp(98., 170.));
         let mut value = self.extra.eq_preamp.unwrap_or(amp);
-        text(ui, sub(b, x, 0., 68., 36.), &format!("{} dB", signed(value)), 14., Weight::Medium, WHITE);
+        text(
+            ui,
+            sub(b, x, 0., 68., 36.),
+            &format!("{} dB", signed(value)),
+            14.,
+            Weight::Medium,
+            WHITE,
+        );
         if manual {
-            let a = if narrow { sub(b, 0., 38., w, 32.) } else { sub(b, x + 68., 2., (w - x - 76. - said).min(320.), 32.) };
+            let a = if narrow {
+                sub(b, 0., 38., w, 32.)
+            } else {
+                sub(b, x + 68., 2., (w - x - 76. - said).min(320.), 32.)
+            };
             let r = ui.in_rect("eq-trim", a, |ui| {
-                ui.add(Slider::new(&mut value, -18.0..=6.).width(a.width()).scale(0.59).step(0.5).tint(WHITE).track_color(Color::white(0.18)))
+                ui.add(
+                    Slider::new(&mut value, -18.0..=6.)
+                        .width(a.width())
+                        .scale(0.59)
+                        .step(0.5)
+                        .tint(WHITE)
+                        .track_color(Color::white(0.18)),
+                )
             });
             ui.ctx.access_label(r.id, tr("Preamp"));
             held |= r.held;
@@ -534,24 +733,63 @@ impl Desk {
         }
         // The switch says it too where there is no room.
         if self.extra.eq_enabled || !tiny {
-            let size = snug(ui, limiter, TextStyle::new(13.).weight(Weight::Medium), said).size;
-            right(ui, sub(b, w - said, 0., said, 36.), limiter, size, Weight::Medium, MUTED);
+            let size = snug(
+                ui,
+                limiter,
+                TextStyle::new(13.).weight(Weight::Medium),
+                said,
+            )
+            .size;
+            right(
+                ui,
+                sub(b, w - said, 0., said, 36.),
+                limiter,
+                size,
+                Weight::Medium,
+                MUTED,
+            );
         }
 
         let b = line(392. + view + trim, 36.);
-        let words = (ui.ctx.measure(tr("Effect"), 14., Weight::Semibold).x + 16.).ceil().max(60.);
-        text(ui, sub(b, 0., 0., words, 36.), tr("Effect"), 14., Weight::Semibold, WHITE);
+        let words = (ui.ctx.measure(tr("Effect"), 14., Weight::Semibold).x + 16.)
+            .ceil()
+            .max(60.);
+        text(
+            ui,
+            sub(b, 0., 0., words, 36.),
+            tr("Effect"),
+            14.,
+            Weight::Semibold,
+            WHITE,
+        );
         let mut effect = EqEffect::from_index(self.extra.eq_effect as usize).index();
         let effect_names: Vec<&str> = EqEffect::ALL.iter().map(|e| tr(e.label())).collect();
-        if picker(ui, "eq-effect", sub(b, words, 0., 172., 36.), &mut effect, &effect_names) {
+        if picker(
+            ui,
+            "eq-effect",
+            sub(b, words, 0., 172., 36.),
+            &mut effect,
+            &effect_names,
+        ) {
             self.extra.eq_effect = effect as u8;
         }
         let fx = EqEffect::ALL.get(effect).copied().unwrap_or(EqEffect::None);
-        let fx_color = if fx != EqEffect::None && self.extra.eq_enabled { accent_color() } else { muted_color() };
+        let fx_color = if fx != EqEffect::None && self.extra.eq_enabled {
+            accent_color()
+        } else {
+            muted_color()
+        };
         let room = w - words - 184.;
         if room > 90. {
             let l = clamp(ui, effect_hint(fx), 12.5, Weight::Regular, room, 2);
-            ui.painter().text(vec2(b.left() + words + 184., (b.center().y - l.size.y * 0.5).round()), &l, fx_color)
+            ui.painter().text(
+                vec2(
+                    b.left() + words + 184.,
+                    (b.center().y - l.size.y * 0.5).round(),
+                ),
+                &l,
+                fx_color,
+            )
         }
 
         if before != self.extra.profile() {
@@ -629,7 +867,11 @@ impl Desk {
                 ui,
                 "eq-save",
                 sub(a, w - 148., 1., 104., 36.),
-                if exists.is_some() { tr("Replace") } else { tr("Save") },
+                if exists.is_some() {
+                    tr("Replace")
+                } else {
+                    tr("Save")
+                },
                 Some(Icon::Check),
                 true,
             );
@@ -664,12 +906,26 @@ impl Desk {
     }
 
     /// White is what you set, violet is what plays.
-    fn chart(&mut self, ui: &mut Ui, a: Rect, cfg: &mut EqConfig, dim: f32, held: &mut bool) -> bool {
+    fn chart(
+        &mut self,
+        ui: &mut Ui,
+        a: Rect,
+        cfg: &mut EqConfig,
+        dim: f32,
+        held: &mut bool,
+    ) -> bool {
         let indices: &[usize] = if self.extra.eq_pro { &ALL } else { &BASIC };
         let graph = sub(a, 32., 24., a.width() - 32., 156.);
         self.live_bars(ui, graph, indices);
         for (label, y) in [("dB", graph.top() - 24.), ("Hz", graph.bottom() + 6.)] {
-            text(ui, rect(a.left(), y, 32., 20.), label, 12., Weight::Medium, MUTED);
+            text(
+                ui,
+                rect(a.left(), y, 32., 20.),
+                label,
+                12.,
+                Weight::Medium,
+                MUTED,
+            );
         }
         if self.v.eq.response {
             let rate = self.player.equalizer().sample_rate();
@@ -743,40 +999,79 @@ impl Desk {
             if r.hovered || r.held {
                 ui.ctx.cursor = rust_glass::context::Cursor::Grab;
             }
-            let hot = ui.ctx.animate_bool(id.with("hover"), r.hovered || r.held, Tuning::SNAP);
+            let hot = ui
+                .ctx
+                .animate_bool(id.with("hover"), r.hovered || r.held, Tuning::SNAP);
             let down = press(ui, &r);
             let value_id = id.with("db");
             if r.held || self.extra.reduce {
                 ui.ctx.set(value_id, rust_glass::animation::Spring::new(v));
             }
-            let gain = ui.ctx.animate(value_id, v, Tuning::new(0.26, 0.95)).clamp(-EQ_MAX_DB, EQ_MAX_DB);
+            let gain = ui
+                .ctx
+                .animate(value_id, v, Tuning::new(0.26, 0.95))
+                .clamp(-EQ_MAX_DB, EQ_MAX_DB);
             points.push((vec2(x, mid - gain * scale), hot, down));
-            ui.focus_ring(id, Rect::from_center_size(vec2(x, mid - gain * scale), Vec2::splat(20.)), 10.);
+            ui.focus_ring(
+                id,
+                Rect::from_center_size(vec2(x, mid - gain * scale), Vec2::splat(20.)),
+                10.,
+            );
             // Too narrow for a number each: one at a time, and every other frequency.
             let tight = dx < 34.;
             if !tight {
                 let size = if dx < 43. { 11.5 } else { 12.5 };
-                center(ui, rect(x - 24., graph.top() - 24., 48., 20.), &signed(v), size, Weight::Semibold, if v == 0. || !self.extra.eq_enabled { MUTED } else { WHITE });
+                center(
+                    ui,
+                    rect(x - 24., graph.top() - 24., 48., 20.),
+                    &signed(v),
+                    size,
+                    Weight::Semibold,
+                    if v == 0. || !self.extra.eq_enabled {
+                        MUTED
+                    } else {
+                        WHITE
+                    },
+                );
             } else if r.hovered || r.held {
                 readout(ui, graph, x, PRO_FREQ[i], v);
             }
             if !tight || k % 2 == 0 {
-                center(ui, rect(x - 24., graph.bottom() + 6., 48., 20.), LABELS[i], 12., Weight::Medium, muted_color().lerp(WHITE, hot));
+                center(
+                    ui,
+                    rect(x - 24., graph.bottom() + 6., 48., 20.),
+                    LABELS[i],
+                    12.,
+                    Weight::Medium,
+                    muted_color().lerp(WHITE, hot),
+                );
             }
         }
         for (at, hot, _) in &points {
-            ui.painter().fill(rect(at.x - 0.5, graph.top() + 6., 1., graph.height() - 12.), 0., Color::white(0.05 + 0.13 * hot));
+            ui.painter().fill(
+                rect(at.x - 0.5, graph.top() + 6., 1., graph.height() - 12.),
+                0.,
+                Color::white(0.05 + 0.13 * hot),
+            );
         }
         let line: Vec<_> = points.iter().map(|p| p.0).collect();
         shape(ui, graph, &through(&line, graph), dim);
         for (at, hot, down) in points {
             let size = 13. + 4. * hot - 2. * down;
             let mut p = ui.painter();
-            p.fill(Rect::from_center_size(at, Vec2::splat(size + 12.)), Corner::Capsule, accent_color().fade(0.28 * hot));
+            p.fill(
+                Rect::from_center_size(at, Vec2::splat(size + 12.)),
+                Corner::Capsule,
+                accent_color().fade(0.28 * hot),
+            );
             let dot = Rect::from_center_size(at, Vec2::splat(size));
             p.shadow(dot, Corner::Capsule, 5., Color::black(0.4 * dim));
             // Opaque also when off, or the line would show through.
-            p.fill(dot, Corner::Capsule, Color::hex(0x8a8796).lerp(WHITE, (dim - 0.48) / 0.52));
+            p.fill(
+                dot,
+                Corner::Capsule,
+                Color::hex(0x8a8796).lerp(WHITE, (dim - 0.48) / 0.52),
+            );
         }
         changed
     }
@@ -784,16 +1079,25 @@ impl Desk {
     /// Five spectrum samples per band, faint behind the curve.
     fn live_bars(&mut self, ui: &mut Ui, graph: Rect, indices: &[usize]) {
         // Connect reports remote playback progress but supplies no audio samples.
-        if self.extra.eq_no_spectrum || self.remote_target().is_some() || !graph.intersects(&ui.clip) {
+        if self.extra.eq_no_spectrum
+            || self.remote_target().is_some()
+            || !graph.intersects(&ui.clip)
+        {
             return;
         }
         let live = self.audio.is_playing();
-        let awake = ui.ctx.animate_bool(ui.make_id("eq-awake"), live, Tuning::SNAP);
+        let awake = ui
+            .ctx
+            .animate_bool(ui.make_id("eq-awake"), live, Tuning::SNAP);
         let bars = indices.len() * 5;
         let fresh = self.v.eq.levels.len() != bars;
         self.v.eq.levels.resize(bars, 0.);
         if live {
-            let period = if self.extra.eco || self.extra.reduce { 0.085 } else { 0.033 };
+            let period = if self.extra.eco || self.extra.reduce {
+                0.085
+            } else {
+                0.033
+            };
             let t = ui.ctx.time;
             if t - self.v.eq.sampled >= period || fresh {
                 let edges: Vec<_> = (0..=bars)
@@ -805,10 +1109,16 @@ impl Desk {
                         }
                     })
                     .collect();
-                self.v.eq.spectrum.get_or_insert_with(Default::default).read(self.player.equalizer(), &edges, &mut self.v.eq.levels);
+                self.v
+                    .eq
+                    .spectrum
+                    .get_or_insert_with(Default::default)
+                    .read(self.player.equalizer(), &edges, &mut self.v.eq.levels);
                 self.v.eq.sampled = t;
             }
-            ui.ctx.request_repaint_after(Duration::from_secs_f64((period - (t - self.v.eq.sampled)).max(0.001)));
+            ui.ctx.request_repaint_after(Duration::from_secs_f64(
+                (period - (t - self.v.eq.sampled)).max(0.001),
+            ));
         }
         let pitch = graph.width() / bars as f32;
         let width = (pitch * 0.62).min(10.);
@@ -816,14 +1126,25 @@ impl Desk {
         let range = graph.height() - 12.;
         for (i, v) in self.v.eq.levels.iter().enumerate() {
             let target = if live { *v } else { 0. };
-            let level = if self.extra.reduce { target } else {
-                ui.ctx.animate(ui.make_id(("spectrum", bars, i)), target, Tuning::new(0.14, 1.)) * awake
-            }.clamp(0., 1.);
+            let level = if self.extra.reduce {
+                target
+            } else {
+                ui.ctx.animate(
+                    ui.make_id(("spectrum", bars, i)),
+                    target,
+                    Tuning::new(0.14, 1.),
+                ) * awake
+            }
+            .clamp(0., 1.);
             let height = (level * range).max(1.5);
             let x = graph.left() + (i as f32 + 0.5) * pitch;
-            ui.painter().gradient(rect(x - width * 0.5, floor - height, width, height),
-                Corner::Capsule, Color::white(0.05 + 0.2 * level),
-                Color::white(0.04), vec2(0., 1.));
+            ui.painter().gradient(
+                rect(x - width * 0.5, floor - height, width, height),
+                Corner::Capsule,
+                Color::white(0.05 + 0.2 * level),
+                Color::white(0.04),
+                vec2(0., 1.),
+            );
         }
     }
 }
@@ -835,13 +1156,20 @@ fn switch(ui: &mut Ui, key: &str, a: Rect, on: &mut bool, label: &str) -> bool {
         ui.ctx.cursor = rust_glass::context::Cursor::Pointer
     }
     *on ^= line.clicked();
-    let r = ui.in_rect(key, sub(a, 0., 4.5, 52., 27.5), |ui| ui.add(Toggle::new(on).scale(0.86).tint(accent_color())));
+    let r = ui.in_rect(key, sub(a, 0., 4.5, 52., 27.5), |ui| {
+        ui.add(Toggle::new(on).scale(0.86).tint(accent_color()))
+    });
     ui.ctx.access_label(r.id, label);
     before != *on
 }
 fn picker(ui: &mut Ui, key: &str, a: Rect, selected: &mut usize, options: &[&str]) -> bool {
     let most = (ui.ctx.screen.height() * 0.48).min(368.);
-    ui.in_rect(key, a, |ui| ComboBox::new(selected, options).width(a.width()).max_height(most).show(ui))
+    ui.in_rect(key, a, |ui| {
+        ComboBox::new(selected, options)
+            .width(a.width())
+            .max_height(most)
+            .show(ui)
+    })
 }
 fn undo_button(ui: &mut Ui, a: Rect, redo: bool) -> bool {
     let label = if redo { tr("Redo") } else { tr("Undo") };
@@ -877,10 +1205,25 @@ fn grid(ui: &mut Ui, g: Rect, span: f32) -> f32 {
     for i in -2..=2 {
         let v = i as f32 * span / 2.;
         let y = g.center().y - v * scale;
-        let opacity = match i { -2 => 0.24, 0 => 0.17, _ => 0.065 };
-        ui.painter().fill(rect(g.left(), y.round(), g.width(), 1.), 0., Color::white(opacity));
+        let opacity = match i {
+            -2 => 0.24,
+            0 => 0.17,
+            _ => 0.065,
+        };
+        ui.painter().fill(
+            rect(g.left(), y.round(), g.width(), 1.),
+            0.,
+            Color::white(opacity),
+        );
         if i % 2 == 0 {
-            text(ui, rect(g.left() - 32., y - 10., 32., 20.), &signed(v), 12., Weight::Medium, MUTED);
+            text(
+                ui,
+                rect(g.left() - 32., y - 10., 32., 20.),
+                &signed(v),
+                12.,
+                Weight::Medium,
+                MUTED,
+            );
         }
     }
     scale
@@ -888,7 +1231,10 @@ fn grid(ui: &mut Ui, g: Rect, span: f32) -> f32 {
 /// A smooth line through `points`, which goes on level to both edges of `g`. Between two of them it
 /// never leaves their range, so nothing seems louder than it was set.
 fn through(points: &[Vec2], g: Rect) -> Vec<Vec2> {
-    let slope: Vec<f32> = points.windows(2).map(|p| (p[1].y - p[0].y) / (p[1].x - p[0].x)).collect();
+    let slope: Vec<f32> = points
+        .windows(2)
+        .map(|p| (p[1].y - p[0].y) / (p[1].x - p[0].x))
+        .collect();
     let tangent = |i: usize| match (i.checked_sub(1).map(|i| slope[i]), slope.get(i)) {
         (Some(a), Some(&b)) if a * b > 0. => 2. * a * b / (a + b),
         _ => 0.,
@@ -900,7 +1246,9 @@ fn through(points: &[Vec2], g: Rect) -> Vec<Vec2> {
         for n in 0..steps {
             let t = n as f32 / steps as f32;
             let (t2, t3) = (t * t, t * t * t);
-            let y = a.y * (2. * t3 - 3. * t2 + 1.) + b.y * (3. * t2 - 2. * t3) + w * (tangent(i) * (t3 - 2. * t2 + t) + tangent(i + 1) * (t3 - t2));
+            let y = a.y * (2. * t3 - 3. * t2 + 1.)
+                + b.y * (3. * t2 - 2. * t3)
+                + w * (tangent(i) * (t3 - 2. * t2 + t) + tangent(i + 1) * (t3 - t2));
             out.push(vec2(a.x + w * t, y))
         }
     }
@@ -922,7 +1270,13 @@ fn shape(ui: &mut Ui, g: Rect, line: &[Vec2], dim: f32) {
         let (a, b) = (line[n], line[n + 1]);
         let t = ((x + w * 0.5 - a.x) / (b.x - a.x).max(0.001)).clamp(0., 1.);
         let y = lerp(a.y, b.y, t);
-        p.gradient(rect(x, y, w, (g.bottom() - y).max(0.)), 0., color.fade(0.34 * dim), color.fade(0.02), vec2(0., 1.));
+        p.gradient(
+            rect(x, y, w, (g.bottom() - y).max(0.)),
+            0.,
+            color.fade(0.34 * dim),
+            color.fade(0.02),
+            vec2(0., 1.),
+        );
         x += w
     }
     // Opaque also when off: the round ends of see-through segments would show as beads.
@@ -931,22 +1285,49 @@ fn shape(ui: &mut Ui, g: Rect, line: &[Vec2], dim: f32) {
     }
 }
 fn response_plot(ui: &mut Ui, g: Rect, values: &[f32], dim: f32, inspected: &mut Option<usize>) {
-    let scale = grid(ui, g, (values.iter().map(|v| v.abs()).fold(6., f32::max) / 6.).ceil() * 6.);
-    for f in [20., 50., 100., 200., 500., 1000., 2000., 5000., 10000., 20000.] {
+    let scale = grid(
+        ui,
+        g,
+        (values.iter().map(|v| v.abs()).fold(6., f32::max) / 6.).ceil() * 6.,
+    );
+    for f in [
+        20., 50., 100., 200., 500., 1000., 2000., 5000., 10000., 20000.,
+    ] {
         if f > 10000. && g.width() < 420. {
             break;
         }
         let x = g.left() + (f / 20f32).log10() / 3. * g.width();
-        let label = if f >= 1000. { format!("{}k", f / 1000.) } else { f.to_string() };
+        let label = if f >= 1000. {
+            format!("{}k", f / 1000.)
+        } else {
+            f.to_string()
+        };
         let label_x = if g.left() + 8. <= g.right() - 12. {
             x.clamp(g.left() + 8., g.right() - 12.)
         } else {
             g.center().x
         };
-        center(ui, rect(label_x - 20., g.bottom() + 6., 40., 20.), &label, 12., Weight::Medium, MUTED);
+        center(
+            ui,
+            rect(label_x - 20., g.bottom() + 6., 40., 20.),
+            &label,
+            12.,
+            Weight::Medium,
+            MUTED,
+        );
     }
-    let point = |i: usize| vec2(g.left() + g.width() * i as f32 / 256., g.center().y - values[i] * scale);
-    shape(ui, g, &(0..values.len()).map(point).collect::<Vec<_>>(), dim);
+    let point = |i: usize| {
+        vec2(
+            g.left() + g.width() * i as f32 / 256.,
+            g.center().y - values[i] * scale,
+        )
+    };
+    shape(
+        ui,
+        g,
+        &(0..values.len()).map(point).collect::<Vec<_>>(),
+        dim,
+    );
     let id = ui.make_id("eq-inspect");
     let r = ui.interact(id, g, Sense::Hover);
     ui.focusable(id);
@@ -965,20 +1346,30 @@ fn response_plot(ui: &mut Ui, g: Rect, values: &[f32], dim: f32, inspected: &mut
     *inspected = Some(i);
     let hz = log_hz(i as f32 / 256.);
     if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Slider, g) {
-        n.label(tr("Frequency response")).numeric(hz as f64, 20., 20000., None).value(level(hz, values[i]));
+        n.label(tr("Frequency response"))
+            .numeric(hz as f64, 20., 20000., None)
+            .value(level(hz, values[i]));
     }
     let read_at = id.with("readout");
     if i != before {
         ui.ctx.set(read_at, ui.ctx.time);
     }
-    let adjusting = r.focused && ui.ctx.try_get::<f64>(read_at).is_some_and(|at| ui.ctx.time - at < 1.);
+    let adjusting = r.focused
+        && ui
+            .ctx
+            .try_get::<f64>(read_at)
+            .is_some_and(|at| ui.ctx.time - at < 1.);
     if adjusting {
         ui.ctx.request_repaint_after(Duration::from_millis(100));
     }
     if r.hovered || adjusting {
         let v = point(i);
         let dot = Rect::from_center_size(v, Vec2::splat(8.));
-        ui.painter().fill(rect(v.x - 0.5, g.top(), 1., g.height()), 0., Color::white(0.36));
+        ui.painter().fill(
+            rect(v.x - 0.5, g.top(), 1., g.height()),
+            0.,
+            Color::white(0.36),
+        );
         ui.painter().fill(dot, Corner::Capsule, WHITE);
         readout(ui, g, v.x, hz, values[i]);
     } else {
@@ -1001,7 +1392,14 @@ fn readout(ui: &mut Ui, g: Rect, x: f32, hz: f32, db: f32) {
     } else {
         g.center().x
     };
-    center(ui, rect(x - 70., g.top() - 24., 140., 20.), &level(hz, db), 12.5, Weight::Semibold, WHITE);
+    center(
+        ui,
+        rect(x - 70., g.top() - 24., 140., 20.),
+        &level(hz, db),
+        12.5,
+        Weight::Semibold,
+        WHITE,
+    );
 }
 fn frequency(indices: &[usize], x: f32) -> f32 {
     let i = (x.floor().max(0.) as usize).min(indices.len() - 2);

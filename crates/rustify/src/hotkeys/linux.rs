@@ -71,7 +71,9 @@ mod tests {
 
     #[test]
     fn every_key_has_a_name_of_its_own() {
-        let names: Vec<_> = all_keys().map(|k| keysym(k).unwrap_or_else(|| panic!("{k:?}"))).collect();
+        let names: Vec<_> = all_keys()
+            .map(|k| keysym(k).unwrap_or_else(|| panic!("{k:?}")))
+            .collect();
         for (n, a) in names.iter().enumerate() {
             assert!(names[..n].iter().all(|b| a.0 != b.0 && a.1 != b.1), "{a:?}");
         }

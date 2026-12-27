@@ -33,7 +33,12 @@ impl Engine {
         self.stop_clip();
         match self.open_clip(&data, muted) {
             Ok(output) => {
-                self.clip = Some(Clip { data, output, muted, left: REPEATS });
+                self.clip = Some(Clip {
+                    data,
+                    output,
+                    muted,
+                    left: REPEATS,
+                });
                 self.state.clip = Some(0.)
             }
             Err(message) => {
@@ -46,7 +51,14 @@ impl Engine {
 
     fn open_clip(&self, data: &Arc<Vec<u8>>, muted: bool) -> Result<AudioOutput, String> {
         let volume = if muted { 0. } else { self.state.volume };
-        AudioOutput::play_decoder(StreamDecoder::bytes(data.clone(), "mp3")?.levelled(self.clip_gain()), 0, self.output.as_deref(), self.eq.clone(), volume, "Rustify Preview")
+        AudioOutput::play_decoder(
+            StreamDecoder::bytes(data.clone(), "mp3")?.levelled(self.clip_gain()),
+            0,
+            self.output.as_deref(),
+            self.eq.clone(),
+            volume,
+            "Rustify Preview",
+        )
     }
 
     pub(super) fn stop_clip(&mut self) {
@@ -71,8 +83,19 @@ impl Engine {
         let Some(clip) = &self.clip else { return false };
         if clip.output.is_finished() || clip.output.is_lost() {
             let (data, muted, left) = (clip.data.clone(), clip.muted, clip.left);
-            match self.open_clip(&data, muted).ok().filter(|_| left > 0 && !clip.output.is_lost()) {
-                Some(output) => self.clip = Some(Clip { data, output, muted, left: left - 1 }),
+            match self
+                .open_clip(&data, muted)
+                .ok()
+                .filter(|_| left > 0 && !clip.output.is_lost())
+            {
+                Some(output) => {
+                    self.clip = Some(Clip {
+                        data,
+                        output,
+                        muted,
+                        left: left - 1,
+                    })
+                }
                 None => {
                     self.stop_clip();
                     return false;
@@ -324,12 +347,28 @@ impl Preview {
                 StreamDecoder::cached(file)
             };
             let [(a, first), (c, second)] = &self.songs;
-            let output = AudioOutput::cue_decoder(decoder(a)?.transposed(self.shifts[0]).paced(self.paces[0]).levelled(self.gains[0]), *first, device, eq, volume)?;
+            let output = AudioOutput::cue_decoder(
+                decoder(a)?
+                    .transposed(self.shifts[0])
+                    .paced(self.paces[0])
+                    .levelled(self.gains[0]),
+                *first,
+                device,
+                eq,
+                volume,
+            )?;
             output.seek_ms(
                 b.leave_ms
                     .saturating_sub(if self.lead_in { 3000 } else { 0 }),
             )?;
-            if !output.blend_into(decoder(c)?.transposed(self.shifts[1]).paced(self.paces[1]).levelled(self.gains[1]), *second, b) {
+            if !output.blend_into(
+                decoder(c)?
+                    .transposed(self.shifts[1])
+                    .paced(self.paces[1])
+                    .levelled(self.gains[1]),
+                *second,
+                b,
+            ) {
                 return Err("Transition preview unavailable".into());
             }
             self.output = Some(output);
@@ -355,7 +394,10 @@ impl Preview {
             return Ok(Some(0.));
         }
         let position = out.position_ms();
-        let (elapsed, all) = (position.saturating_sub(b.enter_ms) as f32, b.entered_ms(self.paces).max(1.));
+        let (elapsed, all) = (
+            position.saturating_sub(b.enter_ms) as f32,
+            b.entered_ms(self.paces).max(1.),
+        );
         Ok((elapsed < all + 1500.).then(|| (elapsed / all).min(1.)))
     }
 }

@@ -26,7 +26,13 @@ fn energy(a: Complex) -> f32 {
 /// Between two bins. Outside of the spectrum there is silence.
 fn between(bins: &[Complex], at: f32) -> Complex {
     let low = at.floor();
-    let get = |n: i32| usize::try_from(n).ok().and_then(|n| bins.get(n)).copied().unwrap_or(ZERO);
+    let get = |n: i32| {
+        usize::try_from(n)
+            .ok()
+            .and_then(|n| bins.get(n))
+            .copied()
+            .unwrap_or(ZERO)
+    };
     let (a, b) = (get(low as i32), get(low as i32 + 1));
     a + (b - a) * (at - low)
 }
@@ -119,7 +125,8 @@ impl Pitch {
             window: window(block, hop),
             turn: (0..bins)
                 .map(|b| {
-                    let (im, re) = (std::f64::consts::TAU * (b * hop % size) as f64 / size as f64).sin_cos();
+                    let (im, re) =
+                        (std::f64::consts::TAU * (b * hop % size) as f64 / size as f64).sin_cos();
                     Complex::new(re as f32, im as f32)
                 })
                 .collect(),
@@ -150,7 +157,8 @@ impl Pitch {
     }
     /// How fast it goes by from the middle of the next frame to that of the one after it.
     fn pace(&self) -> f64 {
-        let to_come = (self.given as usize + self.hop + self.hop / 2).saturating_sub(self.block / 2 + self.lead);
+        let to_come = (self.given as usize + self.hop + self.hop / 2)
+            .saturating_sub(self.block / 2 + self.lead);
         self.tempo.0.pace(self.tempo.1 + to_come as u64)
     }
 
@@ -174,7 +182,13 @@ impl Pitch {
     pub(crate) fn read(&mut self, out: &mut Vec<f32>, most: usize, channels: usize) {
         let stereo = self.lanes.len() > 1;
         for frame in self.ready.drain(..(most / channels).min(self.ready.len())) {
-            out.extend((0..channels).map(|c| if stereo && c % 2 == 1 { frame.im } else { frame.re }))
+            out.extend((0..channels).map(|c| {
+                if stereo && c % 2 == 1 {
+                    frame.im
+                } else {
+                    frame.re
+                }
+            }))
         }
     }
     /// The song is over: lets out what is still inside, and not a frame more than belongs to it.
@@ -183,11 +197,15 @@ impl Pitch {
             return;
         }
         let ahead = (self.held + self.input.len() as i64) as f64 - self.middle;
-        let end = self.given + (ahead / self.pace() + (self.block / 2) as f64).round().max(0.) as u64;
+        let end = self.given
+            + (ahead / self.pace() + (self.block / 2) as f64)
+                .round()
+                .max(0.) as u64;
         while self.given < end {
             self.push(ZERO)
         }
-        self.ready.truncate(self.ready.len().saturating_sub((self.given - end) as usize))
+        self.ready
+            .truncate(self.ready.len().saturating_sub((self.given - end) as usize))
     }
 
     fn push(&mut self, frame: Complex) {
@@ -210,7 +228,8 @@ impl Pitch {
         self.last = Some(from);
         self.frame();
         self.middle += self.hop as f64 * self.pace();
-        let done = (self.middle.round() as i64 - half - self.hop as i64 - self.held).clamp(0, self.input.len() as i64);
+        let done = (self.middle.round() as i64 - half - self.hop as i64 - self.held)
+            .clamp(0, self.input.len() as i64);
         self.input.drain(..done as usize);
         self.held += done;
         let skipped = self.drop.min(self.hop);
@@ -257,7 +276,10 @@ impl Pitch {
             self.work[b] = Complex::new(left.re - right.im, left.im + right.re);
             self.work[(size - b) % size] = Complex::new(left.re + right.im, right.re - left.im)
         }
-        self.work[0] = Complex::new(self.lanes[0].output[0].re, self.lanes.get(1).map_or(0., |l| l.output[0].re));
+        self.work[0] = Complex::new(
+            self.lanes[0].output[0].re,
+            self.lanes.get(1).map_or(0., |l| l.output[0].re),
+        );
         self.work[bins] = ZERO;
         self.fft.ifft_inplace(&mut self.work);
         for n in 0..self.block {
@@ -275,7 +297,12 @@ impl Pitch {
     fn find_peaks(&mut self) {
         self.energy.fill(0.);
         for lane in &mut self.lanes {
-            for ((e, x), sum) in lane.energy.iter_mut().zip(&lane.input).zip(&mut self.energy) {
+            for ((e, x), sum) in lane
+                .energy
+                .iter_mut()
+                .zip(&lane.input)
+                .zip(&mut self.energy)
+            {
                 *e = energy(*x);
                 *sum += *e
             }
@@ -302,7 +329,11 @@ impl Pitch {
             }
             if sum > 0. && (e <= s || b + 1 == self.energy.len()) {
                 let from = at / sum;
-                let to = if from > self.tonal { from + (self.factor - 1.) * self.tonal } else { from * self.factor };
+                let to = if from > self.tonal {
+                    from + (self.factor - 1.) * self.tonal
+                } else {
+                    from * self.factor
+                };
                 self.peaks.push((from, to));
                 (at, sum) = (0., 0.)
             }
@@ -313,7 +344,10 @@ impl Pitch {
     fn draw_map(&mut self) {
         let bins = self.map.len();
         let (Some(&first), Some(&last)) = (self.peaks.first(), self.peaks.last()) else {
-            self.map.iter_mut().enumerate().for_each(|(b, m)| *m = (b as f32, 1.));
+            self.map
+                .iter_mut()
+                .enumerate()
+                .for_each(|(b, m)| *m = (b as f32, 1.));
             return;
         };
         let place = |x: f32| (x.ceil().max(0.) as usize).min(bins);
@@ -326,7 +360,10 @@ impl Pitch {
             let (offset, change) = (from - to, next_from - next_to - from + to);
             for b in place(to)..place(next_to) {
                 let r = (b as f32 - to) * step;
-                self.map[b] = (b as f32 + offset + r * r * (3. - 2. * r) * change, 1. + 6. * r * (1. - r) * change * step)
+                self.map[b] = (
+                    b as f32 + offset + r * r * (3. - 2. * r) * change,
+                    1. + 6. * r * (1. - r) * change * step,
+                )
             }
         }
         for b in place(last.1)..bins {
@@ -344,35 +381,63 @@ impl Pitch {
             for b in 0..bins {
                 let (from, slope) = self.map[b];
                 let low = from.floor();
-                let e = |n: f32| if n < 0. { 0. } else { lane.energy.get(n as usize).copied().unwrap_or(0.) };
+                let e = |n: f32| {
+                    if n < 0. {
+                        0.
+                    } else {
+                        lane.energy.get(n as usize).copied().unwrap_or(0.)
+                    }
+                };
                 let loud = (e(low) + (e(low + 1.) - e(low)) * (from - low)) * slope.max(0.);
                 let input = between(&lane.input, from);
                 let twist = unturn(input, between(&lane.before, from));
-                let old = std::mem::replace(&mut lane.guess[b], Guess { energy: loud, input }).energy;
-                lane.output[b] = lane.output[b] * self.turn[b] * twist * (1. / (old.max(loud) + FLOOR))
+                let old = std::mem::replace(
+                    &mut lane.guess[b],
+                    Guess {
+                        energy: loud,
+                        input,
+                    },
+                )
+                .energy;
+                lane.output[b] =
+                    lane.output[b] * self.turn[b] * twist * (1. / (old.max(loud) + FLOOR))
             }
         }
         // And as it fits to the bins around it, near and a little further away. The loudest channel
         // leads, so the stereo image stays.
         let far = (self.spread().round() as usize).max(1);
         for b in 0..bins {
-            let lead = (1..self.lanes.len()).fold(0, |best, c| if self.lanes[c].guess[b].energy > self.lanes[best].guess[b].energy { c } else { best });
+            let lead = (1..self.lanes.len()).fold(0, |best, c| {
+                if self.lanes[c].guess[b].energy > self.lanes[best].guess[b].energy {
+                    c
+                } else {
+                    best
+                }
+            });
             let lane = &self.lanes[lead];
             let guess = lane.guess[b];
             let from = self.map[b].0;
             let mut phase = ZERO;
             for step in [1, far] {
                 if b >= step {
-                    phase += lane.output[b - step] * unturn(guess.input, between(&lane.input, from - step as f32))
+                    phase += lane.output[b - step]
+                        * unturn(guess.input, between(&lane.input, from - step as f32))
                 }
                 if b + step < bins {
                     let up = between(&lane.input, self.map[b + step].0 - step as f32);
-                    phase += unturn(lane.output[b + step], unturn(lane.guess[b + step].input, up))
+                    phase += unturn(
+                        lane.output[b + step],
+                        unturn(lane.guess[b + step].input, up),
+                    )
                 }
             }
             let out = guess.turned(phase);
             for (c, lane) in self.lanes.iter_mut().enumerate() {
-                lane.output[b] = if c == lead { out } else { lane.guess[b].turned(out * unturn(lane.guess[b].input, guess.input)) }
+                lane.output[b] = if c == lead {
+                    out
+                } else {
+                    lane.guess[b].turned(out * unturn(lane.guess[b].input, guess.input))
+                }
             }
         }
         for lane in &mut self.lanes {
@@ -430,7 +495,11 @@ mod tests {
         out
     }
     fn tone(hz: f32, secs: f32) -> Vec<f32> {
-        (0..(RATE as f32 * secs) as usize).map(|n| (n as f64 * std::f64::consts::TAU * hz as f64 / RATE as f64).sin() as f32 * 0.5).collect()
+        (0..(RATE as f32 * secs) as usize)
+            .map(|n| {
+                (n as f64 * std::f64::consts::TAU * hz as f64 / RATE as f64).sin() as f32 * 0.5
+            })
+            .collect()
     }
     /// How much of a frequency there is, as the height of a sine.
     fn part(x: &[f32], hz: f32) -> f32 {
@@ -446,10 +515,16 @@ mod tests {
 
     #[test]
     fn it_does_nothing_to_the_key_it_is_in() {
-        let song: Vec<f32> = (0..RATE as usize).map(|n| ((n * n) as f32 * 1e-6).sin() * 0.4).collect();
+        let song: Vec<f32> = (0..RATE as usize)
+            .map(|n| ((n * n) as f32 * 1e-6).sin() * 0.4)
+            .collect();
         let out = shift(&song, 1, 0., 0);
         assert_eq!(out.len(), song.len());
-        let worst = song.iter().zip(&out).map(|(a, b)| (a - b).abs()).fold(0., f32::max);
+        let worst = song
+            .iter()
+            .zip(&out)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0., f32::max);
         assert!(worst < 0.01, "{worst}");
     }
     #[test]
@@ -460,8 +535,13 @@ mod tests {
                 let middle = &out[RATE as usize / 2..RATE as usize * 3 / 2];
                 // Up to two cents off, which nobody hears.
                 let goal = hz * (semitones / 12f32).exp2();
-                let there = (-20..=20).map(|n| part(middle, goal * (n as f32 / 12_000.).exp2())).fold(0., f32::max);
-                assert!((there - 0.5).abs() < 0.06, "{hz} Hz by {semitones}: {there}");
+                let there = (-20..=20)
+                    .map(|n| part(middle, goal * (n as f32 / 12_000.).exp2()))
+                    .fold(0., f32::max);
+                assert!(
+                    (there - 0.5).abs() < 0.06,
+                    "{hz} Hz by {semitones}: {there}"
+                );
                 assert!(part(middle, hz) < 0.02);
             }
         }
@@ -472,7 +552,11 @@ mod tests {
             let tempo = Tempo::steady(0, pace);
             for hz in [110., 2200., 12_000.] {
                 let out = run(&tone(hz, 3.), 1, Pitch::new(0., RATE, 1, 0).paced(tempo, 0));
-                assert!((out.len() as f32 - RATE as f32 * 3. / pace).abs() < 3., "{pace}: {} frames", out.len());
+                assert!(
+                    (out.len() as f32 - RATE as f32 * 3. / pace).abs() < 3.,
+                    "{pace}: {} frames",
+                    out.len()
+                );
                 let there = part(&out[RATE as usize / 3..RATE as usize * 6 / 5], hz);
                 assert!((there - 0.5).abs() < 0.03, "{hz} Hz at {pace}: {there}");
             }
@@ -480,7 +564,8 @@ mod tests {
             let mut song = vec![0.; RATE as usize * 3];
             for beat in 0..6 {
                 for n in 0..400 {
-                    song[beat * RATE as usize / 2 + 5000 + n] = ((n * n) as f32 * 0.02).sin() * 0.6 * (-(n as f32) / 80.).exp()
+                    song[beat * RATE as usize / 2 + 5000 + n] =
+                        ((n * n) as f32 * 0.02).sin() * 0.6 * (-(n as f32) / 80.).exp()
                 }
             }
             let out = run(&song, 1, Pitch::new(0., RATE, 1, 0).paced(tempo, 0));
@@ -488,23 +573,39 @@ mod tests {
             for beat in 1..5 {
                 let at = ((beat * RATE as usize / 2 + 5000) as f32 / pace) as usize;
                 let energy = |x: &[f32]| x.iter().map(|x| x * x).sum::<f32>();
-                let near = energy(&out[at - 700..at + 1200]) / energy(&out[at - half / 3..at + half / 2]);
+                let near =
+                    energy(&out[at - 700..at + 1200]) / energy(&out[at - half / 3..at + half / 2]);
                 assert!(near > 0.75, "beat {beat} at {pace}: {near}");
             }
         }
         // In another key as well, and with a lead that nobody hears.
         let tempo = Tempo::steady(0, 1.25);
-        let out = run(&tone(440., 3.), 1, Pitch::new(2., RATE, 1, 6000).paced(tempo, 0));
+        let out = run(
+            &tone(440., 3.),
+            1,
+            Pitch::new(2., RATE, 1, 6000).paced(tempo, 0),
+        );
         assert!((out.len() as f32 - RATE as f32 * 3. / 1.25 + 6000.).abs() < 3.);
-        assert!(out[..200].iter().any(|x| *x > 0.35) && part(&out[..RATE as usize], 440. * (2f32 / 12.).exp2()) > 0.4);
+        assert!(
+            out[..200].iter().any(|x| *x > 0.35)
+                && part(&out[..RATE as usize], 440. * (2f32 / 12.).exp2()) > 0.4
+        );
     }
     #[test]
     fn the_speed_may_glide() {
         // One second as fast as another song, and then back within eight.
         let tempo = Tempo::matched(0, 1., [1.2, 0.9], RATE as u64, RATE);
-        let out = run(&tone(440., 12.), 1, Pitch::new(0., RATE, 1, 0).paced(tempo, 0));
+        let out = run(
+            &tone(440., 12.),
+            1,
+            Pitch::new(0., RATE, 1, 0).paced(tempo, 0),
+        );
         let wanted = tempo.frames_until(0, RATE as f64 * 12., RATE as usize * 20);
-        assert!(out.len().abs_diff(wanted) < 40, "{} instead of {wanted}", out.len());
+        assert!(
+            out.len().abs_diff(wanted) < 40,
+            "{} instead of {wanted}",
+            out.len()
+        );
         for second in 1..11 {
             let there = part(&out[second * RATE as usize..][..RATE as usize], 440.);
             assert!((there - 0.5).abs() < 0.03, "second {second}: {there}");
@@ -516,7 +617,8 @@ mod tests {
         let mut song = vec![0.; half * 6];
         for beat in 0..6 {
             for n in 0..400 {
-                song[beat * half + 5000 + n] = ((n * n) as f32 * 0.02).sin() * 0.6 * (-(n as f32) / 80.).exp()
+                song[beat * half + 5000 + n] =
+                    ((n * n) as f32 * 0.02).sin() * 0.6 * (-(n as f32) / 80.).exp()
             }
         }
         for semitones in [-5., -2., 2., 5.] {
@@ -526,14 +628,22 @@ mod tests {
                 let around = &out[beat * half..][..half];
                 let all: f32 = around.iter().map(|x| x * x).sum();
                 let near: f32 = around[5000 - 450..5000 + 900].iter().map(|x| x * x).sum();
-                assert!(near > all * 0.75, "beat {beat} by {semitones}: {}", near / all);
+                assert!(
+                    near > all * 0.75,
+                    "beat {beat} by {semitones}: {}",
+                    near / all
+                );
             }
         }
     }
     #[test]
     fn both_sides_stay_apart_and_a_lead_is_left_out() {
         let (left, right) = (tone(300., 2.), tone(500., 2.));
-        let song: Vec<f32> = left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]).collect();
+        let song: Vec<f32> = left
+            .iter()
+            .zip(&right)
+            .flat_map(|(l, r)| [*l, *r])
+            .collect();
         let lead = Pitch::lead(RATE) as usize;
         let out = shift(&song, 2, 4., lead);
         assert_eq!(out.len(), song.len() - lead * 2);
@@ -542,7 +652,10 @@ mod tests {
             let one: Vec<f32> = out.iter().skip(side).step_by(2).copied().collect();
             // It is there from the first frame, as if the song had been played before.
             let first = &one[..RATE as usize / 5];
-            assert!(first[..200].iter().any(|x| *x > 0.35), "it does not fade in");
+            assert!(
+                first[..200].iter().any(|x| *x > 0.35),
+                "it does not fade in"
+            );
             assert!(part(first, own * up) > 0.4 && part(first, other * up) < 0.03);
         }
     }

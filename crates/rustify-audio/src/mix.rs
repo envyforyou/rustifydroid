@@ -30,17 +30,26 @@ pub struct Curve {
 }
 impl Default for Curve {
     fn default() -> Self {
-        Self { points: [CurvePoint::default(); CURVE_POINTS], len: 0 }
+        Self {
+            points: [CurvePoint::default(); CURVE_POINTS],
+            len: 0,
+        }
     }
 }
 impl Curve {
     pub fn from_points(points: &[(f32, f32)]) -> Self {
         let mut out = Self::default();
-        let mut sorted: Vec<(f32, f32)> = points.iter().map(|&(x, y)| (x.clamp(0., 1.), y.clamp(0., 1.))).collect();
+        let mut sorted: Vec<(f32, f32)> = points
+            .iter()
+            .map(|&(x, y)| (x.clamp(0., 1.), y.clamp(0., 1.)))
+            .collect();
         sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
         sorted.truncate(CURVE_POINTS);
         for (i, (x, y)) in sorted.into_iter().enumerate() {
-            out.points[i] = CurvePoint { position: x, value: y };
+            out.points[i] = CurvePoint {
+                position: x,
+                value: y,
+            };
             out.len = i as u8 + 1;
         }
         out
@@ -64,7 +73,10 @@ impl Curve {
         } else if x >= pts[pts.len() - 1].position {
             delta(&pts[pts.len() - 1])
         } else {
-            let i = pts.windows(2).position(|w| x >= w[0].position && x <= w[1].position).unwrap_or(pts.len() - 2);
+            let i = pts
+                .windows(2)
+                .position(|w| x >= w[0].position && x <= w[1].position)
+                .unwrap_or(pts.len() - 2);
             let (a, b) = (&pts[i], &pts[i + 1]);
             let span = (b.position - a.position).max(1e-5);
             let t = ((x - a.position) / span).clamp(0., 1.);
@@ -140,33 +152,57 @@ impl Blend {
         let base = |x: f32| {
             let (leaves, enters) = self.volume.gains(x, 0.0025);
             let gain = if incoming { enters } else { leaves };
-            if self.volume == VolumeBlend::Smooth { gain * gain } else { gain }
+            if self.volume == VolumeBlend::Smooth {
+                gain * gain
+            } else {
+                gain
+            }
         };
-        let curve = if incoming { &self.volume_in } else { &self.volume_out };
-        if curve.is_active() { curve.sample(progress, base) } else { base(progress) }
+        let curve = if incoming {
+            &self.volume_in
+        } else {
+            &self.volume_out
+        };
+        if curve.is_active() {
+            curve.sample(progress, base)
+        } else {
+            base(progress)
+        }
     }
     /// Gain for one lane at `progress`, matching the displayed volume curve.
     fn volume_gain(&self, incoming: bool, progress: f32, cut: f32) -> f32 {
         let (leaves, enters) = self.volume.gains(progress, cut);
         let base = if incoming { enters } else { leaves };
-        let curve = if incoming { &self.volume_in } else { &self.volume_out };
+        let curve = if incoming {
+            &self.volume_in
+        } else {
+            &self.volume_out
+        };
         if !curve.is_active() {
             return base;
         }
         let shown = self.volume_display(incoming, progress);
-        if self.volume == VolumeBlend::Smooth { shown.max(0.).sqrt() } else { shown }
+        if self.volume == VolumeBlend::Smooth {
+            shown.max(0.).sqrt()
+        } else {
+            shown
+        }
     }
     /// How much of the outgoing and incoming bass is cut at `progress`.
     fn eq_swaps(&self, progress: f32) -> (f32, f32) {
         let base = self.eq.bass(progress).unwrap_or_default();
         let out = if self.eq_out.is_active() {
-            let y = self.eq_out.sample(progress, |x| 0.5 * (1. - self.eq.bass(x).unwrap_or_default()));
+            let y = self.eq_out.sample(progress, |x| {
+                0.5 * (1. - self.eq.bass(x).unwrap_or_default())
+            });
             (1. - 2. * y).clamp(0., 1.)
         } else {
             base
         };
         let incoming = if self.eq_in.is_active() {
-            let y = self.eq_in.sample(progress, |x| 0.5 * self.eq.bass(x).unwrap_or_default());
+            let y = self
+                .eq_in
+                .sample(progress, |x| 0.5 * self.eq.bass(x).unwrap_or_default());
             (2. * y).clamp(0., 1.)
         } else {
             base
@@ -176,9 +212,15 @@ impl Blend {
     /// Normalized filter cutoff of one lane, including a custom curve.
     fn filter_cutoff(&self, incoming: bool, progress: f32) -> Option<f32> {
         let base = self.filter.cutoff(incoming, progress)?;
-        let curve = if incoming { &self.filter_in } else { &self.filter_out };
+        let curve = if incoming {
+            &self.filter_in
+        } else {
+            &self.filter_out
+        };
         Some(if curve.is_active() {
-            curve.sample(progress, |x| self.filter.cutoff(incoming, x).unwrap_or(base))
+            curve.sample(progress, |x| {
+                self.filter.cutoff(incoming, x).unwrap_or(base)
+            })
         } else {
             base
         })
@@ -191,7 +233,12 @@ impl Blend {
 
     /// How much of the incoming song goes by while both sound, in milliseconds. `paces` are those of both.
     pub fn entered_ms(&self, paces: [f32; 2]) -> f32 {
-        self.length_ms as f32 * if self.is_synced() { self.speed } else { paces[1] / paces[0] }
+        self.length_ms as f32
+            * if self.is_synced() {
+                self.speed
+            } else {
+                paces[1] / paces[0]
+            }
     }
 
     /// The same for an outgoing song at another tempo: what goes by its beats takes as long as they do.
@@ -207,7 +254,10 @@ impl Blend {
 
     /// Makes it fit two songs of these lengths. `None` when there is not enough left to blend.
     pub(crate) fn fit(mut self, song_ms: u64, next_ms: u64) -> Option<Self> {
-        self.length_ms = self.length_ms.min(song_ms.saturating_sub(self.leave_ms)).min(next_ms);
+        self.length_ms = self
+            .length_ms
+            .min(song_ms.saturating_sub(self.leave_ms))
+            .min(next_ms);
         if !(0.9..=1.1).contains(&self.speed) {
             self.speed = 1.;
         }
@@ -243,8 +293,16 @@ pub enum VolumeBlend {
 
 impl VolumeBlend {
     pub const ALL: [Self; 10] = [
-        Self::Smooth, Self::Overlap, Self::FadeInFadeOut, Self::CutInFadeOut, Self::FadeInCutOut,
-        Self::Cut, Self::Linear, Self::FadeInFastOut, Self::SlowInFastOut, Self::Switcheroo,
+        Self::Smooth,
+        Self::Overlap,
+        Self::FadeInFadeOut,
+        Self::CutInFadeOut,
+        Self::FadeInCutOut,
+        Self::Cut,
+        Self::Linear,
+        Self::FadeInFastOut,
+        Self::SlowInFastOut,
+        Self::Switcheroo,
     ];
 
     /// Gain of the outgoing and the incoming song. A cut takes `cut` on each side of the middle.
@@ -312,13 +370,28 @@ impl EqBlend {
     }
 
     pub const ALL: [Self; 10] = [
-        Self::BassSwap, Self::BassSwapAtEnd, Self::BassSwapAtStart, Self::EqSwap, Self::BassCuts,
-        Self::NoBass, Self::StartFadeOut, Self::BassFadeOut, Self::None, Self::Rise,
+        Self::BassSwap,
+        Self::BassSwapAtEnd,
+        Self::BassSwapAtStart,
+        Self::EqSwap,
+        Self::BassCuts,
+        Self::NoBass,
+        Self::StartFadeOut,
+        Self::BassFadeOut,
+        Self::None,
+        Self::Rise,
     ];
     /// The options shown in the Spotify control menu, in order.
     pub const MENU: [Self; 9] = [
-        Self::BassSwap, Self::BassSwapAtEnd, Self::BassSwapAtStart, Self::EqSwap, Self::BassCuts,
-        Self::NoBass, Self::StartFadeOut, Self::BassFadeOut, Self::None,
+        Self::BassSwap,
+        Self::BassSwapAtEnd,
+        Self::BassSwapAtStart,
+        Self::EqSwap,
+        Self::BassCuts,
+        Self::NoBass,
+        Self::StartFadeOut,
+        Self::BassFadeOut,
+        Self::None,
     ];
 }
 
@@ -341,23 +414,43 @@ pub enum FilterBlend {
 
 impl FilterBlend {
     pub const ALL: [Self; 11] = [
-        Self::None, Self::LowPass, Self::HighPass, Self::LowPassIn, Self::HighPassIn,
-        Self::LowPassInLowPass, Self::LowPassInHighPass, Self::HighPassInHighPass,
-        Self::HighPassInLowPass, Self::HighPassHalf, Self::NoiseOutEnd,
+        Self::None,
+        Self::LowPass,
+        Self::HighPass,
+        Self::LowPassIn,
+        Self::HighPassIn,
+        Self::LowPassInLowPass,
+        Self::LowPassInHighPass,
+        Self::HighPassInHighPass,
+        Self::HighPassInLowPass,
+        Self::HighPassHalf,
+        Self::NoiseOutEnd,
     ];
     /// The options shown in the Spotify control menu, in order.
     pub const MENU: [Self; 11] = [
-        Self::LowPass, Self::LowPassIn, Self::LowPassInLowPass, Self::LowPassInHighPass,
-        Self::HighPass, Self::HighPassIn, Self::HighPassInHighPass, Self::HighPassInLowPass,
-        Self::HighPassHalf, Self::NoiseOutEnd, Self::None,
+        Self::LowPass,
+        Self::LowPassIn,
+        Self::LowPassInLowPass,
+        Self::LowPassInHighPass,
+        Self::HighPass,
+        Self::HighPassIn,
+        Self::HighPassInHighPass,
+        Self::HighPassInLowPass,
+        Self::HighPassHalf,
+        Self::NoiseOutEnd,
+        Self::None,
     ];
 
     /// Normalized cutoff for the editor and the audio callback, from bass to treble.
     pub fn cutoff(self, incoming: bool, progress: f32) -> Option<f32> {
         if incoming {
             return match self {
-                Self::LowPassIn | Self::LowPassInLowPass | Self::LowPassInHighPass => Some(progress),
-                Self::HighPassIn | Self::HighPassInHighPass | Self::HighPassInLowPass => Some(1. - progress),
+                Self::LowPassIn | Self::LowPassInLowPass | Self::LowPassInHighPass => {
+                    Some(progress)
+                }
+                Self::HighPassIn | Self::HighPassInHighPass | Self::HighPassInLowPass => {
+                    Some(1. - progress)
+                }
                 _ => None,
             };
         }
@@ -370,9 +463,15 @@ impl FilterBlend {
     }
     fn biquad(self, incoming: bool, cutoff: f32, rate: f32) -> Option<Biquad> {
         let low_pass = if incoming {
-            matches!(self, Self::LowPassIn | Self::LowPassInLowPass | Self::LowPassInHighPass)
+            matches!(
+                self,
+                Self::LowPassIn | Self::LowPassInLowPass | Self::LowPassInHighPass
+            )
         } else {
-            matches!(self, Self::LowPass | Self::LowPassInLowPass | Self::HighPassInLowPass)
+            matches!(
+                self,
+                Self::LowPass | Self::LowPassInLowPass | Self::HighPassInLowPass
+            )
         };
         Some(if low_pass {
             Biquad::lowpass(rate, 200. * 90f32.powf(cutoff), FLAT_Q)
@@ -394,7 +493,11 @@ impl Phrase {
     pub(crate) fn new(rate: u32, channels: usize, length: u64) -> Self {
         let rate = u64::from(rate);
         let frames = length.min(rate * 35);
-        Self { samples: vec![0.; frames as usize * channels], rate, seam: rate / 250 }
+        Self {
+            samples: vec![0.; frames as usize * channels],
+            rate,
+            seam: rate / 250,
+        }
     }
 
     pub(crate) fn frames(&self, channels: usize) -> u64 {
@@ -477,7 +580,15 @@ impl Blender {
             decay: (-1. / (0.004 * rate)).exp(),
             echo: vec![vec![0.; (rate * 1.1) as usize + 4]; channels],
             echo_at: vec![0; channels],
-            rev: (0..channels).map(|_| [vec![0.; (rate * 0.0297) as usize + 4], vec![0.; (rate * 0.0371) as usize + 4], vec![0.; (rate * 0.0411) as usize + 4]]).collect(),
+            rev: (0..channels)
+                .map(|_| {
+                    [
+                        vec![0.; (rate * 0.0297) as usize + 4],
+                        vec![0.; (rate * 0.0371) as usize + 4],
+                        vec![0.; (rate * 0.0411) as usize + 4],
+                    ]
+                })
+                .collect(),
             rev_at: vec![[0; 3]; channels],
             noise: 1,
             noise_level: 0.,
@@ -487,10 +598,14 @@ impl Blender {
     pub(crate) fn begin(&mut self) {
         self.from.fill(0.);
         self.to.fill(0.);
-        for b in &mut self.echo { b.fill(0.); }
+        for b in &mut self.echo {
+            b.fill(0.);
+        }
         self.echo_at.fill(0);
         for c in &mut self.rev {
-            for b in c { b.fill(0.); }
+            for b in c {
+                b.fill(0.);
+            }
         }
         self.rev_at.fill([0; 3]);
         self.noise_level = 0.;
@@ -516,8 +631,12 @@ impl Blender {
         let leaves = blend.volume_gain(false, progress, cut);
         let enters = blend.volume_gain(true, progress, cut);
         if at % 32 == 0 {
-            self.sweep = blend.filter_cutoff(false, progress).and_then(|c| blend.filter.biquad(false, c, self.rate));
-            self.sweep_in = blend.filter_cutoff(true, progress).and_then(|c| blend.filter.biquad(true, c, self.rate));
+            self.sweep = blend
+                .filter_cutoff(false, progress)
+                .and_then(|c| blend.filter.biquad(false, c, self.rate));
+            self.sweep_in = blend
+                .filter_cutoff(true, progress)
+                .and_then(|c| blend.filter.biquad(true, c, self.rate));
         }
         if blend.filter == FilterBlend::NoiseOutEnd {
             self.noise = self.noise.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -531,7 +650,10 @@ impl Blender {
         let mids = ramp(progress, 0.33, 0.43) as f64;
         let (out_filter, in_filter) = (self.sweep, self.sweep_in);
         for (c, out) in out.iter_mut().enumerate() {
-            let (mut from, mut to) = ((self.from[c] * self.levels[0]) as f64, (self.to[c] * self.levels[1]) as f64);
+            let (mut from, mut to) = (
+                (self.from[c] * self.levels[0]) as f64,
+                (self.to[c] * self.levels[1]) as f64,
+            );
             let [swept, from_lows, to_lows, to_highs, swept_in] = &mut self.states[c];
             if let Some(f) = out_filter {
                 from += (swept.run(f, from) - from) * sweep;
@@ -588,7 +710,11 @@ impl Blender {
                     self.rev_at[c][i] = (pos + 1) % len;
                     wet += v;
                 }
-                let tri = if blend.reverb_centre { (1. - (2. * progress - 1.).abs()).max(0.) } else { progress };
+                let tri = if blend.reverb_centre {
+                    (1. - (2. * progress - 1.).abs()).max(0.)
+                } else {
+                    progress
+                };
                 let env = tri * fade_start * if blend.reverb_cut { cut_end } else { fade_end };
                 heard += wet * 0.33 * blend.reverb_amount * env;
             }
@@ -618,27 +744,67 @@ impl Tempo {
     }
     /// A song at `pace` up to its end, in its own key.
     pub(crate) fn steady(from: u64, pace: f32) -> Self {
-        Self { from, speed: pace as f64, hold: 0, glide: 1, rest: pace as f64, bend: 1., speech: false }
+        Self {
+            from,
+            speed: pace as f64,
+            hold: 0,
+            glide: 1,
+            rest: pace as f64,
+            bend: 1.,
+            speech: false,
+        }
     }
     /// Speech at `speed` up to its end.
     pub(crate) fn speech(from: u64, speed: f32) -> Self {
-        Self { speech: speed != 1., ..Self::steady(from, speed) }
+        Self {
+            speech: speed != 1.,
+            ..Self::steady(from, speed)
+        }
     }
     /// Keeps to the beat of another song for `hold` frames, `bend` times as fast as that one is
     /// played, and then glides to the pace of its own. Only the `bend` moves the pitch.
-    pub(crate) fn matched(from: u64, bend: f32, [other, own]: [f32; 2], hold: u64, rate: u32) -> Self {
+    pub(crate) fn matched(
+        from: u64,
+        bend: f32,
+        [other, own]: [f32; 2],
+        hold: u64,
+        rate: u32,
+    ) -> Self {
         let bend = bend as f64;
-        Self { from, speed: bend * other as f64, hold, glide: GLIDE_SECS * rate.max(1) as u64, rest: own as f64, bend, speech: false }
+        Self {
+            from,
+            speed: bend * other as f64,
+            hold,
+            glide: GLIDE_SECS * rate.max(1) as u64,
+            rest: own as f64,
+            bend,
+            speech: false,
+        }
     }
     /// How the incoming song of `blend` is played while both sound, and after that. `paces` are those of both.
-    pub(crate) fn entering(from: u64, blend: &Blend, paces: [f32; 2], hold: u64, rate: u32) -> Self {
-        if blend.is_synced() { Self::matched(from, blend.speed, paces, hold, rate) } else { Self::steady(from, paces[1]) }
+    pub(crate) fn entering(
+        from: u64,
+        blend: &Blend,
+        paces: [f32; 2],
+        hold: u64,
+        rate: u32,
+    ) -> Self {
+        if blend.is_synced() {
+            Self::matched(from, blend.speed, paces, hold, rate)
+        } else {
+            Self::steady(from, paces[1])
+        }
     }
     /// Goes on from `played` at another pace. A song that keeps to the beat of another one does so to the end.
     pub(crate) fn turned(&self, played: u64, pace: f32) -> Self {
         let from = self.position(played) as u64;
         if played < self.hold {
-            Self { from, hold: self.hold - played, rest: pace as f64, ..*self }
+            Self {
+                from,
+                hold: self.hold - played,
+                rest: pace as f64,
+                ..*self
+            }
         } else {
             Self::steady(from, pace)
         }
@@ -669,7 +835,8 @@ impl Tempo {
     }
     pub(crate) fn position(&self, played: u64) -> f64 {
         let glided = played.saturating_sub(self.hold).min(self.glide) as f64;
-        let ahead = played.min(self.hold) as f64 + glided - glided * glided / (2 * self.glide) as f64;
+        let ahead =
+            played.min(self.hold) as f64 + glided - glided * glided / (2 * self.glide) as f64;
         self.from as f64 + played as f64 * self.rest + (self.speed - self.rest) * ahead
     }
     /// How many frames after `played` the song gets to `goal`, or `most` if it takes longer.
@@ -695,19 +862,32 @@ mod tests {
     const LENGTH: u64 = 2 * RATE as u64;
 
     fn blend(volume: VolumeBlend, eq: EqBlend, filter: FilterBlend) -> Blend {
-        Blend { leave_ms: 0, enter_ms: 0, length_ms: 2000, speed: 1., volume, eq, filter, ..Default::default() }
+        Blend {
+            leave_ms: 0,
+            enter_ms: 0,
+            length_ms: 2000,
+            speed: 1.,
+            volume,
+            eq,
+            filter,
+            ..Default::default()
+        }
     }
     /// A whole blend from a tone of one frequency into a tone of another. 0 Hz is silence.
     fn render(blend: Blend, from: f32, to: f32) -> Vec<f32> {
         let mut blender = Blender::new(RATE, 1);
         blender.begin();
-        let tone = |hz: f32, n: u64| (n as f64 * std::f64::consts::TAU * hz as f64 / RATE as f64).sin() as f32 * 0.4;
-        (0..LENGTH).map(|n| {
-            (blender.from[0], blender.to[0]) = (tone(from, n), tone(to, n));
-            let mut out = [0.];
-            blender.mix(&blend, n, LENGTH, &mut out);
-            out[0]
-        }).collect()
+        let tone = |hz: f32, n: u64| {
+            (n as f64 * std::f64::consts::TAU * hz as f64 / RATE as f64).sin() as f32 * 0.4
+        };
+        (0..LENGTH)
+            .map(|n| {
+                (blender.from[0], blender.to[0]) = (tone(from, n), tone(to, n));
+                let mut out = [0.];
+                blender.mix(&blend, n, LENGTH, &mut out);
+                out[0]
+            })
+            .collect()
     }
     /// Level around a moment of the blend, compared to that of a tone.
     fn level(heard: &[f32], progress: f32) -> f32 {
@@ -730,17 +910,26 @@ mod tests {
         assert!(bent.sample(0.75, base) < base(0.75));
 
         let neutral = blend(VolumeBlend::Linear, EqBlend::None, FilterBlend::None);
-        let loud_out = Blend { volume_out: Curve::from_points(&[(0., 1.), (1., 0.9)]), ..neutral };
+        let loud_out = Blend {
+            volume_out: Curve::from_points(&[(0., 1.), (1., 0.9)]),
+            ..neutral
+        };
         let base_end = level(&render(neutral, 440., 0.), 0.9);
         let loud_end = level(&render(loud_out, 440., 0.), 0.9);
         assert!(loud_end > base_end * 2., "{loud_end} vs {base_end}");
-        let quiet_in = Blend { volume_in: Curve::from_points(&[(0., 0.), (1., 0.)]), ..neutral };
+        let quiet_in = Blend {
+            volume_in: Curve::from_points(&[(0., 0.), (1., 0.)]),
+            ..neutral
+        };
         assert!(level(&render(quiet_in, 0., 440.), 0.8) < 0.1);
     }
 
     #[test]
     fn looping_replays_the_first_phrase_in_both_channels() {
-        let mut b = Blend { loop_ms: 100, ..Default::default() };
+        let mut b = Blend {
+            loop_ms: 100,
+            ..Default::default()
+        };
         let mut phrase = Phrase::new(1000, 2, 800);
         for at in 0..800 {
             let mut frame = [at as f32, -(at as f32)];
@@ -758,25 +947,59 @@ mod tests {
     #[test]
     fn effects_and_combined_filters_have_distinct_audible_paths() {
         let base = blend(VolumeBlend::Smooth, EqBlend::None, FilterBlend::None);
-        let noise = render(Blend { filter: FilterBlend::NoiseOutEnd, ..base }, 0., 0.);
+        let noise = render(
+            Blend {
+                filter: FilterBlend::NoiseOutEnd,
+                ..base
+            },
+            0.,
+            0.,
+        );
         assert_eq!(level(&noise, 0.3), 0.);
         assert!(level(&noise, 0.85) > 0.005);
-        let delay = Blend { echo_amount: 0.5, echo_ms: 250, ..base };
-        let echo = Blend { echo_feedback: 0.38, ..delay };
+        let delay = Blend {
+            echo_amount: 0.5,
+            echo_ms: 250,
+            ..base
+        };
+        let echo = Blend {
+            echo_feedback: 0.38,
+            ..delay
+        };
         assert!(level(&render(echo, 440., 0.), 0.75) > level(&render(delay, 440., 0.), 0.75));
-        let rev = Blend { reverb_amount: 0.4, ..base };
-        let cut = render(Blend { reverb_cut: true, ..rev }, 440., 0.);
+        let rev = Blend {
+            reverb_amount: 0.4,
+            ..base
+        };
+        let cut = render(
+            Blend {
+                reverb_cut: true,
+                ..rev
+            },
+            440.,
+            0.,
+        );
         let out = render(rev, 440., 0.);
         assert!(level(&cut, 0.975) > level(&out, 0.975));
-        let lp = Blend { filter: FilterBlend::HighPassInLowPass, ..base };
-        let hp = Blend { filter: FilterBlend::LowPassInHighPass, ..base };
+        let lp = Blend {
+            filter: FilterBlend::HighPassInLowPass,
+            ..base
+        };
+        let hp = Blend {
+            filter: FilterBlend::LowPassInHighPass,
+            ..base
+        };
         assert!(level(&render(lp, 80., 0.), 0.8) > level(&render(hp, 80., 0.), 0.8));
         assert!(level(&render(hp, 0., 80.), 0.2) > level(&render(lp, 0., 80.), 0.2));
     }
 
     #[test]
     fn equal_power_keeps_the_level() {
-        let heard = render(blend(VolumeBlend::Smooth, EqBlend::None, FilterBlend::None), 400., 1000.);
+        let heard = render(
+            blend(VolumeBlend::Smooth, EqBlend::None, FilterBlend::None),
+            400.,
+            1000.,
+        );
         for step in 1..20 {
             let level = level(&heard, step as f32 / 20.);
             assert!((level - 1.).abs() < 0.03, "{level} at {step}/20");
@@ -790,9 +1013,18 @@ mod tests {
             (VolumeBlend::Overlap, (1., 1.), (1., 1.), (1., 1.)),
             (VolumeBlend::Cut, (1., 0.), (0.5, 0.5), (0., 1.)),
         ] {
-            for (progress, expected) in [(0., (1., 0.)), (0.4, before), (0.5, middle), (0.6, after), (1., (0., 1.))] {
+            for (progress, expected) in [
+                (0., (1., 0.)),
+                (0.4, before),
+                (0.5, middle),
+                (0.6, after),
+                (1., (0., 1.)),
+            ] {
                 let (leaves, enters) = volume.gains(progress, 0.001);
-                assert!((leaves - expected.0).abs() < 1e-5 && (enters - expected.1).abs() < 1e-5, "{volume:?} at {progress}");
+                assert!(
+                    (leaves - expected.0).abs() < 1e-5 && (enters - expected.1).abs() < 1e-5,
+                    "{volume:?} at {progress}"
+                );
             }
         }
     }
@@ -804,15 +1036,28 @@ mod tests {
         assert!(level(&leaves, 0.45) > 0.97 && level(&enters, 0.45) < 0.1);
         assert!(level(&leaves, 0.63) < 0.1 && level(&enters, 0.63) > 0.97);
         let (leaves, enters) = (render(swap, 3000., 0.), render(swap, 0., 3000.));
-        assert!([&leaves, &enters].iter().all(|heard| level(heard, 0.4) > 0.97 && level(heard, 0.63) > 0.97), "the rest stays");
+        assert!(
+            [&leaves, &enters]
+                .iter()
+                .all(|heard| level(heard, 0.4) > 0.97 && level(heard, 0.63) > 0.97),
+            "the rest stays"
+        );
     }
 
     #[test]
     fn rise_brings_highs_then_mids_then_lows() {
         let rise = blend(VolumeBlend::Overlap, EqBlend::Rise, FilterBlend::None);
-        for (hz, early, middle) in [(8000., true, true), (800., false, true), (50., false, false)] {
+        for (hz, early, middle) in [
+            (8000., true, true),
+            (800., false, true),
+            (50., false, false),
+        ] {
             let heard = render(rise, 0., hz);
-            assert_eq!(level(&heard, 0.32) > 0.9, early, "{hz} Hz in the first third");
+            assert_eq!(
+                level(&heard, 0.32) > 0.9,
+                early,
+                "{hz} Hz in the first third"
+            );
             assert_eq!(level(&heard, 0.55) > 0.9, middle, "{hz} Hz in the middle");
             assert!(level(&heard, 0.9) > 0.97, "{hz} Hz at the end");
         }
@@ -820,7 +1065,10 @@ mod tests {
 
     #[test]
     fn the_filters_close_on_the_outgoing_song_only() {
-        for (filter, gone, stays) in [(FilterBlend::LowPass, 6000., 60.), (FilterBlend::HighPass, 60., 12_000.)] {
+        for (filter, gone, stays) in [
+            (FilterBlend::LowPass, 6000., 60.),
+            (FilterBlend::HighPass, 60., 12_000.),
+        ] {
             let filter = blend(VolumeBlend::Overlap, EqBlend::None, filter);
             let heard = render(filter, gone, 0.);
             assert!(level(&heard, 0.03) > 0.9, "open at first");
@@ -836,7 +1084,10 @@ mod tests {
             for eq in EqBlend::ALL {
                 for filter in FilterBlend::ALL {
                     let heard = render(blend(volume, eq, filter), 110., 220.);
-                    let jump = heard.windows(2).map(|w| (w[1] - w[0]).abs()).fold(heard[0].abs(), f32::max);
+                    let jump = heard
+                        .windows(2)
+                        .map(|w| (w[1] - w[0]).abs())
+                        .fold(heard[0].abs(), f32::max);
                     assert!(jump < 0.03, "{volume:?} {eq:?} {filter:?}: a jump of {jump}, and the tones make steps of 0.019");
                 }
             }
@@ -845,14 +1096,45 @@ mod tests {
 
     #[test]
     fn nonsense_is_brought_into_line() {
-        let wild = Blend { leave_ms: 9000, enter_ms: 90_000, length_ms: 5000, speed: 2., ..blend(Default::default(), Default::default(), Default::default()) };
+        let wild = Blend {
+            leave_ms: 9000,
+            enter_ms: 90_000,
+            length_ms: 5000,
+            speed: 2.,
+            ..blend(Default::default(), Default::default(), Default::default())
+        };
         let fit = wild.fit(10_000, 20_000).unwrap();
-        assert_eq!((fit.leave_ms, fit.enter_ms, fit.length_ms, fit.speed), (9000, 19_000, 1000, 1.));
-        assert_eq!(Blend { speed: f32::NAN, ..wild }.fit(10_000, 20_000).unwrap().speed, 1.);
-        assert_eq!(Blend { speed: 0.9, ..wild }.fit(10_000, 20_000).unwrap().speed, 0.9);
+        assert_eq!(
+            (fit.leave_ms, fit.enter_ms, fit.length_ms, fit.speed),
+            (9000, 19_000, 1000, 1.)
+        );
+        assert_eq!(
+            Blend {
+                speed: f32::NAN,
+                ..wild
+            }
+            .fit(10_000, 20_000)
+            .unwrap()
+            .speed,
+            1.
+        );
+        assert_eq!(
+            Blend { speed: 0.9, ..wild }
+                .fit(10_000, 20_000)
+                .unwrap()
+                .speed,
+            0.9
+        );
         assert_eq!(wild.fit(9249, 20_000), None);
         assert_eq!(wild.fit(8000, 20_000), None);
-        assert_eq!(Blend { length_ms: 249, ..wild }.fit(10_000, 20_000), None);
+        assert_eq!(
+            Blend {
+                length_ms: 249,
+                ..wild
+            }
+            .fit(10_000, 20_000),
+            None
+        );
         assert_eq!(wild.fit(10_000, 0), None);
     }
 

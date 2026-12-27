@@ -46,7 +46,12 @@ fn audit_of_the_sign_in() {
             app.auth = match name {
                 "start" => Auth::Start(tr("Connect your Spotify account to get started.")),
                 "retry" => Auth::Start(tr("Your code expired. Request a new one.")),
-                "waiting" => Auth::Waiting { code: "ABCD 1234".into(), url: "https://spotify.com/pair".into(), base: "spotify.com/pair".into(), end: Instant::now() + Duration::from_secs(180) },
+                "waiting" => Auth::Waiting {
+                    code: "ABCD 1234".into(),
+                    url: "https://spotify.com/pair".into(),
+                    base: "spotify.com/pair".into(),
+                    end: Instant::now() + Duration::from_secs(180),
+                },
                 _ => Auth::Checking,
             };
             if name == "proxy" {
@@ -68,7 +73,9 @@ fn login_screens() {
     let save = |h: &Headless, name: &str| {
         if let Some(dir) = std::env::var_os("RUSTIFY_SETUP_SHOTS") {
             image::RgbaImage::from_raw(760, 540, h.pixels())
-                .unwrap().save(PathBuf::from(dir).join(name)).unwrap();
+                .unwrap()
+                .save(PathBuf::from(dir).join(name))
+                .unwrap();
         }
     };
     host.step(&mut app, 0.02, &[E::Focus(true)]);
@@ -96,11 +103,23 @@ fn login_screens() {
             let save = |host: &Headless, name: &str| {
                 if let Some(dir) = std::env::var_os("RUSTIFY_SETUP_SHOTS") {
                     image::RgbaImage::from_raw(w, h, host.pixels())
-                        .unwrap().save(PathBuf::from(dir).join(format!("proxy-{tag}-{language:?}-{name}.png"))).unwrap();
+                        .unwrap()
+                        .save(
+                            PathBuf::from(dir).join(format!("proxy-{tag}-{language:?}-{name}.png")),
+                        )
+                        .unwrap();
                 }
             };
             let press = |host: &mut Headless, app: &mut Rustify, label: &str| {
-                let at = host.ctx.access_nodes().iter().rev().find(|n| n.label == label).unwrap_or_else(|| panic!("no widget named {label:?}")).rect.center();
+                let at = host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .rev()
+                    .find(|n| n.label == label)
+                    .unwrap_or_else(|| panic!("no widget named {label:?}"))
+                    .rect
+                    .center();
                 for e in [E::PointerMoved(at), E::PointerDown, E::PointerUp] {
                     host.step(app, 0.04, &[e]);
                 }
@@ -120,8 +139,19 @@ fn login_screens() {
             press(&mut host, &mut app, tr("Auto"));
             press(&mut host, &mut app, "SOCKS5");
             save(&host, "empty");
-            for (label, text) in [("Host", "proxy.example.com"), ("Port", "1080"), ("Username", "listener"), ("Password", "secret")] {
-                assert!(host.ctx.access_nodes().iter().any(|n| n.label == tr("Apply and reconnect") && n.disabled) == matches!(label, "Host" | "Port"));
+            for (label, text) in [
+                ("Host", "proxy.example.com"),
+                ("Port", "1080"),
+                ("Username", "listener"),
+                ("Password", "secret"),
+            ] {
+                assert!(
+                    host.ctx
+                        .access_nodes()
+                        .iter()
+                        .any(|n| n.label == tr("Apply and reconnect") && n.disabled)
+                        == matches!(label, "Host" | "Port")
+                );
                 press(&mut host, &mut app, tr(label));
                 host.step(&mut app, 0.04, &[E::Text(text.into())]);
             }
@@ -156,7 +186,9 @@ async fn live_home_news() {
     if let Some(dir) = std::env::var_os("RUSTIFY_SETUP_SHOTS") {
         let frame = image::RgbaImage::from_raw(1100, 760, host.pixels()).unwrap();
         image::imageops::crop_imm(&frame, 260, 145, 580, 470)
-            .to_image().save(PathBuf::from(dir).join("home-news.png")).unwrap();
+            .to_image()
+            .save(PathBuf::from(dir).join("home-news.png"))
+            .unwrap();
     }
     host.step(&mut app, 0.04, &[E::Key(Key::F(11))]);
     assert!(!app.0.v.fullscreen);
@@ -179,7 +211,10 @@ async fn live_profile_and_sign_out_dialog() {
     desk.go(Route::Settings);
     // Block the ordinary art queue until the photo arrives.
     let limit = desk.jobs.limit.clone();
-    let slots = limit.acquire_many(limit.available_permits() as u32).await.unwrap();
+    let slots = limit
+        .acquire_many(limit.available_permits() as u32)
+        .await
+        .unwrap();
     let mut app = Demo(desk, glow(&mut host.ctx));
     let start = Instant::now();
     let mut profile_at = None;
@@ -189,7 +224,10 @@ async fn live_profile_and_sign_out_dialog() {
             let ready = profile_at.get_or_insert_with(Instant::now);
             assert!(p.avatar.pick(80).is_some(), "test account needs a photo");
             if app.0.art.color(&p.avatar).is_some() {
-                eprintln!("profile photo ready {} ms after profile, cover slots occupied", ready.elapsed().as_millis());
+                eprintln!(
+                    "profile photo ready {} ms after profile, cover slots occupied",
+                    ready.elapsed().as_millis()
+                );
                 break;
             }
         }
@@ -220,9 +258,13 @@ async fn live_profile_and_sign_out_dialog() {
     if let Some(dir) = std::env::var_os("RUSTIFY_SETUP_SHOTS") {
         let frame = image::RgbaImage::from_raw(1100, 760, host.pixels()).unwrap();
         image::imageops::crop_imm(&frame, 230, 180, 640, 400)
-            .to_image().save(PathBuf::from(&dir).join("sign-out.png")).unwrap();
+            .to_image()
+            .save(PathBuf::from(&dir).join("sign-out.png"))
+            .unwrap();
         image::imageops::crop_imm(&frame, dj.x as u32 - 60, dj.y as u32 - 48, 120, 96)
-            .to_image().save(PathBuf::from(dir).join("sign-out-dj.png")).unwrap();
+            .to_image()
+            .save(PathBuf::from(dir).join("sign-out-dj.png"))
+            .unwrap();
     }
     host.step(&mut app, 0.03, &[E::Key(Key::F(11))]);
     assert!(!app.0.v.fullscreen);
@@ -233,7 +275,9 @@ async fn live_profile_and_sign_out_dialog() {
     if let Some(dir) = std::env::var_os("RUSTIFY_SETUP_SHOTS") {
         let frame = image::RgbaImage::from_raw(1100, 760, host.pixels()).unwrap();
         image::imageops::crop_imm(&frame, 230, 180, 640, 400)
-            .to_image().save(PathBuf::from(dir).join("sign-out-closing.png")).unwrap();
+            .to_image()
+            .save(PathBuf::from(dir).join("sign-out-closing.png"))
+            .unwrap();
     }
     host.settle(&mut app, 0.2);
     assert!(app.0.v.menu.is_none() && !app.0.v.logout);
@@ -534,8 +578,16 @@ async fn live_ui_dj() {
     /// Presses a control of the open DJ panel.
     fn panel(h: &mut Headless, app: &mut Demo, label: &str) {
         let inside = app.0.dj.bounds;
-        let p = h.ctx.access_nodes().iter().rev().find(|n| n.label == tr(label) && inside.contains(n.rect.center()));
-        let p = p.unwrap_or_else(|| panic!("no {label:?} in the panel")).rect.center();
+        let p = h
+            .ctx
+            .access_nodes()
+            .iter()
+            .rev()
+            .find(|n| n.label == tr(label) && inside.contains(n.rect.center()));
+        let p = p
+            .unwrap_or_else(|| panic!("no {label:?} in the panel"))
+            .rect
+            .center();
         click(h, app, p.x, p.y);
     }
     fn advance(h: &mut Headless, app: &mut Demo, secs: f64) {
@@ -704,7 +756,9 @@ async fn live_search_scroll() {
     let save = |h: &Headless, name: &str| {
         if let Some(dir) = std::env::var_os("RUSTIFY_SETUP_SHOTS") {
             image::RgbaImage::from_raw(1400, 900, h.pixels())
-                .unwrap().save(PathBuf::from(dir).join(name)).unwrap();
+                .unwrap()
+                .save(PathBuf::from(dir).join(name))
+                .unwrap();
         }
     };
     let cards = |app: &Demo| -> Vec<String> {
@@ -723,7 +777,11 @@ async fn live_search_scroll() {
         let key = (route.clone(), app.0.v.search_filter);
         app.0.v.search_scroll.get(&key).map_or(0., |p| p.y)
     };
-    host.step(&mut app, 0.02, &[E::Focus(true), E::PointerMoved(vec2(800., 600.))]);
+    host.step(
+        &mut app,
+        0.02,
+        &[E::Focus(true), E::PointerMoved(vec2(800., 600.))],
+    );
     let start = Instant::now();
     while cards(&app).len() <= 30 {
         host.step(&mut app, 0.03, &[]);
@@ -744,7 +802,11 @@ async fn live_search_scroll() {
             cost.push((cards(&app).len(), frames[30], frames[57]));
             frames.clear();
         }
-        assert!(start.elapsed().as_secs() < 60, "stuck at {} results", cards(&app).len());
+        assert!(
+            start.elapsed().as_secs() < 60,
+            "stuck at {} results",
+            cards(&app).len()
+        );
         tokio::time::sleep(Duration::from_millis(4)).await;
     }
     for (n, mid, high) in &cost {
@@ -753,7 +815,11 @@ async fn live_search_scroll() {
     host.settle(&mut app, 1.5);
     save(&host, "search-deep.png");
     let (all, y) = (cards(&app), offset(&app));
-    assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len(), "duplicates");
+    assert_eq!(
+        all.iter().collect::<HashSet<_>>().len(),
+        all.len(),
+        "duplicates"
+    );
     assert!(y > 2000., "{y}");
 
     // Folding the sidebar fits more cards in a row. The same ones stay in view.

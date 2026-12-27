@@ -5,12 +5,19 @@ pub fn give_back() {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::System::{
-            Memory::{GetProcessHeap, HeapCompact, HeapOptimizeResources, HeapSetInformation, HEAP_FLAGS},
+            Memory::{
+                GetProcessHeap, HeapCompact, HeapOptimizeResources, HeapSetInformation, HEAP_FLAGS,
+            },
             Threading::{GetCurrentProcess, SetProcessWorkingSetSize},
         };
         // HEAP_OPTIMIZE_RESOURCES_INFORMATION: its version and no flags.
         let info = [1u32, 0];
-        let _ = HeapSetInformation(None, HeapOptimizeResources, Some(&info as *const _ as _), size_of_val(&info));
+        let _ = HeapSetInformation(
+            None,
+            HeapOptimizeResources,
+            Some(&info as *const _ as _),
+            size_of_val(&info),
+        );
         if let Ok(heap) = GetProcessHeap() {
             HeapCompact(heap, HEAP_FLAGS(0));
         }

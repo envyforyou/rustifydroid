@@ -19,7 +19,11 @@ impl fmt::Display for SpotifyError {
             ),
             SpotifyError::Http(e) => write!(f, "http error: {e}"),
             SpotifyError::Status { status, body } => {
-                write!(f, "http status {status}: {}", body.chars().take(300).collect::<String>())
+                write!(
+                    f,
+                    "http status {status}: {}",
+                    body.chars().take(300).collect::<String>()
+                )
             }
             SpotifyError::Json(e) => write!(f, "json error: {e}"),
             SpotifyError::Io(e) => write!(f, "io error: {e}"),

@@ -15,7 +15,12 @@ pub(super) const SIZES: [&str; css::SIZES.len() - 2] = [
     "Size of covers",
     "Space between covers",
 ];
-type Picked = (&'static str, &'static str, fn(&CustomTheme) -> Option<Color>, Color);
+type Picked = (
+    &'static str,
+    &'static str,
+    fn(&CustomTheme) -> Option<Color>,
+    Color,
+);
 /// Name, variable, field, and what it is in a version that says nothing about it.
 const COLORS: [Picked; 13] = [
     ("Accent", "--accent", |t| t.accent, ACCENT),
@@ -23,12 +28,37 @@ const COLORS: [Picked; 13] = [
     ("Muted text", "--muted", |t| t.muted, MUTED),
     ("Icons", "--icon-color", |t| t.icon_color, MUTED),
     ("Background", "--bg-top", |t| t.bg_top, css::USUAL_BG[0]),
-    ("Background at the bottom", "--bg-bottom", |t| t.bg_bottom, css::USUAL_BG[1]),
-    ("Panels and cards", "--surface-bg", |t| t.surface_bg, Color::hex(0x3c3650)),
-    ("Buttons", "--button-bg", |t| t.button_bg, Color::hex(0x4a4163)),
+    (
+        "Background at the bottom",
+        "--bg-bottom",
+        |t| t.bg_bottom,
+        css::USUAL_BG[1],
+    ),
+    (
+        "Panels and cards",
+        "--surface-bg",
+        |t| t.surface_bg,
+        Color::hex(0x3c3650),
+    ),
+    (
+        "Buttons",
+        "--button-bg",
+        |t| t.button_bg,
+        Color::hex(0x4a4163),
+    ),
     ("Button text", "--button-color", |t| t.button_color, WHITE),
-    ("Active buttons", "--button-active-bg", |t| t.button_active_bg, Color::BLUE),
-    ("Active button text", "--button-active-color", |t| t.button_active_color, WHITE),
+    (
+        "Active buttons",
+        "--button-active-bg",
+        |t| t.button_active_bg,
+        Color::BLUE,
+    ),
+    (
+        "Active button text",
+        "--button-active-color",
+        |t| t.button_active_color,
+        WHITE,
+    ),
     ("Play button", "--play-bg", |t| t.play_bg, WHITE),
     ("Play icon", "--play-color", |t| t.play_color, INK),
 ];
@@ -37,14 +67,19 @@ const COLORS: [Picked; 13] = [
 pub(super) fn without_comments(css: &str) -> String {
     let (mut out, mut at) = (css.as_bytes().to_vec(), 0);
     while let Some(from) = css[at..].find("/*").map(|n| at + n) {
-        at = css[from + 2..].find("*/").map_or(css.len(), |n| from + n + 4);
+        at = css[from + 2..]
+            .find("*/")
+            .map_or(css.len(), |n| from + n + 4);
         out[from..at].fill(b' ')
     }
     String::from_utf8(out).unwrap_or_default()
 }
 /// Takes a declaration out, with its semicolon and the line it is on.
 pub(super) fn cut(css: &mut String, from: usize, end: usize) {
-    let line = css[..from].trim_end_matches([' ', '\t']).trim_end_matches('\n').len();
+    let line = css[..from]
+        .trim_end_matches([' ', '\t'])
+        .trim_end_matches('\n')
+        .len();
     let end = end + css[end..].starts_with(';') as usize;
     css.replace_range(line..end, "")
 }
@@ -54,27 +89,41 @@ fn with_var(css: &str, var: &str, value: Option<&str>) -> String {
     let mut found = Vec::new();
     for (from, _) in plain.match_indices(var) {
         // Neither the start of a longer name nor `var(--name)`.
-        let whole = plain[..from].trim_end().ends_with(['{', ';']) && plain[from + var.len()..].trim_start().starts_with(':');
+        let whole = plain[..from].trim_end().ends_with(['{', ';'])
+            && plain[from + var.len()..].trim_start().starts_with(':');
         if whole {
-            let end = plain[from..].find([';', '}']).map_or(plain.len(), |n| from + n);
+            let end = plain[from..]
+                .find([';', '}'])
+                .map_or(plain.len(), |n| from + n);
             found.push((from, end, plain[end..].starts_with(';')))
         }
     }
     let mut out = css.to_owned();
     for (from, end, closed) in found.iter().rev() {
         match value {
-            Some(value) => out.replace_range(from..end, &format!("{var}: {value}{}", if *closed { "" } else { " " })),
+            Some(value) => out.replace_range(
+                from..end,
+                &format!("{var}: {value}{}", if *closed { "" } else { " " }),
+            ),
             None => cut(&mut out, *from, *end),
         }
     }
-    let Some(value) = value.filter(|_| found.is_empty()) else { return out };
+    let Some(value) = value.filter(|_| found.is_empty()) else {
+        return out;
+    };
     // Behind everything else, so that it holds.
-    let last = plain.rfind('{').filter(|n| plain[..*n].trim_end().ends_with(":root") && plain[*n..].trim_end().ends_with('}'));
+    let last = plain.rfind('{').filter(|n| {
+        plain[..*n].trim_end().ends_with(":root") && plain[*n..].trim_end().ends_with('}')
+    });
     match last {
         Some(open) => {
             let end = open + plain[open..].find('}').unwrap_or(0);
             let end = out[..end].trim_end().len();
-            let stop = if plain[..end].trim_end().ends_with([';', '{']) { "" } else { ";" };
+            let stop = if plain[..end].trim_end().ends_with([';', '{']) {
+                ""
+            } else {
+                ";"
+            };
             out.replace_range(end.., &format!("{stop}\n  {var}: {value};\n}}\n"))
         }
         None => out = format!("{}\n:root {{\n  {var}: {value};\n}}\n", out.trim_end()),
@@ -82,16 +131,35 @@ fn with_var(css: &str, var: &str, value: Option<&str>) -> String {
     out
 }
 fn with_name(css: &str, name: &str) -> String {
-    let name: String = name.replace("*/", "").chars().filter(|c| !c.is_control()).take(32).collect();
-    let Some(at) = css.find("@name").map(|n| n + 5) else { return format!("/**\n * @name {name}\n */\n{css}") };
+    let name: String = name
+        .replace("*/", "")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(32)
+        .collect();
+    let Some(at) = css.find("@name").map(|n| n + 5) else {
+        return format!("/**\n * @name {name}\n */\n{css}");
+    };
     let rest = &css[at..];
-    let end = [rest.find('\n'), rest.find("*/")].into_iter().flatten().min().unwrap_or(rest.len());
-    let gap = if rest[end..].starts_with("*/") { " " } else { "" };
+    let end = [rest.find('\n'), rest.find("*/")]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(rest.len());
+    let gap = if rest[end..].starts_with("*/") {
+        " "
+    } else {
+        ""
+    };
     format!("{} {name}{gap}{}", &css[..at], &rest[end..])
 }
 fn written(c: Color) -> String {
     let hex = format!("#{:06x}", c.to_hex() & 0xffffff);
-    if c.a < 0.995 { format!("{hex}{:02x}", (c.a * 255.).round() as u8) } else { hex }
+    if c.a < 0.995 {
+        format!("{hex}{:02x}", (c.a * 255.).round() as u8)
+    } else {
+        hex
+    }
 }
 
 impl Desk {
@@ -108,14 +176,19 @@ impl Desk {
     }
     /// Writes down what was changed.
     pub(super) fn save_draft(&mut self, ctx: &mut Context) {
-        let Some((_, at)) = &self.themes.draft else { return };
+        let Some((_, at)) = &self.themes.draft else {
+            return;
+        };
         if ctx.time - at < 0.3 || ctx.input.down {
             ctx.request_repaint_after(Duration::from_millis(100));
             return;
         }
         if let Some((theme, _)) = self.themes.draft.take() {
             if user_data::write_settings(&file(&theme.id), theme.css.as_bytes()).is_err() {
-                ctx.toast(Some(Icon::Warning), tr("Couldn’t write to the themes folder"))
+                ctx.toast(
+                    Some(Icon::Warning),
+                    tr("Couldn’t write to the themes folder"),
+                )
             }
         }
     }
@@ -124,19 +197,39 @@ impl Desk {
         if self.v.settings_query.trim().is_empty() {
             section_title(ui, tr("Shape|theme"))
         }
-        let usual = OFFICIAL.iter().find(|o| o.1 == skin).map(|o| Theme::read(o.0, o.2).colors.sizes()).unwrap_or_default();
+        let usual = OFFICIAL
+            .iter()
+            .find(|o| o.1 == skin)
+            .map(|o| Theme::read(o.0, o.2).colors.sizes())
+            .unwrap_or_default();
         let own = shape(&self.extra).sizes();
         let (mut change, mut done) = (None, false);
         for (n, name) in SIZES.into_iter().enumerate() {
             let (var, _, least, most) = css::SIZES[n];
             // The panels, the sidebar and the lines of Music have sizes that belong together.
-            if skin == Skin::Apple && !matches!(var, "--button-radius" | "--cover-radius" | "--cover-size" | "--cover-space") {
+            if skin == Skin::Apple
+                && !matches!(
+                    var,
+                    "--button-radius" | "--cover-radius" | "--cover-size" | "--cover-space"
+                )
+            {
                 continue;
             }
             let usual = usual[n].unwrap_or(least);
             let now = own[n].unwrap_or(usual);
-            let Some(b) = self.setting(ui, tr(name)) else { continue };
-            let (value, ended) = slider_in(ui, b, var, tr(name), now, least..=most, " px", (now - usual).abs() > 0.4);
+            let Some(b) = self.setting(ui, tr(name)) else {
+                continue;
+            };
+            let (value, ended) = slider_in(
+                ui,
+                b,
+                var,
+                tr(name),
+                now,
+                least..=most,
+                " px",
+                (now - usual).abs() > 0.4,
+            );
             change = value.map(|v| (n, v)).or(change);
             done |= ended
         }
@@ -157,10 +250,20 @@ impl Desk {
         let mut css = None;
         para(ui, tr("What you change here is saved and shown at once. The file of the theme can do even more."));
         ui.space(4.);
-        let b = setting_row(ui, tr("Name"), (ui.available_width() * 0.47).clamp(190., 266.));
-        let naming = self.themes.naming.as_ref().filter(|(id, _)| *id == theme.id);
+        let b = setting_row(
+            ui,
+            tr("Name"),
+            (ui.available_width() * 0.47).clamp(190., 266.),
+        );
+        let naming = self
+            .themes
+            .naming
+            .as_ref()
+            .filter(|(id, _)| *id == theme.id);
         let mut name = naming.map_or_else(|| theme.name.clone(), |n| n.1.clone());
-        let r = ui.in_rect("theme-name", b, |ui| ui.add(TextEdit::new(&mut name).width(b.width())));
+        let r = ui.in_rect("theme-name", b, |ui| {
+            ui.add(TextEdit::new(&mut name).width(b.width()))
+        });
         ui.ctx.access_label(r.id, tr("Name"));
         self.v.editing |= r.focused;
         if r.changed() && !name.trim().is_empty() {
@@ -174,9 +277,20 @@ impl Desk {
         for (label, var, field, usual) in COLORS {
             let own = field(&theme.colors);
             let mut value = own.map(|c| c.to_hex() & 0xffffff);
-            if color_row(ui, label, tr(label), &mut value, field(&shown).unwrap_or(usual)) {
+            if color_row(
+                ui,
+                label,
+                tr(label),
+                &mut value,
+                field(&shown).unwrap_or(usual),
+            ) {
                 // How clear it is stays as it was.
-                let value = value.map(|hex| written(Color { a: own.map_or(1., |c| c.a), ..Color::hex(hex) }));
+                let value = value.map(|hex| {
+                    written(Color {
+                        a: own.map_or(1., |c| c.a),
+                        ..Color::hex(hex)
+                    })
+                });
                 css = Some(with_var(&theme.css, var, value.as_deref()))
             }
         }
@@ -199,32 +313,71 @@ mod tests {
         let new = with_var(css, "--radius", Some("9px"));
         assert_eq!(css::parse_css_with_stats(&new).0.radius, Some(9.), "{new}");
         let new = with_var(css, "--accent", None);
-        assert!(!new.contains("#ff0000") && new.contains("--accent-color: red") && new.contains("var(--accent)"), "{new}");
+        assert!(
+            !new.contains("#ff0000")
+                && new.contains("--accent-color: red")
+                && new.contains("var(--accent)"),
+            "{new}"
+        );
         // New ones come last. There may be no place for them yet.
-        for css in [css, "", ":root{}", ":root { --gap: 9px }", ":root { --gap: 9px; }\n", "/* only words"] {
+        for css in [
+            css,
+            "",
+            ":root{}",
+            ":root { --gap: 9px }",
+            ":root { --gap: 9px; }\n",
+            "/* only words",
+        ] {
             let new = with_var(css, "--muted", Some("#123456"));
             let (theme, _) = css::parse_css_with_stats(&new);
-            assert_eq!(theme.muted, Some(Color::hex(0x123456)).filter(|_| !css.starts_with("/* only")), "{new}");
+            assert_eq!(
+                theme.muted,
+                Some(Color::hex(0x123456)).filter(|_| !css.starts_with("/* only")),
+                "{new}"
+            );
             assert_eq!(theme.gap, css.contains("--gap").then_some(9.), "{new}");
             assert_eq!(new.matches('{').count(), new.matches('}').count());
         }
     }
     #[test]
     fn a_theme_gets_another_name() {
-        for css in ["/**\n * @name My theme\n * @author me\n */\n:root { --gap: 9px }", "/** @name Rainy Night */\n:root { --gap: 9px }", ":root { --gap: 9px }"] {
+        for css in [
+            "/**\n * @name My theme\n * @author me\n */\n:root { --gap: 9px }",
+            "/** @name Rainy Night */\n:root { --gap: 9px }",
+            ":root { --gap: 9px }",
+        ] {
             let theme = Theme::read("a", &with_name(css, "Ночь */ 2"));
-            assert_eq!((theme.name.as_str(), theme.colors.gap), ("Ночь  2", Some(9.)), "{}", theme.css);
-            assert_eq!(theme.author, if css.contains("@author") { "me" } else { "" });
+            assert_eq!(
+                (theme.name.as_str(), theme.colors.gap),
+                ("Ночь  2", Some(9.)),
+                "{}",
+                theme.css
+            );
+            assert_eq!(
+                theme.author,
+                if css.contains("@author") { "me" } else { "" }
+            );
         }
     }
     #[test]
     fn every_picked_color_reaches_its_field() {
         for (label, var, field, _) in COLORS {
-            let c = Color { a: 0.4, ..Color::hex(0x3366cc) };
+            let c = Color {
+                a: 0.4,
+                ..Color::hex(0x3366cc)
+            };
             let css = with_var("", var, Some(&written(c)));
-            let there = field(&css::parse_css_with_stats(&css).0).unwrap_or_else(|| panic!("{label}"));
-            assert_eq!((there.to_hex() & 0xffffff, (there.a * 10.).round()), (0x3366cc, 4.), "{label}");
+            let there =
+                field(&css::parse_css_with_stats(&css).0).unwrap_or_else(|| panic!("{label}"));
+            assert_eq!(
+                (there.to_hex() & 0xffffff, (there.a * 10.).round()),
+                (0x3366cc, 4.),
+                "{label}"
+            );
         }
-        assert!(css::SIZES[SIZES.len()..].iter().map(|s| s.0).eq(["--refraction", "--edge-light"]));
+        assert!(css::SIZES[SIZES.len()..]
+            .iter()
+            .map(|s| s.0)
+            .eq(["--refraction", "--edge-light"]));
     }
 }

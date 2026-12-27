@@ -38,7 +38,10 @@ impl Tuning {
     }
     /// The same motion, `speed` times as fast.
     pub fn paced(self, speed: f32) -> Self {
-        Self { response: self.response / speed, ..self }
+        Self {
+            response: self.response / speed,
+            ..self
+        }
     }
     /// Fast and without overshoot. For color and opacity.
     pub const SNAP: Tuning = Tuning::new(0.22, 1.0);
@@ -83,7 +86,11 @@ impl Spring {
 
     /// Creates a spring resting at `value`.
     pub fn new(value: f32) -> Self {
-        Self { value, velocity: 0.0, started: true }
+        Self {
+            value,
+            velocity: 0.0,
+            started: true,
+        }
     }
 
     /// Moves towards `target` by `dt` seconds and returns `true` while still
@@ -135,13 +142,20 @@ impl Spring {
             let (x, v) = ((x0 + c * dt) * e, (v0 - w * c * dt) * e);
             // From here x(t) = (x + c t) e^(-w t), and t e^(-w t) peaks at
             // 1 / (e w).
-            (x, v, x.abs() + (v + w * x).abs() / (std::f32::consts::E * w))
+            (
+                x,
+                v,
+                x.abs() + (v + w * x).abs() / (std::f32::consts::E * w),
+            )
         } else {
             let wd = w * (1.0 - z * z).sqrt();
             let e = (-z * w * dt).exp();
             let (s, c) = (wd * dt).sin_cos();
             let b = (v0 + z * w * x0) / wd;
-            let (x, v) = (e * (x0 * c + b * s), e * (v0 * c - (z * w * b + wd * x0) * s));
+            let (x, v) = (
+                e * (x0 * c + b * s),
+                e * (v0 * c - (z * w * b + wd * x0) * s),
+            );
             // The envelope of the oscillation from here on.
             (x, v, x.hypot((v + z * w * x) / wd))
         };
@@ -173,7 +187,10 @@ pub struct Spring2d {
 impl Spring2d {
     /// Creates a spring resting at `value`.
     pub fn new(value: Vec2) -> Self {
-        Self { x: Spring::new(value.x), y: Spring::new(value.y) }
+        Self {
+            x: Spring::new(value.x),
+            y: Spring::new(value.y),
+        }
     }
     /// Current value.
     pub fn value(&self) -> Vec2 {
@@ -212,7 +229,10 @@ pub struct SpringRect {
 impl SpringRect {
     /// Creates a spring resting at `rect`.
     pub fn new(rect: Rect) -> Self {
-        Self { center: Spring2d::new(rect.center()), size: Spring2d::new(rect.size()) }
+        Self {
+            center: Spring2d::new(rect.center()),
+            size: Spring2d::new(rect.size()),
+        }
     }
     /// Moves towards `target` and returns `true` while still moving.
     pub fn step(&mut self, target: Rect, center: Tuning, size: Tuning, dt: f32) -> bool {
@@ -228,7 +248,8 @@ impl SpringRect {
         dt: f32,
         precision: f32,
     ) -> bool {
-        self.center.step_within(target.center(), center, dt, precision)
+        self.center
+            .step_within(target.center(), center, dt, precision)
             | self.size.step_within(target.size(), size, dt, precision)
     }
     /// Current rectangle.

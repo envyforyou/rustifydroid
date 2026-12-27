@@ -105,7 +105,11 @@ impl History {
             && e.cursor == self.caret
             && !self.undo.is_empty();
         if !merge {
-            self.undo.push(Snap { text: text.to_string(), cursor: e.cursor, anchor: e.anchor });
+            self.undo.push(Snap {
+                text: text.to_string(),
+                cursor: e.cursor,
+                anchor: e.anchor,
+            });
             if self.undo.len() > UNDO_LIMIT {
                 self.undo.remove(0);
             }
@@ -117,10 +121,17 @@ impl History {
 
     /// Step back (`redo` false) or forward. Returns true if something changed.
     fn step(&mut self, redo: bool, text: &mut String, e: &mut Edit) -> bool {
-        let (from, to) =
-            if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
+        let (from, to) = if redo {
+            (&mut self.redo, &mut self.undo)
+        } else {
+            (&mut self.undo, &mut self.redo)
+        };
         let Some(s) = from.pop() else { return false };
-        to.push(Snap { text: std::mem::replace(text, s.text), cursor: e.cursor, anchor: e.anchor });
+        to.push(Snap {
+            text: std::mem::replace(text, s.text),
+            cursor: e.cursor,
+            anchor: e.anchor,
+        });
         e.cursor = s.cursor;
         e.anchor = s.anchor;
         self.kind = Kind::None;
@@ -132,13 +143,19 @@ fn prev(s: &str, i: usize) -> usize {
     s[..i].grapheme_indices(true).next_back().map_or(0, |g| g.0)
 }
 fn next(s: &str, i: usize) -> usize {
-    s[i..].graphemes(true).next().map_or(s.len(), |g| i + g.len())
+    s[i..]
+        .graphemes(true)
+        .next()
+        .map_or(s.len(), |g| i + g.len())
 }
 fn prev_word(s: &str, i: usize) -> usize {
     s[..i].unicode_word_indices().next_back().map_or(0, |w| w.0)
 }
 fn next_word(s: &str, i: usize) -> usize {
-    s[i..].unicode_word_indices().next().map_or(s.len(), |w| i + w.0 + w.1.len())
+    s[i..]
+        .unicode_word_indices()
+        .next()
+        .map_or(s.len(), |w| i + w.0 + w.1.len())
 }
 
 /// The word at byte `i`.
@@ -150,7 +167,18 @@ fn word_at(s: &str, i: usize) -> (usize, usize) {
 impl<'a> TextEdit<'a> {
     /// Creates a one line field that edits `text`.
     pub fn new(text: &'a mut String) -> Self {
-        Self { text, hint: "", icon: None, password: false, rows: 1, width: None, clear_button: false, corner: None, bare: false, plain: false }
+        Self {
+            text,
+            hint: "",
+            icon: None,
+            password: false,
+            rows: 1,
+            width: None,
+            clear_button: false,
+            corner: None,
+            bare: false,
+            plain: false,
+        }
     }
     /// Shows `hint` while the field is empty.
     pub fn hint(mut self, hint: &'a str) -> Self {
@@ -215,8 +243,14 @@ impl Widget for TextEdit<'_> {
         let multi = self.rows > 1;
         let font = ui.ctx.theme.body_size;
         let line = (font * 1.28).ceil();
-        let h = if multi { line * self.rows as f32 + 22.0 } else { ui.ctx.theme.control_height };
-        let w = self.width.unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
+        let h = if multi {
+            line * self.rows as f32 + 22.0
+        } else {
+            ui.ctx.theme.control_height
+        };
+        let w = self
+            .width
+            .unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
         let mut r = ui.allocate_response(vec2(w, h), Sense::Drag);
         let id = r.id;
         ui.focusable(id);
@@ -224,14 +258,24 @@ impl Widget for TextEdit<'_> {
         let mut hist: History = ui.ctx.take(id.with("undo"));
         if hist.known.as_deref() != Some(self.text.as_str()) {
             // Changed by the app: older steps would undo its change.
-            hist = History { known: Some(self.text.clone()), ..Default::default() };
+            hist = History {
+                known: Some(self.text.clone()),
+                ..Default::default()
+            };
             e.word = None;
         }
         let now = ui.ctx.time;
         if r.hovered {
             ui.ctx.cursor = Cursor::Text;
         }
-        let corner = self.corner.map_or(if multi { Corner::Radius(16.0) } else { ui.ctx.theme.control_corner }, Corner::Radius);
+        let corner = self.corner.map_or(
+            if multi {
+                Corner::Radius(16.0)
+            } else {
+                ui.ctx.theme.control_corner
+            },
+            Corner::Radius,
+        );
         let mut left = 14.0;
         if self.icon.is_some() {
             left += 22.0;
@@ -262,19 +306,32 @@ impl Widget for TextEdit<'_> {
             e.anchor = e.cursor;
         }
         // While an input method composes, keys belong to it.
-        let preedit = if r.focused && !self.password { ui.ctx.input.preedit.clone() } else { None };
+        let preedit = if r.focused && !self.password {
+            ui.ctx.input.preedit.clone()
+        } else {
+            None
+        };
         if r.focused {
             for typed in ui.ctx.input.typing() {
                 let (k, m) = match typed {
                     Typed::Key(..) if preedit.is_some() => continue,
                     Typed::Key(k, m) => (k, m),
                     Typed::Text(t, pasted) => {
-                        let t: String = t.chars().filter(|c| !c.is_control() || (multi && *c == '\n')).collect();
+                        let t: String = t
+                            .chars()
+                            .filter(|c| !c.is_control() || (multi && *c == '\n'))
+                            .collect();
                         if !t.is_empty() {
                             // A single character continues a run of typing; a space ends
                             // the word, so the next one starts a new step.
-                            let one = !pasted && t.graphemes(true).count() == 1 && e.cursor == e.anchor;
-                            hist.record(if one { Kind::Insert } else { Kind::Other }, self.text, &e, now);
+                            let one =
+                                !pasted && t.graphemes(true).count() == 1 && e.cursor == e.anchor;
+                            hist.record(
+                                if one { Kind::Insert } else { Kind::Other },
+                                self.text,
+                                &e,
+                                now,
+                            );
                             e.replace(self.text, &t);
                             hist.caret = e.cursor;
                             if t.chars().all(char::is_whitespace) {
@@ -288,8 +345,15 @@ impl Widget for TextEdit<'_> {
                 e.blink = now;
                 // An arrow moves the caret to its own side.
                 let k = match k {
-                    Key::Left | Key::Right if !self.text.is_ascii() && ui.layout_text(self.text, &st).rtl(e.cursor) => {
-                        if k == Key::Left { Key::Right } else { Key::Left }
+                    Key::Left | Key::Right
+                        if !self.text.is_ascii()
+                            && ui.layout_text(self.text, &st).rtl(e.cursor) =>
+                    {
+                        if k == Key::Left {
+                            Key::Right
+                        } else {
+                            Key::Left
+                        }
                     }
                     k => k,
                 };
@@ -303,12 +367,16 @@ impl Widget for TextEdit<'_> {
                     Key::Down if edge => Some(self.text.len()),
                     Key::Left if !m.shift && e.cursor != e.anchor => Some(e.range().0),
                     Key::Right if !m.shift && e.cursor != e.anchor => Some(e.range().1),
-                    Key::Left => {
-                        Some(if word { prev_word(self.text, e.cursor) } else { prev(self.text, e.cursor) })
-                    }
-                    Key::Right => {
-                        Some(if word { next_word(self.text, e.cursor) } else { next(self.text, e.cursor) })
-                    }
+                    Key::Left => Some(if word {
+                        prev_word(self.text, e.cursor)
+                    } else {
+                        prev(self.text, e.cursor)
+                    }),
+                    Key::Right => Some(if word {
+                        next_word(self.text, e.cursor)
+                    } else {
+                        next(self.text, e.cursor)
+                    }),
                     Key::Up | Key::Down if multi => {
                         let l = ui.layout_text(self.text, &st);
                         let (x, y, lh) = l.caret(e.cursor);
@@ -347,7 +415,11 @@ impl Widget for TextEdit<'_> {
                             };
                         }
                         if e.cursor != e.anchor {
-                            let kind = if e.range().1 - e.range().0 > 4 { Kind::Other } else { Kind::Delete };
+                            let kind = if e.range().1 - e.range().0 > 4 {
+                                Kind::Other
+                            } else {
+                                Kind::Delete
+                            };
                             hist.record(kind, self.text, &was, now);
                             e.replace(self.text, "");
                             hist.caret = e.cursor;
@@ -375,7 +447,9 @@ impl Widget for TextEdit<'_> {
                     Key::Char(c @ ('c' | 'x')) if m.command && !self.password => {
                         let (a, b) = e.range();
                         if a != b {
-                            ui.ctx.host_commands.push(HostCommand::Copy(self.text[a..b].to_string()));
+                            ui.ctx
+                                .host_commands
+                                .push(HostCommand::Copy(self.text[a..b].to_string()));
                             if c == 'x' {
                                 hist.record(Kind::Other, self.text, &e, now);
                                 e.replace(self.text, "");
@@ -390,16 +464,35 @@ impl Widget for TextEdit<'_> {
             e.word = None;
         }
 
-        let shown =
-            if self.password { "\u{2022}".repeat(self.text.chars().count()) } else { self.text.clone() };
+        let shown = if self.password {
+            "\u{2022}".repeat(self.text.chars().count())
+        } else {
+            self.text.clone()
+        };
         // Byte offsets differ between the text and its dots.
         let text_ref: &str = self.text;
         let password = self.password;
-        let to_shown = |i: usize| if password { text_ref[..i].chars().count() * 3 } else { i };
-        let from_shown = |i: usize| {
-            if password { text_ref.char_indices().nth(i / 3).map_or(text_ref.len(), |c| c.0) } else { i }
+        let to_shown = |i: usize| {
+            if password {
+                text_ref[..i].chars().count() * 3
+            } else {
+                i
+            }
         };
-        let select = ui.ctx.take_access_selection(id).filter(|_| ui.enabled && preedit.is_none());
+        let from_shown = |i: usize| {
+            if password {
+                text_ref
+                    .char_indices()
+                    .nth(i / 3)
+                    .map_or(text_ref.len(), |c| c.0)
+            } else {
+                i
+            }
+        };
+        let select = ui
+            .ctx
+            .take_access_selection(id)
+            .filter(|_| ui.enabled && preedit.is_none());
         if let Some((anchor, cursor)) = select {
             (e.anchor, e.cursor) = (from_shown(anchor), from_shown(cursor));
             e.clamp(text_ref);
@@ -410,7 +503,12 @@ impl Widget for TextEdit<'_> {
             && preedit.is_none()
             && let Some(p) = r.pointer
         {
-            let q = p - inner.min + if multi { vec2(0.0, e.scroll) } else { vec2(e.scroll, 0.0) };
+            let q = p - inner.min
+                + if multi {
+                    vec2(0.0, e.scroll)
+                } else {
+                    vec2(e.scroll, 0.0)
+                };
             let at = from_shown(l.hit(q));
             if r.double_clicked {
                 e.word = Some(word_at(text_ref, at));
@@ -435,11 +533,20 @@ impl Widget for TextEdit<'_> {
             Some(p) => {
                 let s = format!("{}{}{}", &shown[..sa], p.text, &shown[sb..]);
                 let at = sa + p.cursor.map_or(p.text.len(), |c| c.1.min(p.text.len()));
-                (ui.layout_text(&s, &st), s, at, Some((sa, sa + p.text.len())))
+                (
+                    ui.layout_text(&s, &st),
+                    s,
+                    at,
+                    Some((sa, sa + p.text.len())),
+                )
             }
             None => (l, shown, to_shown(e.cursor), None),
         };
-        let anchor = if composing.is_some() { caret } else { to_shown(e.anchor) };
+        let anchor = if composing.is_some() {
+            caret
+        } else {
+            to_shown(e.anchor)
+        };
 
         // Keep the caret visible.
         let (cx, cy, ch) = l.caret(caret);
@@ -487,7 +594,11 @@ impl Widget for TextEdit<'_> {
             s = ui.ctx.prepare_glass(id, &mut g, !multi).surface();
             ui.painter().glass(&g);
         }
-        let off = if multi { vec2(0.0, e.scroll) } else { vec2(e.scroll, 0.0) };
+        let off = if multi {
+            vec2(0.0, e.scroll)
+        } else {
+            vec2(e.scroll, 0.0)
+        };
         let origin = inner.min - off;
         let caret_on = r.focused && (composing.is_some() || ((now - e.blink) % 1.06) < 0.56);
         if r.focused {
@@ -497,11 +608,19 @@ impl Widget for TextEdit<'_> {
             } else if composing.is_none() {
                 // Wake up for the next blink only.
                 let phase = (now - e.blink) % 1.06;
-                let next = if phase < 0.56 { 0.56 - phase } else { 1.06 - phase };
-                ui.ctx.request_repaint_after(std::time::Duration::from_secs_f64(next.max(0.001)));
+                let next = if phase < 0.56 {
+                    0.56 - phase
+                } else {
+                    1.06 - phase
+                };
+                ui.ctx
+                    .request_repaint_after(std::time::Duration::from_secs_f64(next.max(0.001)));
             }
             let c = origin + vec2(cx, cy);
-            ui.ctx.ime_area = Some(Rect { min: c, max: c + vec2(1.0, ch) });
+            ui.ctx.ime_area = Some(Rect {
+                min: c,
+                max: c + vec2(1.0, ch),
+            });
         }
         let mut hint = ui.layout_text(self.hint, &st);
         if !multi && hint.size.x > inner.width() {
@@ -511,20 +630,30 @@ impl Widget for TextEdit<'_> {
             hint = ui.layout_text(self.hint, &small);
         }
         let old_clip = ui.clip;
-        ui.clip =
-            ui.clip.intersect(Rect { min: inner.min - vec2(2.0, 2.0), max: inner.max + vec2(2.0, 2.0) });
+        ui.clip = ui.clip.intersect(Rect {
+            min: inner.min - vec2(2.0, 2.0),
+            max: inner.max + vec2(2.0, 2.0),
+        });
         let text_color = s.text_color();
         let mut p = ui.painter();
         if composing.is_none() && sa != sb && f > 0.01 {
             for (s0, s1, top, height) in l.pieces(sa, sb) {
-                let sel = Rect { min: origin + vec2(s0, top), max: origin + vec2(s1, top + height) };
+                let sel = Rect {
+                    min: origin + vec2(s0, top),
+                    max: origin + vec2(s1, top + height),
+                };
                 p.fill(sel, 3.0, accent.alpha(0.30 * f));
             }
         }
         if let Some((c0, c1)) = composing {
             for (s0, s1, top, height) in l.pieces(c0, c1) {
                 let y = top + height - 2.0;
-                p.line(origin + vec2(s0, y), origin + vec2(s1, y), 1.4, text_color.fade(0.8));
+                p.line(
+                    origin + vec2(s0, y),
+                    origin + vec2(s1, y),
+                    1.4,
+                    text_color.fade(0.8),
+                );
             }
         }
         if shown.is_empty() && composing.is_none() {
@@ -533,11 +662,22 @@ impl Widget for TextEdit<'_> {
         p.text(origin, &l, text_color);
         if caret_on {
             let c = origin + vec2(cx, cy);
-            p.fill(Rect { min: c + vec2(-1.0, 1.0), max: c + vec2(1.0, ch - 1.0) }, 1.0, accent);
+            p.fill(
+                Rect {
+                    min: c + vec2(-1.0, 1.0),
+                    max: c + vec2(1.0, ch - 1.0),
+                },
+                1.0,
+                accent,
+            );
         }
         ui.clip = old_clip;
         if let Some(i) = self.icon {
-            let y = if multi { r.rect.min.y + 11.0 + line * 0.5 } else { r.rect.center().y };
+            let y = if multi {
+                r.rect.min.y + 11.0 + line * 0.5
+            } else {
+                r.rect.center().y
+            };
             let c = s.secondary_color();
             ui.painter().icon(vec2(r.rect.min.x + 22.0, y), 16.0, i, c);
         }
@@ -559,13 +699,25 @@ impl Widget for TextEdit<'_> {
             if x.hovered {
                 ui.ctx.cursor = Cursor::Pointer;
             }
-            let (bg, fg) = (s.tertiary_color(), if s.darkness() > 0.5 { Color::BLACK } else { Color::WHITE });
+            let (bg, fg) = (
+                s.tertiary_color(),
+                if s.darkness() > 0.5 {
+                    Color::BLACK
+                } else {
+                    Color::WHITE
+                },
+            );
             let mut p = ui.painter();
             p.fill(cr.shrink(1.5), Corner::Capsule, bg);
             p.icon(c, 12.0, Icon::Close, fg);
         }
         if ui.ctx.theme.focus_ring && f > 0.01 {
-            ui.painter().stroke(r.rect.expand(2.0), corner, 2.0, accent.alpha(0.55 * f.clamp(0.0, 1.0)));
+            ui.painter().stroke(
+                r.rect.expand(2.0),
+                corner,
+                2.0,
+                accent.alpha(0.55 * f.clamp(0.0, 1.0)),
+            );
         }
         let role = if self.password {
             Role::PasswordInput
@@ -586,10 +738,18 @@ impl Widget for TextEdit<'_> {
 }
 
 fn line_start(s: &str, i: usize, all: bool) -> usize {
-    if all { 0 } else { s[..i].rfind('\n').map_or(0, |p| p + 1) }
+    if all {
+        0
+    } else {
+        s[..i].rfind('\n').map_or(0, |p| p + 1)
+    }
 }
 fn line_end(s: &str, i: usize, all: bool) -> usize {
-    if all { s.len() } else { s[i..].find('\n').map_or(s.len(), |p| i + p) }
+    if all {
+        s.len()
+    } else {
+        s[i..].find('\n').map_or(s.len(), |p| i + p)
+    }
 }
 
 impl Ui<'_> {
@@ -613,9 +773,14 @@ mod tests {
     /// Runs one frame with a single field.
     fn frame(ctx: &mut Context, text: &mut String, enabled: bool, ev: &[Event]) {
         ctx.begin_frame(vec2(400.0, 100.0), 1.0, ctx.time + 0.1, ev);
-        region(ctx, "page", crate::geometry::rect(0.0, 0.0, 400.0, 100.0), |ui| {
-            ui.add_enabled(enabled, |ui| ui.add(TextEdit::new(text)));
-        });
+        region(
+            ctx,
+            "page",
+            crate::geometry::rect(0.0, 0.0, 400.0, 100.0),
+            |ui| {
+                ui.add_enabled(enabled, |ui| ui.add(TextEdit::new(text)));
+            },
+        );
         ctx.end_frame();
     }
 
@@ -643,12 +808,26 @@ mod tests {
         let (mut ctx, mut text) = (Context::new(), String::new());
         frame(&mut ctx, &mut text, true, &[]);
         frame(&mut ctx, &mut text, true, &[Event::Key(Key::Tab)]);
-        for ev in [Event::Text("a".into()), Event::Text("b".into()), Event::Key(Key::Home), Event::Text("X".into())] {
+        for ev in [
+            Event::Text("a".into()),
+            Event::Text("b".into()),
+            Event::Key(Key::Home),
+            Event::Text("X".into()),
+        ] {
             frame(&mut ctx, &mut text, true, &[ev]);
         }
         assert_eq!(text, "Xab");
-        let command = Modifiers { ctrl: true, command: true, ..Default::default() };
-        frame(&mut ctx, &mut text, true, &[Event::Modifiers(command), Event::Key(Key::Char('z'))]);
+        let command = Modifiers {
+            ctrl: true,
+            command: true,
+            ..Default::default()
+        };
+        frame(
+            &mut ctx,
+            &mut text,
+            true,
+            &[Event::Modifiers(command), Event::Key(Key::Char('z'))],
+        );
         assert_eq!(text, "ab");
         frame(&mut ctx, &mut text, true, &[Event::Key(Key::Char('z'))]);
         assert_eq!(text, "", "what was typed in one go goes in one step");
@@ -667,22 +846,73 @@ mod tests {
     #[test]
     fn keys_and_text_of_one_frame_keep_their_order() {
         let text = |t: &str| Event::Text(t.into());
-        assert_eq!(at_once("", &[text("abc"), Event::Key(Key::Backspace)]), "ab");
-        assert_eq!(at_once("ab", &[Event::Key(Key::Home), text("X"), Event::Key(Key::End), text("Y")]), "XabY");
-        assert_eq!(at_once("", &[Event::Paste("abc".into()), Event::Key(Key::Backspace), text("d")]), "abd");
-        assert_eq!(at_once("", &[text("a"), Event::Key(Key::Enter), text("b")]), "a", "Enter ends the input");
+        assert_eq!(
+            at_once("", &[text("abc"), Event::Key(Key::Backspace)]),
+            "ab"
+        );
+        assert_eq!(
+            at_once(
+                "ab",
+                &[
+                    Event::Key(Key::Home),
+                    text("X"),
+                    Event::Key(Key::End),
+                    text("Y")
+                ]
+            ),
+            "XabY"
+        );
+        assert_eq!(
+            at_once(
+                "",
+                &[
+                    Event::Paste("abc".into()),
+                    Event::Key(Key::Backspace),
+                    text("d")
+                ]
+            ),
+            "abd"
+        );
+        assert_eq!(
+            at_once("", &[text("a"), Event::Key(Key::Enter), text("b")]),
+            "a",
+            "Enter ends the input"
+        );
         let undo = [Event::Modifiers(COMMAND), Event::Key(Key::Char('z'))];
-        assert_eq!(at_once("", &[&[text("a"), text("b")][..], &undo].concat()), "", "still one step");
+        assert_eq!(
+            at_once("", &[&[text("a"), text("b")][..], &undo].concat()),
+            "",
+            "still one step"
+        );
         // An input method that goes straight on with the next syllable.
         let next = Event::Preedit("\u{3131}".into(), None);
-        assert_eq!(at_once("", &[Event::Preedit(String::new(), None), text("\u{d55c}"), next]), "\u{d55c}");
+        assert_eq!(
+            at_once(
+                "",
+                &[Event::Preedit(String::new(), None), text("\u{d55c}"), next]
+            ),
+            "\u{d55c}"
+        );
     }
 
     #[test]
     fn arrows_go_their_way_in_hebrew() {
         let hebrew = "\u{5d0}\u{5d1}";
-        assert_eq!(at_once(hebrew, &[Event::Key(Key::Right), Event::Text("-".into())]), "\u{5d0}-\u{5d1}");
-        assert_eq!(at_once(hebrew, &[Event::Key(Key::Home), Event::Key(Key::Left), Event::Text("-".into())]), "\u{5d0}-\u{5d1}");
+        assert_eq!(
+            at_once(hebrew, &[Event::Key(Key::Right), Event::Text("-".into())]),
+            "\u{5d0}-\u{5d1}"
+        );
+        assert_eq!(
+            at_once(
+                hebrew,
+                &[
+                    Event::Key(Key::Home),
+                    Event::Key(Key::Left),
+                    Event::Text("-".into())
+                ]
+            ),
+            "\u{5d0}-\u{5d1}"
+        );
     }
 
     #[test]
@@ -708,19 +938,32 @@ mod tests {
         for _ in 0..3 {
             assert_eq!(run(&[]), (4, 7));
         }
-        assert_eq!(run(&[Event::PointerMoved(vec2(from + 1.0, y))]), (4, 7), "a hand is never quite still");
+        assert_eq!(
+            run(&[Event::PointerMoved(vec2(from + 1.0, y))]),
+            (4, 7),
+            "a hand is never quite still"
+        );
         assert_eq!(run(&[Event::PointerMoved(vec2(to, y))]), (4, 13));
         assert_eq!(run(&[Event::PointerMoved(vec2(14.0, y))]), (0, 7));
         assert_eq!(run(&[Event::PointerUp]), (0, 7));
     }
 
-    const COMMAND: Modifiers = Modifiers { shift: false, ctrl: true, alt: false, command: true, system: false };
+    const COMMAND: Modifiers = Modifiers {
+        shift: false,
+        ctrl: true,
+        alt: false,
+        command: true,
+        system: false,
+    };
 
     /// A focused field with `events`, one per frame, behind it.
     fn typed(events: &[Event]) -> (Context, String) {
         let (mut ctx, mut text) = (Context::new(), String::new());
         ctx.set_accessibility(true);
-        for ev in [&[][..], &[Event::Key(Key::Tab)]].into_iter().chain(events.chunks(1)) {
+        for ev in [&[][..], &[Event::Key(Key::Tab)]]
+            .into_iter()
+            .chain(events.chunks(1))
+        {
             frame(&mut ctx, &mut text, true, ev);
         }
         (ctx, text)
@@ -728,8 +971,15 @@ mod tests {
 
     #[test]
     fn undo_brings_back_the_caret_and_not_a_selection() {
-        let undo = [Event::Modifiers(COMMAND), Event::Key(Key::Char('z')), Event::Modifiers(Modifiers::default())];
-        for (start, key, want) in [("abc", Key::Backspace, "abcX"), ("abc", Key::Delete, "Xabc")] {
+        let undo = [
+            Event::Modifiers(COMMAND),
+            Event::Key(Key::Char('z')),
+            Event::Modifiers(Modifiers::default()),
+        ];
+        for (start, key, want) in [
+            ("abc", Key::Backspace, "abcX"),
+            ("abc", Key::Delete, "Xabc"),
+        ] {
             let mut events = vec![Event::Text(start.into())];
             if key == Key::Delete {
                 events.push(Event::Key(Key::Home));
@@ -743,7 +993,11 @@ mod tests {
 
     #[test]
     fn a_pasted_letter_is_a_step_of_its_own() {
-        let mut events = vec![Event::Text("a".into()), Event::Paste("b".into()), Event::Text("c".into())];
+        let mut events = vec![
+            Event::Text("a".into()),
+            Event::Paste("b".into()),
+            Event::Text("c".into()),
+        ];
         assert_eq!(typed(&events).1, "abc");
         events.push(Event::Modifiers(COMMAND));
         for want in ["ab", "a", ""] {
@@ -754,7 +1008,13 @@ mod tests {
 
     #[test]
     fn command_goes_to_the_ends_of_a_line() {
-        let mac = |shift| Event::Modifiers(Modifiers { command: true, shift, ..Default::default() });
+        let mac = |shift| {
+            Event::Modifiers(Modifiers {
+                command: true,
+                shift,
+                ..Default::default()
+            })
+        };
         let none = Event::Modifiers(Modifiers::default());
         let run = |shift, keys: &[Key]| {
             let mut events = vec![Event::Text("ab cd".into()), mac(shift)];
@@ -771,14 +1031,25 @@ mod tests {
     /// Value of the runs of the field, its selection and its id.
     fn told(ctx: &Context) -> (String, accesskit::TextSelection, accesskit::NodeId) {
         let tree = ctx.access_update("");
-        let (id, field) = tree.nodes.iter().find(|n| n.1.role() == accesskit::Role::TextInput).unwrap();
+        let (id, field) = tree
+            .nodes
+            .iter()
+            .find(|n| n.1.role() == accesskit::Role::TextInput)
+            .unwrap();
         let run = |id| &tree.nodes.iter().find(|n| n.0 == id).unwrap().1;
-        let text = field.children().iter().map(|c| run(*c).value().unwrap()).collect();
+        let text = field
+            .children()
+            .iter()
+            .map(|c| run(*c).value().unwrap())
+            .collect();
         for c in field.children() {
             let n = run(*c);
             let bytes: usize = n.character_lengths().iter().map(|n| *n as usize).sum();
             assert_eq!(bytes, n.value().unwrap().len());
-            assert_eq!(n.character_positions().unwrap().len(), n.character_lengths().len());
+            assert_eq!(
+                n.character_positions().unwrap().len(),
+                n.character_lengths().len()
+            );
         }
         (text, *field.text_selection().unwrap(), *id)
     }
@@ -786,18 +1057,39 @@ mod tests {
     #[test]
     fn a_screen_reader_follows_the_caret() {
         let s = "да 👩‍🚀!";
-        let shift = Event::Modifiers(Modifiers { shift: true, ..Default::default() });
+        let shift = Event::Modifiers(Modifiers {
+            shift: true,
+            ..Default::default()
+        });
         let (mut ctx, mut text) = typed(&[Event::Text(s.into())]);
         let (told_text, at, field) = told(&ctx);
-        assert_eq!((told_text.as_str(), at.anchor, at.focus.character_index), (s, at.focus, 5));
-        frame(&mut ctx, &mut text, true, &[shift, Event::Key(Key::Left), Event::Key(Key::Left)]);
+        assert_eq!(
+            (told_text.as_str(), at.anchor, at.focus.character_index),
+            (s, at.focus, 5)
+        );
+        frame(
+            &mut ctx,
+            &mut text,
+            true,
+            &[shift, Event::Key(Key::Left), Event::Key(Key::Left)],
+        );
         let at = told(&ctx).1;
-        assert_eq!((at.anchor.character_index, at.focus.character_index), (5, 3), "the emoji is one character");
+        assert_eq!(
+            (at.anchor.character_index, at.focus.character_index),
+            (5, 3),
+            "the emoji is one character"
+        );
 
         // And it can move the selection.
         let select = accesskit::TextSelection {
-            anchor: accesskit::TextPosition { character_index: 1, ..at.anchor },
-            focus: accesskit::TextPosition { character_index: 4, ..at.anchor },
+            anchor: accesskit::TextPosition {
+                character_index: 1,
+                ..at.anchor
+            },
+            focus: accesskit::TextPosition {
+                character_index: 4,
+                ..at.anchor
+            },
         };
         let request = accesskit::ActionRequest {
             action: accesskit::Action::SetTextSelection,
@@ -805,7 +1097,8 @@ mod tests {
             target_node: field,
             data: Some(accesskit::ActionData::SetTextSelection(select)),
         };
-        let (id, action) = crate::accessibility::from_accesskit(&request, ctx.access_nodes()).unwrap();
+        let (id, action) =
+            crate::accessibility::from_accesskit(&request, ctx.access_nodes()).unwrap();
         frame(&mut ctx, &mut text, true, &[Event::Access(id, action)]);
         assert_eq!(told(&ctx).1, select);
         frame(&mut ctx, &mut text, true, &[Event::Text("-".into())]);
@@ -818,7 +1111,11 @@ mod tests {
         let (ctx, _) = typed(&[Event::Text(s.clone())]);
         let (text, at, _) = told(&ctx);
         assert_eq!((text, at.focus.character_index), (s, 600 - 2 * 255));
-        assert_eq!(told(&typed(&[]).0).0, "", "an empty field has a line for the caret");
+        assert_eq!(
+            told(&typed(&[]).0).0,
+            "",
+            "an empty field has a line for the caret"
+        );
     }
 
     #[test]
@@ -832,7 +1129,11 @@ mod tests {
     #[test]
     fn replace_selection() {
         let mut s = String::from("hello world");
-        let mut e = Edit { cursor: 0, anchor: 5, ..Default::default() };
+        let mut e = Edit {
+            cursor: 0,
+            anchor: 5,
+            ..Default::default()
+        };
         e.replace(&mut s, "bye");
         assert_eq!(s, "bye world");
         assert_eq!(e.cursor, 3);
@@ -840,10 +1141,17 @@ mod tests {
 
     #[test]
     fn clamp_lands_on_char_boundary() {
-        let mut e = Edit { cursor: 2, anchor: 99, ..Default::default() };
+        let mut e = Edit {
+            cursor: 2,
+            anchor: 99,
+            ..Default::default()
+        };
         e.clamp("é");
         assert_eq!((e.cursor, e.anchor), (2, 2));
-        let mut e = Edit { cursor: 1, ..Default::default() };
+        let mut e = Edit {
+            cursor: 1,
+            ..Default::default()
+        };
         e.clamp("é");
         assert_eq!(e.cursor, 0);
     }

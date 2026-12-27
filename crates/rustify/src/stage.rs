@@ -21,8 +21,15 @@ pub struct Stage {
 }
 /// The big player below its first line, the room between its columns, and whether there is only one.
 fn columns(a: Rect) -> (Rect, f32, bool) {
-    let b = Rect { min: a.min + vec2(0., 52.), max: a.max - vec2(0., 12.) };
-    (b, if b.width() < 760. { 28. } else { 48. }, b.width() < 560.)
+    let b = Rect {
+        min: a.min + vec2(0., 52.),
+        max: a.max - vec2(0., 12.),
+    };
+    (
+        b,
+        if b.width() < 760. { 28. } else { 48. },
+        b.width() < 560.,
+    )
 }
 /// Width of the column with the cover next to the lyrics.
 fn cover_column(w: f32) -> f32 {
@@ -102,59 +109,96 @@ impl Desk {
         // By whole pixels, or icons and letters would tremble against each other.
         let ppp = ctx.pixels_per_point;
         let whole = move |v: Vec2| vec2((v.x * ppp).round(), (v.y * ppp).round()) / ppp;
-        region(ctx, "stage", area.translate(whole(vec2(0., 12. * (1. - t)))), |ui| {
-            ui.opacity = t;
-            let a = ui.available();
-            if icon(ui, "down", sub(a, 0., 0., 40., 40.), Icon::ChevronDown, tr("Close player"), false) {
-                self.v.expanded = false;
-                self.v.fullscreen = false
-            }
-            // The bar that has it otherwise is gone by now.
-            if t > 0.5 && !css::spotify() && !self.v.fullscreen {
-                self.dj_button(ui, sub(a, a.width() - 40., 0., 40., 40.))
-            }
-            let (label, uri) = (self.audio.context_label.clone(), self.audio.context_uri.clone());
-            if !label.is_empty() && link_text_ex(ui, "from", sub(a, 48., 0., a.width() - 96., 40.), &self.source_line(), 14., Weight::Medium, MUTED).0 && !uri.is_empty() {
-                self.v.expanded = false;
-                self.open(ui.ctx, &uri)
-            }
-            let (b, gap, narrow) = columns(a);
-            let (w, h) = (b.width(), b.height());
-            // The cover above the controls, in a column of this width.
-            let column = |col: f32, x: f32| {
-                let z = col.min(h - DECK - 24.).max(80.);
-                let top = (h - z - 24. - DECK) * 0.5;
-                (sub(b, x * (col - z), top, z, z), sub(b, 0., top + z + 8., col, DECK))
-            };
-            let col = cover_column(w);
-            let (art, deck) = if narrow {
-                column(w, 0.5)
-            } else {
-                let z = (w * 0.46).min(h - 24.).min(640.);
-                let deck = (w - z - gap).min(440.);
-                let x = (w - z - gap - deck) * 0.5;
-                // Most titles take one of the two lines, so the middle of the deck lies lower.
-                (sub(b, x, (h - z) * 0.5, z, z), sub(b, x + z + gap, (h - DECK) * 0.5 - 16., deck, DECK))
-            };
-            let (small, low) = if narrow {
-                let deck = w.min(480.);
-                (art, sub(b, (w - deck) * 0.5, h - DECK, deck, DECK))
-            } else {
-                column(col, 0.)
-            };
-            // The controls go down first and then below the cover, so they never cross it.
-            let (first, then) = (smoothstep(0., 0.6, sung), smoothstep(0.3, 1., sung));
-            let art = art.lerp(&small, first);
-            let at = whole(vec2(lerp(deck.left(), low.left(), then), lerp(deck.top(), low.top(), first)));
-            let deck = Rect::from_min_size(at, vec2(lerp(deck.width(), low.width(), then), DECK));
-            let gone = if narrow { first } else { 0. };
-            if gone < 0.999 {
-                ui.opacity = t * (1. - gone);
-                self.stage_art(ui, art)
-            }
-            ui.opacity = t;
-            self.deck(ui, deck)
-        });
+        region(
+            ctx,
+            "stage",
+            area.translate(whole(vec2(0., 12. * (1. - t)))),
+            |ui| {
+                ui.opacity = t;
+                let a = ui.available();
+                if icon(
+                    ui,
+                    "down",
+                    sub(a, 0., 0., 40., 40.),
+                    Icon::ChevronDown,
+                    tr("Close player"),
+                    false,
+                ) {
+                    self.v.expanded = false;
+                    self.v.fullscreen = false
+                }
+                // The bar that has it otherwise is gone by now.
+                if t > 0.5 && !css::spotify() && !self.v.fullscreen {
+                    self.dj_button(ui, sub(a, a.width() - 40., 0., 40., 40.))
+                }
+                let (label, uri) = (
+                    self.audio.context_label.clone(),
+                    self.audio.context_uri.clone(),
+                );
+                if !label.is_empty()
+                    && link_text_ex(
+                        ui,
+                        "from",
+                        sub(a, 48., 0., a.width() - 96., 40.),
+                        &self.source_line(),
+                        14.,
+                        Weight::Medium,
+                        MUTED,
+                    )
+                    .0
+                    && !uri.is_empty()
+                {
+                    self.v.expanded = false;
+                    self.open(ui.ctx, &uri)
+                }
+                let (b, gap, narrow) = columns(a);
+                let (w, h) = (b.width(), b.height());
+                // The cover above the controls, in a column of this width.
+                let column = |col: f32, x: f32| {
+                    let z = col.min(h - DECK - 24.).max(80.);
+                    let top = (h - z - 24. - DECK) * 0.5;
+                    (
+                        sub(b, x * (col - z), top, z, z),
+                        sub(b, 0., top + z + 8., col, DECK),
+                    )
+                };
+                let col = cover_column(w);
+                let (art, deck) = if narrow {
+                    column(w, 0.5)
+                } else {
+                    let z = (w * 0.46).min(h - 24.).min(640.);
+                    let deck = (w - z - gap).min(440.);
+                    let x = (w - z - gap - deck) * 0.5;
+                    // Most titles take one of the two lines, so the middle of the deck lies lower.
+                    (
+                        sub(b, x, (h - z) * 0.5, z, z),
+                        sub(b, x + z + gap, (h - DECK) * 0.5 - 16., deck, DECK),
+                    )
+                };
+                let (small, low) = if narrow {
+                    let deck = w.min(480.);
+                    (art, sub(b, (w - deck) * 0.5, h - DECK, deck, DECK))
+                } else {
+                    column(col, 0.)
+                };
+                // The controls go down first and then below the cover, so they never cross it.
+                let (first, then) = (smoothstep(0., 0.6, sung), smoothstep(0.3, 1., sung));
+                let art = art.lerp(&small, first);
+                let at = whole(vec2(
+                    lerp(deck.left(), low.left(), then),
+                    lerp(deck.top(), low.top(), first),
+                ));
+                let deck =
+                    Rect::from_min_size(at, vec2(lerp(deck.width(), low.width(), then), DECK));
+                let gone = if narrow { first } else { 0. };
+                if gone < 0.999 {
+                    ui.opacity = t * (1. - gone);
+                    self.stage_art(ui, art)
+                }
+                ui.opacity = t;
+                self.deck(ui, deck)
+            },
+        );
     }
     /// The lyrics of the big player. They have nothing to do with how the rest of it moves: they are
     /// in their place from the start, and only come into sight.
@@ -165,11 +209,21 @@ impl Desk {
         let (time, window) = (ctx.time, ctx.screen.size());
         let since = match &self.v.stage.words {
             // Another song or another place. They follow a window that is being resized.
-            Some((uri, was, at, size, since)) => if *uri != song.uri || *was != there || *at != place && *size == window { time } else { *since },
+            Some((uri, was, at, size, since)) => {
+                if *uri != song.uri || *was != there || *at != place && *size == window {
+                    time
+                } else {
+                    *since
+                }
+            }
             None => f64::NEG_INFINITY,
         };
         self.v.stage.words = Some((song.uri.clone(), there, place, window, since));
-        let fresh = if self.extra.reduce { 1. } else { ((time - since) / 0.26).clamp(0., 1.) as f32 };
+        let fresh = if self.extra.reduce {
+            1.
+        } else {
+            ((time - since) / 0.26).clamp(0., 1.) as f32
+        };
         if fresh < 1. {
             ctx.request_repaint()
         }
@@ -188,9 +242,21 @@ impl Desk {
     }
     /// The Canvas of the current track when it has one and it is wanted, otherwise its cover.
     pub fn now_art(&mut self, ui: &mut Ui, a: Rect) {
-        let video = self.extra.canvas && !self.movie.frames.is_empty() && self.audio.now_playing.as_ref().is_some_and(|t| t.uri == self.movie.uri);
+        let video = self.extra.canvas
+            && !self.movie.frames.is_empty()
+            && self
+                .audio
+                .now_playing
+                .as_ref()
+                .is_some_and(|t| t.uri == self.movie.uri);
         if video {
-            let clip = Rect::from_center_size(a.center(), vec2(a.height() * worker::VW as f32 / worker::VH as f32, a.height()));
+            let clip = Rect::from_center_size(
+                a.center(),
+                vec2(
+                    a.height() * worker::VW as f32 / worker::VH as f32,
+                    a.height(),
+                ),
+            );
             ui.painter().shadow(clip, 30., 25., Color::black(0.48));
             self.movie.draw(ui, clip, 30., self.audio.is_playing())
         } else {
@@ -200,7 +266,17 @@ impl Desk {
     /// The artwork of the big player: a press plays or pauses.
     fn stage_art(&mut self, ui: &mut Ui, a: Rect) {
         self.now_art(ui, a);
-        let r = hit(ui, "art", a, if self.audio.is_on() { tr("Pause") } else { tr("Play") }).0;
+        let r = hit(
+            ui,
+            "art",
+            a,
+            if self.audio.is_on() {
+                tr("Pause")
+            } else {
+                tr("Play")
+            },
+        )
+        .0;
         if r.clicked() {
             self.toggle()
         } else if r.secondary_clicked {
@@ -221,11 +297,17 @@ impl Desk {
         let size = lerp(22., 28., ((w - 320.) / 80.).clamp(0., 1.)).round();
         let l = clamp(ui, name, size, Weight::Bold, w - 48., 2);
         // The title grows upwards, so everything under it stays put.
-        ui.painter().text(vec2(a.left(), (a.top() + 72. - l.size.y).round()), &l, WHITE);
+        ui.painter().text(
+            vec2(a.left(), (a.top() + 72. - l.size.y).round()),
+            &l,
+            WHITE,
+        );
         let low = sub(a, 0., 76., w, 24.);
         if let Some(t) = &song {
             let about = sub(a, 0., 0., w, 100.);
-            self.v.right_targets.push((about, Menu::track(t.clone(), None)));
+            self.v
+                .right_targets
+                .push((about, Menu::track(t.clone(), None)));
             let low = if t.explicit {
                 explicit_badge(ui, sub(low, 0., 0., 17., low.height()));
                 sub(low, 24., 0., (low.width() - 24.).max(0.), low.height())
@@ -246,21 +328,46 @@ impl Desk {
             }
             self.heart(ui, "stage-like", sub(a, w - 38., 36., 38., 38.), t, 1.)
         } else {
-            text(ui, low, tr("Press play for Liked Songs"), 16., Weight::Regular, MUTED)
+            text(
+                ui,
+                low,
+                tr("Press play for Liked Songs"),
+                16.,
+                Weight::Regular,
+                MUTED,
+            )
         }
         if song.as_ref().is_some_and(|t| t.narration.is_some()) {
             self.v.seek = None;
         } else {
             self.progress(ui, sub(a, -4., 112., w + 8., 32.));
         }
-        self.transport(ui, vec2(a.center().x, a.top() + 176.), if w < 300. { 0.9 } else { 1.1 });
+        self.transport(
+            ui,
+            vec2(a.center().x, a.top() + 176.),
+            if w < 300. { 0.9 } else { 1.1 },
+        );
         let y = 220.;
         self.volume(ui, sub(a, -6., y + 1., (w - 128.).min(170.), 34.));
         let words = self.v.stage.mode == 1;
-        if icon(ui, "stage-words", sub(a, w - 108., y, 36., 36.), Icon::Lyrics, tr("Lyrics"), words) {
+        if icon(
+            ui,
+            "stage-words",
+            sub(a, w - 108., y, 36., 36.),
+            Icon::Lyrics,
+            tr("Lyrics"),
+            words,
+        ) {
             self.show_mode(if words { 0 } else { 1 })
         }
-        if icon(ui, "stage-next", sub(a, w - 72., y, 36., 36.), Icon::MusicQueue, tr("Queue"), self.v.pane == Pane::Queue) {
+        if icon(
+            ui,
+            "stage-next",
+            sub(a, w - 72., y, 36., 36.),
+            Icon::MusicQueue,
+            tr("Queue"),
+            self.v.pane == Pane::Queue,
+        ) {
             self.flip(Pane::Queue)
         }
         self.more_button(ui, sub(a, w - 36., y, 36., 36.), true)
@@ -268,10 +375,20 @@ impl Desk {
     /// Everything about the current song: its cover, the people behind it, what comes next.
     pub fn details(&mut self, ui: &mut Ui) {
         let Some(song) = self.audio.now_playing.clone() else {
-            state(ui, Icon::Music, tr("Nothing playing"), tr("Details appear when a song plays"), None);
+            state(
+                ui,
+                Icon::Music,
+                tr("Nothing playing"),
+                tr("Details appear when a song plays"),
+                None,
+            );
             return;
         };
-        let lead = song.artists.iter().find(|a| a.uri.starts_with("spotify:artist:")).map(|a| Route::item(&a.uri));
+        let lead = song
+            .artists
+            .iter()
+            .find(|a| a.uri.starts_with("spotify:artist:"))
+            .map(|a| Route::item(&a.uri));
         if let Some(r) = &lead {
             self.ensure(r)
         }
@@ -284,10 +401,27 @@ impl Desk {
                 self.expand_player()
             }
             ui.space(16.);
-            let l = clamp(ui, if song.title.is_empty() { tr("Untitled") } else { &song.title }, 20., Weight::Bold, w - 40., 2);
+            let l = clamp(
+                ui,
+                if song.title.is_empty() {
+                    tr("Untitled")
+                } else {
+                    &song.title
+                },
+                20.,
+                Weight::Bold,
+                w - 40.,
+                2,
+            );
             let a = row(ui, l.size.y);
             ui.painter().text(a.min, &l, WHITE);
-            self.heart(ui, "like", sub(a, w - 34., a.height() * 0.5 - 17., 34., 34.), &song, 1.);
+            self.heart(
+                ui,
+                "like",
+                sub(a, w - 34., a.height() * 0.5 - 17., 34., 34.),
+                &song,
+                1.,
+            );
             let a = row(ui, 24.);
             let a = if song.explicit {
                 explicit_badge(ui, sub(a, 0., 0., 17., a.height()));
@@ -296,7 +430,8 @@ impl Desk {
                 a
             };
             self.artist_line(ui, ui.make_id("by"), a, &song, 14.);
-            if let Some(Page::Artist(p)) = lead.and_then(|r| self.pages.get(&r).cloned()).as_deref() {
+            if let Some(Page::Artist(p)) = lead.and_then(|r| self.pages.get(&r).cloned()).as_deref()
+            {
                 self.about(ui, p)
             }
             if song.artists.len() > 1 || song.uri.starts_with("spotify:track:") {
@@ -304,21 +439,47 @@ impl Desk {
                 self.people(ui, &song)
             }
             // The queue of the Apple Music version tells that.
-            if let Some(item) = self.audio.upcoming.first().filter(|_| !css::apple()).cloned() {
+            if let Some(item) = self
+                .audio
+                .upcoming
+                .first()
+                .filter(|_| !css::apple())
+                .cloned()
+            {
                 ui.space(24.);
                 section_title(ui, tr("Next"));
                 ui.space(4.);
                 let b = row(ui, 56.);
                 let (r, h) = hit(ui, "next", b, &item.track.title);
                 ui.painter().fill(b, 12., Color::white(0.08 * h));
-                self.cover(ui, sub(b, 4., 4., 48., 48.), &item.track.art, false, Icon::Music);
-                text(ui, sub(b, 64., 7., w - 72., 22.), &item.track.title, 14., Weight::Semibold, WHITE);
+                self.cover(
+                    ui,
+                    sub(b, 4., 4., 48., 48.),
+                    &item.track.art,
+                    false,
+                    Icon::Music,
+                );
+                text(
+                    ui,
+                    sub(b, 64., 7., w - 72., 22.),
+                    &item.track.title,
+                    14.,
+                    Weight::Semibold,
+                    WHITE,
+                );
                 let artist_x = if item.track.explicit {
                     64. + explicit_badge(ui, sub(b, 64., 29., 17., 18.))
                 } else {
                     64.
                 };
-                text(ui, sub(b, artist_x, 29., (w - artist_x - 8.).max(10.), 18.), i18n::label(&item.track.artist_names), 13.5, Weight::Regular, MUTED);
+                text(
+                    ui,
+                    sub(b, artist_x, 29., (w - artist_x - 8.).max(10.), 18.),
+                    i18n::label(&item.track.artist_names),
+                    13.5,
+                    Weight::Regular,
+                    MUTED,
+                );
                 if r.clicked() {
                     self.play_next_up(ui.ctx, 0)
                 }
@@ -332,26 +493,62 @@ impl Desk {
         ui.space(8.);
         let w = ui.available_width();
         let on = self.saved(&p.uri);
-        let label = if on { tr("Following|done") } else { tr("Follow") };
+        let label = if on {
+            tr("Following|done")
+        } else {
+            tr("Follow")
+        };
         let follow = ui.ctx.measure(label, 13., Weight::Semibold).x + 26.;
         // The button goes below when the name needs its place.
         let below = ui.ctx.measure(&p.name, 16., Weight::Semibold).x + 1. > w - 76. - follow;
         let b = row(ui, if below { 92. } else { 56. });
         let pic = sub(b, 0., 0., 56., 56.);
         self.cover(ui, pic, &p.art, true, Icon::User);
-        let name = sub(b, 68., 5., if below { w - 68. } else { w - 76. - follow }, 22.);
+        let name = sub(
+            b,
+            68.,
+            5.,
+            if below { w - 68. } else { w - 76. - follow },
+            22.,
+        );
         let (open, menu) = link_text_ex(ui, "artist", name, &p.name, 16., Weight::Semibold, WHITE);
         if open {
             self.v.expanded = false;
             self.open(ui.ctx, &p.uri)
         } else if menu {
-            self.popup(ui.ctx, Menu::artist(ArtistRef { uri: p.uri.clone(), name: p.name.clone() }))
+            self.popup(
+                ui.ctx,
+                Menu::artist(ArtistRef {
+                    uri: p.uri.clone(),
+                    name: p.name.clone(),
+                }),
+            )
         }
-        let listeners = tf("{count} monthly listeners", &[("count", &format_count(p.monthly_listeners))]);
-        text_snug(ui, sub(b, 68., 33., w - 68., 18.), &listeners, 12.5, Weight::Regular, MUTED);
-        let follow = if below { sub(b, 68., 60., follow, 30.) } else { sub(b, w - follow, 1., follow, 30.) };
+        let listeners = tf(
+            "{count} monthly listeners",
+            &[("count", &format_count(p.monthly_listeners))],
+        );
+        text_snug(
+            ui,
+            sub(b, 68., 33., w - 68., 18.),
+            &listeners,
+            12.5,
+            Weight::Regular,
+            MUTED,
+        );
+        let follow = if below {
+            sub(b, 68., 60., follow, 30.)
+        } else {
+            sub(b, w - follow, 1., follow, 30.)
+        };
         if chip(ui, "follow", follow, label, 13., false) {
-            let item = LibraryItem { name: p.name.clone(), uri: p.uri.clone(), kind: LibraryKind::Artist, art: p.art.clone(), ..Default::default() };
+            let item = LibraryItem {
+                name: p.name.clone(),
+                uri: p.uri.clone(),
+                kind: LibraryKind::Artist,
+                art: p.art.clone(),
+                ..Default::default()
+            };
             self.change(ui.ctx, Change::Save(item, !on))
         }
         let bio = strip_html(&p.bio);
@@ -368,14 +565,29 @@ impl Desk {
     }
     pub fn people(&mut self, ui: &mut Ui, song: &Track) {
         let a = row(ui, 32.);
-        text(ui, a, tr("Credits"), if css::spotify() { 16. } else { section_size() }, Weight::Bold, WHITE);
+        text(
+            ui,
+            a,
+            tr("Credits"),
+            if css::spotify() { 16. } else { section_size() },
+            Weight::Bold,
+            WHITE,
+        );
         for (n, a) in song.artists.iter().enumerate() {
             let b = row(ui, 44.);
             let name = sub(b, 0., 4., b.width(), 20.);
             if a.uri.is_empty() {
                 text(ui, name, &a.name, 14., Weight::Semibold, WHITE)
             } else {
-                let (open, menu) = link_text_ex(ui, ("credit", n), name, &a.name, 14., Weight::Semibold, WHITE);
+                let (open, menu) = link_text_ex(
+                    ui,
+                    ("credit", n),
+                    name,
+                    &a.name,
+                    14.,
+                    Weight::Semibold,
+                    WHITE,
+                );
                 if open {
                     self.v.expanded = false;
                     self.open(ui.ctx, &a.uri)
@@ -383,11 +595,32 @@ impl Desk {
                     self.popup(ui.ctx, Menu::artist(a.clone()))
                 }
             }
-            text(ui, sub(b, 0., 24., b.width(), 18.), if n == 0 { tr("Main artist") } else { tr("Featured artist") }, 12.5, Weight::Regular, MUTED)
+            text(
+                ui,
+                sub(b, 0., 24., b.width(), 18.),
+                if n == 0 {
+                    tr("Main artist")
+                } else {
+                    tr("Featured artist")
+                },
+                12.5,
+                Weight::Regular,
+                MUTED,
+            )
         }
         if song.uri.starts_with("spotify:track:") {
             let a = row(ui, 26.);
-            if link_text_ex(ui, "all-credits", a, tr("All credits"), 13., Weight::Semibold, WHITE).0 {
+            if link_text_ex(
+                ui,
+                "all-credits",
+                a,
+                tr("All credits"),
+                13.,
+                Weight::Semibold,
+                WHITE,
+            )
+            .0
+            {
                 self.open_credits(ui.ctx, song.clone())
             }
         }

@@ -123,23 +123,38 @@ pub struct Rect {
 
 /// Creates a [`Rect`] from its top left corner and its size.
 pub const fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
-    Rect { min: vec2(x, y), max: vec2(x + width, y + height) }
+    Rect {
+        min: vec2(x, y),
+        max: vec2(x + width, y + height),
+    }
 }
 
 impl Rect {
     /// A rectangle larger than any window. Use it as a clip that clips
     /// nothing.
-    pub const EVERYTHING: Rect = Rect { min: vec2(-1e6, -1e6), max: vec2(1e6, 1e6) };
+    pub const EVERYTHING: Rect = Rect {
+        min: vec2(-1e6, -1e6),
+        max: vec2(1e6, 1e6),
+    };
     /// An inverted rectangle, the starting point for [`Rect::union`].
-    pub const NOTHING: Rect = Rect { min: vec2(1e6, 1e6), max: vec2(-1e6, -1e6) };
+    pub const NOTHING: Rect = Rect {
+        min: vec2(1e6, 1e6),
+        max: vec2(-1e6, -1e6),
+    };
 
     /// Creates a rectangle from its top left corner and its size.
     pub fn from_min_size(min: Vec2, size: Vec2) -> Self {
-        Rect { min, max: min + size }
+        Rect {
+            min,
+            max: min + size,
+        }
     }
     /// Creates a rectangle from its center and its size.
     pub fn from_center_size(center: Vec2, size: Vec2) -> Self {
-        Rect { min: center - size * 0.5, max: center + size * 0.5 }
+        Rect {
+            min: center - size * 0.5,
+            max: center + size * 0.5,
+        }
     }
     /// Returns the width.
     pub fn width(&self) -> f32 {
@@ -176,7 +191,10 @@ impl Rect {
     /// Returns `true` if `point` is inside. The right and bottom edges are
     /// outside.
     pub fn contains(&self, point: Vec2) -> bool {
-        point.x >= self.min.x && point.x < self.max.x && point.y >= self.min.y && point.y < self.max.y
+        point.x >= self.min.x
+            && point.x < self.max.x
+            && point.y >= self.min.y
+            && point.y < self.max.y
     }
     /// Returns `true` if the two rectangles overlap.
     pub fn intersects(&self, other: &Rect) -> bool {
@@ -188,11 +206,17 @@ impl Rect {
     /// Returns the overlap of the two rectangles. It is empty, see
     /// [`Rect::is_positive`], when they do not overlap.
     pub fn intersect(&self, other: Rect) -> Rect {
-        Rect { min: self.min.max(other.min), max: self.max.min(other.max) }
+        Rect {
+            min: self.min.max(other.min),
+            max: self.max.min(other.max),
+        }
     }
     /// Returns the smallest rectangle that contains both.
     pub fn union(&self, other: Rect) -> Rect {
-        Rect { min: self.min.min(other.min), max: self.max.max(other.max) }
+        Rect {
+            min: self.min.min(other.min),
+            max: self.max.max(other.max),
+        }
     }
     /// Returns `true` if the width and height are larger than zero.
     pub fn is_positive(&self) -> bool {
@@ -205,7 +229,10 @@ impl Rect {
     /// Grows the left and right sides by `amount.x`, the top and bottom by
     /// `amount.y`.
     pub fn expand2(&self, amount: Vec2) -> Rect {
-        Rect { min: self.min - amount, max: self.max + amount }
+        Rect {
+            min: self.min - amount,
+            max: self.max + amount,
+        }
     }
     /// Shrinks every side by `amount`.
     pub fn shrink(&self, amount: f32) -> Rect {
@@ -218,21 +245,33 @@ impl Rect {
     }
     /// Moves the rectangle by `offset`.
     pub fn translate(&self, offset: Vec2) -> Rect {
-        Rect { min: self.min + offset, max: self.max + offset }
+        Rect {
+            min: self.min + offset,
+            max: self.max + offset,
+        }
     }
     /// Scales width and height around the center.
     pub fn scale_from_center(&self, scale_x: f32, scale_y: f32) -> Rect {
-        Rect::from_center_size(self.center(), vec2(self.width() * scale_x, self.height() * scale_y))
+        Rect::from_center_size(
+            self.center(),
+            vec2(self.width() * scale_x, self.height() * scale_y),
+        )
     }
     /// This rectangle on its way out of `from`: `t` of its size, around the point of it that is closest
     /// to there.
     pub fn grown_from(&self, from: Vec2, t: f32) -> Rect {
         let at = from.max(self.min).min(self.max);
-        Rect { min: at + (self.min - at) * t, max: at + (self.max - at) * t }
+        Rect {
+            min: at + (self.min - at) * t,
+            max: at + (self.max - at) * t,
+        }
     }
     /// Mixes towards `other`: `t` = 0 gives `self`, 1 gives `other`.
     pub fn lerp(&self, other: &Rect, t: f32) -> Rect {
-        Rect { min: self.min.lerp(other.min, t), max: self.max.lerp(other.max, t) }
+        Rect {
+            min: self.min.lerp(other.min, t),
+            max: self.max.lerp(other.max, t),
+        }
     }
     /// Rounds the edges to whole physical pixels.
     pub fn snap(&self, pixels_per_point: f32) -> Rect {

@@ -97,7 +97,11 @@ impl Language {
 
     /// Between the whole part of a number and its fraction.
     pub fn decimal(self) -> char {
-        if self.info().group == ',' { '.' } else { ',' }
+        if self.info().group == ',' {
+            '.'
+        } else {
+            ','
+        }
     }
 
     /// The locale that decides between the Chinese, Japanese and Korean forms of a character.
@@ -139,13 +143,20 @@ impl Language {
             "bs" => "hr",
             code => code,
         };
-        Self::ALL.into_iter().find(|l| l.info().file == code).unwrap_or_default()
+        Self::ALL
+            .into_iter()
+            .find(|l| l.info().file == code)
+            .unwrap_or_default()
     }
 
     /// Best-effort system UI locale on a first launch.
     pub fn detect() -> Self {
         if cfg!(test) {
             return Self::English;
+        }
+        #[cfg(target_os = "android")]
+        {
+            return Self::from_locale(&rust_glass::android::locale());
         }
         #[cfg(windows)]
         {
@@ -156,10 +167,17 @@ impl Language {
             }
             let mut name = [0u16; 85];
             let len = unsafe {
-                LCIDToLocaleName(GetUserDefaultUILanguage().into(), name.as_mut_ptr(), name.len() as i32, 0)
+                LCIDToLocaleName(
+                    GetUserDefaultUILanguage().into(),
+                    name.as_mut_ptr(),
+                    name.len() as i32,
+                    0,
+                )
             };
             // The length counts the zero at the end.
-            return Self::from_locale(&String::from_utf16_lossy(&name[..(len.max(1) - 1) as usize]));
+            return Self::from_locale(&String::from_utf16_lossy(
+                &name[..(len.max(1) - 1) as usize],
+            ));
         }
         #[cfg(not(windows))]
         {
@@ -190,7 +208,9 @@ impl Language {
 /// The first entry of a list as `defaults` prints it, one quoted language on each line.
 #[cfg(any(target_os = "macos", test))]
 fn first_language(list: &str) -> &str {
-    list.split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').find(|s| !s.is_empty()).unwrap_or("")
+    list.split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+        .find(|s| !s.is_empty())
+        .unwrap_or("")
 }
 
 type Catalog = HashMap<String, String>;
@@ -216,7 +236,11 @@ pub fn set(language: Language) {
     CURRENT.store(language.index() as u8, Ordering::Relaxed);
     let tag = language.info().tag;
     let short = tag.split('-').next().unwrap_or(tag);
-    let more = if language == Language::English { "" } else { ",en;q=0.8" };
+    let more = if language == Language::English {
+        ""
+    } else {
+        ",en;q=0.8"
+    };
     rustify_core::client::set_accept_language(Some(format!("{tag},{short};q=0.9{more}")));
 }
 
@@ -227,8 +251,17 @@ pub fn lookup(language: Language, key: &str) -> Option<&'static str> {
 /// Every key with its text in this language.
 #[cfg(all(test, feature = "lab"))]
 pub fn texts(language: Language) -> Vec<(&'static str, &'static str)> {
-    let keys = catalog(Language::Russian).into_iter().flatten().map(|(key, _)| key.as_str());
-    keys.map(|key| (key, lookup(language, key).unwrap_or_else(|| key.split('|').next().unwrap_or(key)))).collect()
+    let keys = catalog(Language::Russian)
+        .into_iter()
+        .flatten()
+        .map(|(key, _)| key.as_str());
+    keys.map(|key| {
+        (
+            key,
+            lookup(language, key).unwrap_or_else(|| key.split('|').next().unwrap_or(key)),
+        )
+    })
+    .collect()
 }
 
 /// Keys that render as `text` in the current language. Used by in-app search
@@ -266,7 +299,9 @@ pub fn plural(language: Language, n: u64) -> Plural {
     let (ten, hundred) = (n % 10, n % 100);
     let teen = (11..=19).contains(&hundred);
     let (one, few) = match language {
-        Russian | Ukrainian | Croatian | Serbian => (ten == 1 && !teen, (2..=4).contains(&ten) && !teen),
+        Russian | Ukrainian | Croatian | Serbian => {
+            (ten == 1 && !teen, (2..=4).contains(&ten) && !teen)
+        }
         Polish => (n == 1, (2..=4).contains(&ten) && !teen),
         Czech | Slovak => (n == 1, (2..=4).contains(&n)),
         Lithuanian | Latvian => (ten == 1 && !teen, ten > 1 && !teen),
@@ -340,7 +375,9 @@ fn count_in(language: Language, n: u64) -> String {
     let text = rustify_core::catalog::format_count(n);
     match language {
         // These leave four-digit numbers ungrouped.
-        Spanish | Polish | Portuguese | Italian | Bulgarian | Estonian | Latvian if n < 10_000 => n.to_string(),
+        Spanish | Polish | Portuguese | Italian | Bulgarian | Estonian | Latvian if n < 10_000 => {
+            n.to_string()
+        }
         // Thousands, and from there on in pairs: 12,34,567.
         Hindi if n >= 100_000 => {
             let (mut high, mut out) = (n / 1000, format!(",{:03}", n % 1000));
@@ -370,7 +407,10 @@ fn date_in(language: Language, year: Option<&str>, month: usize, day: usize) -> 
         _ => order,
     };
     let (day, month) = (format!("{day:02}"), format!("{month:02}"));
-    order.replace('d', &day).replace('m', &month).replace('y', year.unwrap_or_default())
+    order
+        .replace('d', &day)
+        .replace('m', &month)
+        .replace('y', year.unwrap_or_default())
 }
 
 pub fn format_duration_long(ms: u64) -> String {
@@ -437,32 +477,78 @@ mod tests {
     /// What `interface.json` of older versions has.
     #[test]
     fn a_saved_language_is_still_known() {
-        let old = ["english", "russian", "polish", "german", "spanish", "indonesian", "french"];
+        let old = [
+            "english",
+            "russian",
+            "polish",
+            "german",
+            "spanish",
+            "indonesian",
+            "french",
+        ];
         use Language::*;
-        for (name, language) in old.into_iter().zip([English, Russian, Polish, German, Spanish, Indonesian, French]) {
-            assert_eq!(serde_json::from_value::<Language>(name.into()).unwrap(), language);
+        for (name, language) in old.into_iter().zip([
+            English, Russian, Polish, German, Spanish, Indonesian, French,
+        ]) {
+            assert_eq!(
+                serde_json::from_value::<Language>(name.into()).unwrap(),
+                language
+            );
         }
     }
 
     #[test]
     fn dates_and_numbers_follow_the_language() {
-        let of = |l, n| (date_in(l, Some("2026"), 2, 9), date_in(l, None, 2, 9), count_in(l, n));
+        let of = |l, n| {
+            (
+                date_in(l, Some("2026"), 2, 9),
+                date_in(l, None, 2, 9),
+                count_in(l, n),
+            )
+        };
         let is = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
-        assert_eq!(of(Language::Russian, 1234), is("09.02.2026", "09.02", "1\u{a0}234"));
-        assert_eq!(of(Language::French, 1234), is("09/02/2026", "09/02", "1\u{a0}234"));
-        assert_eq!(of(Language::Polish, 1234), is("09.02.2026", "09.02", "1234"));
-        assert_eq!(of(Language::Czech, 1234), is("09. 02. 2026", "09. 02", "1\u{a0}234"));
-        assert_eq!(of(Language::Hungarian, 12345), is("2026. 02. 09.", "02. 09.", "12\u{a0}345"));
-        assert_eq!(of(Language::Japanese, 1234567), is("2026/02/09", "02/09", "1,234,567"));
-        assert_eq!(of(Language::Hindi, 1234567), is("09/02/2026", "09/02", "12,34,567"));
-        assert_eq!(of(Language::Hindi, 12345), is("09/02/2026", "09/02", "12,345"));
+        assert_eq!(
+            of(Language::Russian, 1234),
+            is("09.02.2026", "09.02", "1\u{a0}234")
+        );
+        assert_eq!(
+            of(Language::French, 1234),
+            is("09/02/2026", "09/02", "1\u{a0}234")
+        );
+        assert_eq!(
+            of(Language::Polish, 1234),
+            is("09.02.2026", "09.02", "1234")
+        );
+        assert_eq!(
+            of(Language::Czech, 1234),
+            is("09. 02. 2026", "09. 02", "1\u{a0}234")
+        );
+        assert_eq!(
+            of(Language::Hungarian, 12345),
+            is("2026. 02. 09.", "02. 09.", "12\u{a0}345")
+        );
+        assert_eq!(
+            of(Language::Japanese, 1234567),
+            is("2026/02/09", "02/09", "1,234,567")
+        );
+        assert_eq!(
+            of(Language::Hindi, 1234567),
+            is("09/02/2026", "09/02", "12,34,567")
+        );
+        assert_eq!(
+            of(Language::Hindi, 12345),
+            is("09/02/2026", "09/02", "12,345")
+        );
         assert_eq!(of(Language::Hindi, 100_000).2, "1,00,000");
     }
 
     #[test]
     fn the_first_language_of_macos_counts() {
         let first = |list| Language::from_locale(first_language(list));
-        assert_eq!(first("(\n    \"en-PL\",\n    \"pl-PL\"\n)\n"), Language::English);
+        assert_eq!(
+            first("(\n    \"en-PL\",\n    \"pl-PL\"\n)\n"),
+            Language::English
+        );
         assert_eq!(first("(\n    \"ru-RU\",\n    en\n)\n"), Language::Russian);
         assert_eq!(first("(\n    fr\n)\n"), Language::French);
         assert_eq!(first(""), Language::English);
@@ -485,13 +571,34 @@ mod tests {
         assert_eq!(ru, [One, Few, Many, Many, Many, One, Few, Many, Many]);
         let pl = [1, 2, 5, 12, 21, 22].map(|n| plural(Language::Polish, n));
         assert_eq!(pl, [One, Few, Many, Many, Many, Few]);
-        assert_eq!([0, 1, 2].map(|n| plural(Language::English, n)), [Many, One, Many]);
-        assert_eq!([0, 1, 2].map(|n| plural(Language::Brazilian, n)), [One, One, Many]);
-        assert_eq!([1, 2, 4, 5, 22].map(|n| plural(Language::Czech, n)), [One, Few, Few, Many, Many]);
-        assert_eq!([0, 1, 19, 20, 101, 120].map(|n| plural(Language::Romanian, n)), [Few, One, Few, Many, Few, Many]);
-        assert_eq!([1, 9, 10, 11, 21, 25].map(|n| plural(Language::Lithuanian, n)), [One, Few, Many, Many, One, Few]);
-        assert_eq!([1, 2, 10, 11, 102, 103].map(|n| plural(Language::Arabic, n)), [One, Few, Few, Many, Many, Few]);
-        assert_eq!(lookup(Language::Russian, "{count} followers|few"), Some("{count} подписчика"));
+        assert_eq!(
+            [0, 1, 2].map(|n| plural(Language::English, n)),
+            [Many, One, Many]
+        );
+        assert_eq!(
+            [0, 1, 2].map(|n| plural(Language::Brazilian, n)),
+            [One, One, Many]
+        );
+        assert_eq!(
+            [1, 2, 4, 5, 22].map(|n| plural(Language::Czech, n)),
+            [One, Few, Few, Many, Many]
+        );
+        assert_eq!(
+            [0, 1, 19, 20, 101, 120].map(|n| plural(Language::Romanian, n)),
+            [Few, One, Few, Many, Few, Many]
+        );
+        assert_eq!(
+            [1, 9, 10, 11, 21, 25].map(|n| plural(Language::Lithuanian, n)),
+            [One, Few, Many, Many, One, Few]
+        );
+        assert_eq!(
+            [1, 2, 10, 11, 102, 103].map(|n| plural(Language::Arabic, n)),
+            [One, Few, Few, Many, Many, Few]
+        );
+        assert_eq!(
+            lookup(Language::Russian, "{count} followers|few"),
+            Some("{count} подписчика")
+        );
     }
 
     /// A file saved in the wrong encoding has question marks where its letters were.
@@ -500,7 +607,9 @@ mod tests {
         for language in Language::ALL {
             for (key, text) in catalog(language).into_iter().flatten() {
                 let letters: Vec<char> = text.chars().collect();
-                let lost = letters.windows(2).any(|w| w[0] == '?' && (w[1] == '?' || w[1].is_alphabetic()));
+                let lost = letters
+                    .windows(2)
+                    .any(|w| w[0] == '?' && (w[1] == '?' || w[1].is_alphabetic()));
                 assert!(!lost, "{language:?} {key:?}: {text:?}");
             }
         }
@@ -515,7 +624,10 @@ mod tests {
             }
             let map = catalog(language).expect("catalog");
             assert!(map.len() > 100, "{language:?} catalog too small");
-            assert!(!map.values().any(|v| v.contains('|')), "{language:?} shows a note of a key");
+            assert!(
+                !map.values().any(|v| v.contains('|')),
+                "{language:?} shows a note of a key"
+            );
             assert_eq!(map.len(), base.len(), "{language:?} key count");
             for key in base.keys() {
                 let value = map
@@ -587,7 +699,10 @@ mod tests {
         assert_eq!(lookup(Language::German, "Settings"), Some("Einstellungen"));
         assert_eq!(lookup(Language::Spanish, "Settings"), Some("Ajustes"));
         assert_eq!(lookup(Language::Indonesian, "Settings"), Some("Pengaturan"));
-        assert_eq!(lookup(Language::Indonesian, "Now Playing"), Some("Sedang Diputar"));
+        assert_eq!(
+            lookup(Language::Indonesian, "Now Playing"),
+            Some("Sedang Diputar")
+        );
         assert_eq!(lookup(Language::French, "Settings"), Some("Réglages"));
         let map = catalog(Language::Russian).expect("catalog");
         assert_eq!(

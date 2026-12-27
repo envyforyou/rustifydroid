@@ -20,7 +20,11 @@ pub struct Checkbox<'a> {
 impl<'a> Checkbox<'a> {
     /// Creates a checkbox for `on`.
     pub fn new(on: &'a mut bool, label: &'a str) -> Self {
-        Self { on, label, width: None }
+        Self {
+            on,
+            label,
+            width: None,
+        }
     }
     /// Sets how wide the box with its label may get. A longer label wraps.
     pub fn width(mut self, width: f32) -> Self {
@@ -37,7 +41,8 @@ impl Widget for Checkbox<'_> {
             st = st.wrap((w - b - 9.0).max(40.0));
         }
         let l = ui.layout_text(self.label, &st);
-        let mut r = ui.allocate_response(vec2(b + 9.0 + l.size.x, l.size.y.max(28.0)), Sense::Click);
+        let mut r =
+            ui.allocate_response(vec2(b + 9.0 + l.size.x, l.size.y.max(28.0)), Sense::Click);
         ui.focusable(r.id);
         if r.clicked {
             *self.on = !*self.on;
@@ -50,7 +55,9 @@ impl Widget for Checkbox<'_> {
             ui.ctx.cursor = Cursor::Pointer;
         }
         let gel = PressEffect::update(ui.ctx, &r, 0.8);
-        let t = ui.ctx.animate_bool(r.id.with("on"), *self.on, Tuning::new(0.32, 0.62));
+        let t = ui
+            .ctx
+            .animate_bool(r.id.with("on"), *self.on, Tuning::new(0.32, 0.62));
         let c = Rect::from_center_size(
             vec2(r.rect.min.x + b * 0.5, r.rect.center().y),
             Vec2::splat(b * (1.0 + 0.12 * gel.amount)),
@@ -71,7 +78,11 @@ impl Widget for Checkbox<'_> {
                 p.line(p1, p1.lerp(p2, b2), 2.3, Color::WHITE);
             }
         }
-        p.text(vec2(r.rect.min.x + b + 9.0, r.rect.center().y - l.size.y * 0.5), &l, tc);
+        p.text(
+            vec2(r.rect.min.x + b + 9.0, r.rect.center().y - l.size.y * 0.5),
+            &l,
+            tc,
+        );
         ui.focus_ring(r.id, c, 7.0);
         r
     }
@@ -130,7 +141,9 @@ impl Widget for Radio<'_> {
             ui.ctx.cursor = Cursor::Pointer;
         }
         let gel = PressEffect::update(ui.ctx, &r, 0.8);
-        let t = ui.ctx.animate_bool(r.id.with("on"), self.selected, Tuning::new(0.34, 0.55));
+        let t = ui
+            .ctx
+            .animate_bool(r.id.with("on"), self.selected, Tuning::new(0.34, 0.55));
         let c = Rect::from_center_size(
             vec2(r.rect.min.x + b * 0.5, r.rect.center().y),
             Vec2::splat(b * (1.0 + 0.12 * gel.amount)),
@@ -140,7 +153,11 @@ impl Widget for Radio<'_> {
         let mut p = ui.painter();
         let dot = Rect::from_center_size(c.center(), Vec2::splat((8.5 * t).max(0.0)));
         p.fill(dot, Corner::Circular(10.0), Color::white(t.clamp(0.0, 1.0)));
-        p.text(vec2(r.rect.min.x + b + 9.0, r.rect.center().y - l.size.y * 0.5), &l, tc);
+        p.text(
+            vec2(r.rect.min.x + b + 9.0, r.rect.center().y - l.size.y * 0.5),
+            &l,
+            tc,
+        );
         ui.focus_ring(r.id, c, Corner::Capsule);
         r
     }

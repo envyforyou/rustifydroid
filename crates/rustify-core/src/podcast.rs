@@ -132,22 +132,32 @@ fn oldest_page(total: u64, offset: u64, limit: u64) -> Option<(u64, u64)> {
     if limit == 0 || offset >= total {
         return None;
     }
-    Some((total.saturating_sub(offset.saturating_add(limit)), limit.min(total - offset)))
+    Some((
+        total.saturating_sub(offset.saturating_add(limit)),
+        limit.min(total - offset),
+    ))
 }
 
 fn oldest_first(mut episodes: Vec<Episode>) -> Vec<Episode> {
-    episodes.sort_by(|a, b| match (a.release_date.is_empty(), b.release_date.is_empty()) {
-        (true, true) => std::cmp::Ordering::Equal,
-        (true, false) => std::cmp::Ordering::Greater,
-        (false, true) => std::cmp::Ordering::Less,
-        (false, false) => a.release_date.cmp(&b.release_date),
-    });
+    episodes.sort_by(
+        |a, b| match (a.release_date.is_empty(), b.release_date.is_empty()) {
+            (true, true) => std::cmp::Ordering::Equal,
+            (true, false) => std::cmp::Ordering::Greater,
+            (false, true) => std::cmp::Ordering::Less,
+            (false, false) => a.release_date.cmp(&b.release_date),
+        },
+    );
     episodes
 }
 
 /// Text with its paragraphs. Without the tags alone the sentences of two paragraphs would stick together.
 fn paragraphs(html: &str) -> String {
-    let mut s = html.replace("</p>", "\n\n").replace("</ul>", "\n").replace("</ol>", "\n").replace("</li>", "\n").replace("<li>", "• ");
+    let mut s = html
+        .replace("</p>", "\n\n")
+        .replace("</ul>", "\n")
+        .replace("</ol>", "\n")
+        .replace("</li>", "\n")
+        .replace("<li>", "• ");
     for br in ["<br>", "<br/>", "<br />"] {
         s = s.replace(br, "\n")
     }
@@ -169,32 +179,69 @@ fn paragraphs(html: &str) -> String {
 
 /// What `v` says about itself, with its paragraphs where they are known.
 fn description_of(v: &Value) -> String {
-    let said = |key: &str| v.get(key).and_then(Value::as_str).filter(|s| !s.trim().is_empty());
-    said("htmlDescription").or_else(|| said("description")).map(paragraphs).unwrap_or_default()
+    let said = |key: &str| {
+        v.get(key)
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+    };
+    said("htmlDescription")
+        .or_else(|| said("description"))
+        .map(paragraphs)
+        .unwrap_or_default()
 }
 
 const TRANSCRIPTS: &str = "https://spclient.wg.spotify.com/transcript-read-along/v2/episode/";
 
 fn parse_transcript(v: &Value) -> Transcript {
     let mut parts = Vec::new();
-    for s in v.get("section").and_then(Value::as_array).into_iter().flatten() {
+    for s in v
+        .get("section")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let start_ms = s.get("startMs").and_then(Value::as_u64).unwrap_or(0);
         let speaker = s.pointer("/title/title").and_then(Value::as_str);
-        let Some(text) = speaker.or_else(|| s.pointer("/text/sentence/text").and_then(Value::as_str)).map(str::trim).filter(|t| !t.is_empty()) else {
+        let Some(text) = speaker
+            .or_else(|| s.pointer("/text/sentence/text").and_then(Value::as_str))
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        else {
             continue;
         };
-        parts.push(Said { start_ms, text: text.into(), is_speaker: speaker.is_some() })
+        parts.push(Said {
+            start_ms,
+            text: text.into(),
+            is_speaker: speaker.is_some(),
+        })
     }
-    Transcript { by_author: v.get("creatorProvided").and_then(Value::as_bool).unwrap_or(false), parts }
+    Transcript {
+        by_author: v
+            .get("creatorProvided")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        parts,
+    }
 }
 
 /// Loads what is said in an episode from the address that came with it.
-pub async fn load_transcript(api: &crate::client::ApiClient, url: &str) -> Result<Transcript, SpotifyError> {
+pub async fn load_transcript(
+    api: &crate::client::ApiClient,
+    url: &str,
+) -> Result<Transcript, SpotifyError> {
     // The request carries the session, which nobody else may get.
     if !url.starts_with(TRANSCRIPTS) {
-        return Err(SpotifyError::Status { status: 0, body: "unknown address of a transcript".into() });
+        return Err(SpotifyError::Status {
+            status: 0,
+            body: "unknown address of a transcript".into(),
+        });
     }
-    Ok(parse_transcript(&api.get_json(&format!("{url}?format=json&maxSentenceLength=500&excludeCC=true")).await?))
+    Ok(parse_transcript(
+        &api.get_json(&format!(
+            "{url}?format=json&maxSentenceLength=500&excludeCC=true"
+        ))
+        .await?,
+    ))
 }
 
 fn parse_show(v: &Value) -> Option<Show> {
@@ -205,30 +252,57 @@ fn parse_show(v: &Value) -> Option<Show> {
     }
     let cover = obj.get("coverArt").unwrap_or(&Value::Null);
     Some(Show {
-        uri: obj.get("uri").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-        name: obj.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        uri: obj
+            .get("uri")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        name: obj
+            .get("name")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
         publisher: obj
             .pointer("/publisher/name")
             .and_then(|x| x.as_str())
             .unwrap_or("")
             .to_string(),
         description: description_of(obj),
-        rating: obj.pointer("/rating/averageRating").filter(|r| r.get("showAverage").and_then(Value::as_bool) == Some(true)).and_then(|r| {
-            Some((r.get("average")?.as_f64()? as f32, r.get("totalRatings").and_then(Value::as_u64).unwrap_or(0)))
-        }),
+        rating: obj
+            .pointer("/rating/averageRating")
+            .filter(|r| r.get("showAverage").and_then(Value::as_bool) == Some(true))
+            .and_then(|r| {
+                Some((
+                    r.get("average")?.as_f64()? as f32,
+                    r.get("totalRatings").and_then(Value::as_u64).unwrap_or(0),
+                ))
+            }),
         topics: obj
             .pointer("/topics/items")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(|t| Some((t.get("title")?.as_str()?.to_owned(), t.get("uri")?.as_str()?.to_owned())))
+            .filter_map(|t| {
+                Some((
+                    t.get("title")?.as_str()?.to_owned(),
+                    t.get("uri")?.as_str()?.to_owned(),
+                ))
+            })
             .collect(),
-        trailer: obj.pointer("/trailerV2/data").and_then(parse_episode_data).map(|mut e| {
-            // It comes without the podcast it belongs to.
-            let text = |key: &str| obj.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-            (e.show_uri, e.show_name) = (text("uri"), text("name"));
-            Box::new(e)
-        }),
+        trailer: obj
+            .pointer("/trailerV2/data")
+            .and_then(parse_episode_data)
+            .map(|mut e| {
+                // It comes without the podcast it belongs to.
+                let text = |key: &str| {
+                    obj.get(key)
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned()
+                };
+                (e.show_uri, e.show_name) = (text("uri"), text("name"));
+                Box::new(e)
+            }),
         art: image_set_from_sources(cover),
         color: deep_color(cover),
         media_type: obj
@@ -246,7 +320,10 @@ fn parse_show(v: &Value) -> Option<Show> {
 }
 
 fn parse_episode_data(data: &Value) -> Option<Episode> {
-    let typename = data.get("__typename").and_then(|x| x.as_str()).unwrap_or("");
+    let typename = data
+        .get("__typename")
+        .and_then(|x| x.as_str())
+        .unwrap_or("");
     if typename != "Episode" && typename != "Chapter" {
         return None;
     }
@@ -315,7 +392,11 @@ fn parse_episode_data(data: &Value) -> Option<Episode> {
     let is_video = media_types.iter().any(|m| m == "VIDEO");
     Some(Episode {
         uri,
-        name: data.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        name: data
+            .get("name")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
         show_uri,
         show_name,
         publisher,
@@ -336,7 +417,10 @@ fn parse_episode_data(data: &Value) -> Option<Episode> {
         playable,
         media_types,
         is_video,
-        played_ms: data.pointer("/playedState/playPositionMilliseconds").and_then(Value::as_u64).unwrap_or(0),
+        played_ms: data
+            .pointer("/playedState/playPositionMilliseconds")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
         finished: data.pointer("/playedState/state").and_then(Value::as_str) == Some("COMPLETED"),
     })
 }
@@ -367,18 +451,53 @@ pub async fn load_episode(pf: &Pathfinder, uri: &str) -> Result<Episode, Spotify
 pub async fn report(pf: &Pathfinder, sp: &crate::spclient::SpClient, uri: &str) -> Value {
     let flags = |more: Value| {
         let mut v = json!({ "uri": uri, "includeEpisodeContentRatingsV2": false });
-        v.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
+        v.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().cloned().unwrap_or_default());
         v
     };
     let said = |r: Result<Value, SpotifyError>| r.unwrap_or_else(|e| json!(e.to_string()));
-    let show = said(pf.web("queryShowMetadataV2", flags(json!({ "includeContentCapabilityTrait": false }))).await);
-    let list = said(pf.web("queryPodcastEpisodes", flags(json!({ "offset": 0, "limit": 2 }))).await);
-    let first = list.pointer("/data/podcastUnionV2/episodesV2/items/0/entity/data/uri").and_then(Value::as_str).unwrap_or("");
-    let episode = said(pf.web("getEpisodeOrChapter", json!({ "uri": first, "includeEpisodeContentRatingsV2": false })).await);
+    let show = said(
+        pf.web(
+            "queryShowMetadataV2",
+            flags(json!({ "includeContentCapabilityTrait": false })),
+        )
+        .await,
+    );
+    let list = said(
+        pf.web(
+            "queryPodcastEpisodes",
+            flags(json!({ "offset": 0, "limit": 2 })),
+        )
+        .await,
+    );
+    let first = list
+        .pointer("/data/podcastUnionV2/episodesV2/items/0/entity/data/uri")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let episode = said(
+        pf.web(
+            "getEpisodeOrChapter",
+            json!({ "uri": first, "includeEpisodeContentRatingsV2": false }),
+        )
+        .await,
+    );
     let mut transcripts = Vec::new();
-    for t in episode.pointer("/data/episodeUnionV2/transcripts/items").and_then(Value::as_array).into_iter().flatten() {
-        if let Some(url) = t.get("readAlongUrlV2").and_then(Value::as_str).filter(|u| u.starts_with("https://spclient.wg.spotify.com/transcript-read-along/v2/")) {
-            let url = format!("{url}{}format=json&maxSentenceLength=500&excludeCC=true", if url.contains('?') { '&' } else { '?' });
+    for t in episode
+        .pointer("/data/episodeUnionV2/transcripts/items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(url) = t
+            .get("readAlongUrlV2")
+            .and_then(Value::as_str)
+            .filter(|u| u.starts_with("https://spclient.wg.spotify.com/transcript-read-along/v2/"))
+        {
+            let url = format!(
+                "{url}{}format=json&maxSentenceLength=500&excludeCC=true",
+                if url.contains('?') { '&' } else { '?' }
+            );
             let text = match sp.api().get_json(&url).await {
                 Ok(v) => v.to_string().chars().take(4000).collect(),
                 Err(e) => e.to_string(),
@@ -400,11 +519,9 @@ async fn load_show_metadata(pf: &Pathfinder, uri: &str) -> Result<Show, SpotifyE
             }),
         )
         .await?;
-    parse_show(meta.get("data").unwrap_or(&Value::Null)).ok_or_else(|| {
-        SpotifyError::Status {
-            status: 200,
-            body: "queryShowMetadataV2 returned no Podcast/Audiobook".into(),
-        }
+    parse_show(meta.get("data").unwrap_or(&Value::Null)).ok_or_else(|| SpotifyError::Status {
+        status: 200,
+        body: "queryShowMetadataV2 returned no Podcast/Audiobook".into(),
     })
 }
 
@@ -511,7 +628,8 @@ pub async fn load_show_oldest(
         page.episodes = chunk.episodes;
         return Ok(page);
     }
-    let probe = load_episode_chunk(pf, uri, &page.show, 0, if offset == 0 { limit } else { 1 }).await?;
+    let probe =
+        load_episode_chunk(pf, uri, &page.show, 0, if offset == 0 { limit } else { 1 }).await?;
     page.total_episodes = probe.total_episodes;
     let Some((server_offset, take)) = oldest_page(page.total_episodes, offset, limit) else {
         return Ok(page);
@@ -522,7 +640,8 @@ pub async fn load_show_oldest(
         let chunk = load_episode_chunk(pf, uri, &page.show, server_offset, take).await?;
         oldest_first(chunk.episodes)
     };
-    page.next_offset = (offset.saturating_add(take) < page.total_episodes).then_some(offset.saturating_add(take));
+    page.next_offset =
+        (offset.saturating_add(take) < page.total_episodes).then_some(offset.saturating_add(take));
     Ok(page)
 }
 
@@ -543,7 +662,10 @@ mod tests {
     fn a_description_keeps_its_paragraphs() {
         let v = json!({"description": "One.Two", "htmlDescription": "<p>One &amp; more.</p><p>Two<br/>lines</p><ul><li>a</li><li>b</li></ul><p></p>"});
         assert_eq!(description_of(&v), "One & more.\n\nTwo\nlines\n\n• a\n• b");
-        assert_eq!(description_of(&json!({"description": "Only this", "htmlDescription": ""})), "Only this");
+        assert_eq!(
+            description_of(&json!({"description": "Only this", "htmlDescription": ""})),
+            "Only this"
+        );
     }
 
     #[test]
@@ -559,7 +681,11 @@ mod tests {
         };
         let s = show(true);
         assert_eq!((s.rating, s.topics.len()), (Some((4.87, 30)), 1));
-        assert_eq!(s.trailer.map(|t| (t.name.clone(), t.show_name.clone(), t.duration_ms)), Some(("T".into(), "A".into(), 53405)));
+        assert_eq!(
+            s.trailer
+                .map(|t| (t.name.clone(), t.show_name.clone(), t.duration_ms)),
+            Some(("T".into(), "A".into(), 53405))
+        );
         assert_eq!(show(false).rating, None);
     }
 
@@ -570,22 +696,50 @@ mod tests {
             {"startMs": 310, "text": {"sentence": {"startMs": 310, "text": "Hello."}}},
             {"startMs": 900, "musicTrack": {"uri": "spotify:track:x"}}
         ]}));
-        let said = |text: &str, is_speaker| Said { start_ms: 310, text: text.into(), is_speaker };
-        assert_eq!(t, Transcript { by_author: false, parts: vec![said("Speaker 1", true), said("Hello.", false)] });
-        let e = |url: &str| parse_episode_data(&json!({"__typename": "Episode", "uri": "spotify:episode:a", "transcripts": {"items": [{"readAlongUrlV2": url}]}})).unwrap().transcript;
+        let said = |text: &str, is_speaker| Said {
+            start_ms: 310,
+            text: text.into(),
+            is_speaker,
+        };
+        assert_eq!(
+            t,
+            Transcript {
+                by_author: false,
+                parts: vec![said("Speaker 1", true), said("Hello.", false)]
+            }
+        );
+        let e = |url: &str| {
+            parse_episode_data(&json!({"__typename": "Episode", "uri": "spotify:episode:a", "transcripts": {"items": [{"readAlongUrlV2": url}]}})).unwrap().transcript
+        };
         assert!(e("https://spclient.wg.spotify.com/transcript-read-along/v2/episode/a").is_some());
-        assert_eq!(e("https://example.com/transcript-read-along/v2/episode/a"), None, "the session goes nowhere else");
+        assert_eq!(
+            e("https://example.com/transcript-read-along/v2/episode/a"),
+            None,
+            "the session goes nowhere else"
+        );
     }
 
     #[test]
     fn an_episode_knows_how_far_it_was_played() {
         let e = |state: Value| {
-            let e = parse_episode_data(&json!({"__typename": "Episode", "uri": "spotify:episode:a", "playedState": state})).unwrap();
+            let e = parse_episode_data(
+                &json!({"__typename": "Episode", "uri": "spotify:episode:a", "playedState": state}),
+            )
+            .unwrap();
             (e.played_ms, e.finished)
         };
-        assert_eq!(e(json!({"playPositionMilliseconds": 0, "state": "NOT_STARTED"})), (0, false));
-        assert_eq!(e(json!({"playPositionMilliseconds": 61_000, "state": "IN_PROGRESS"})), (61_000, false));
-        assert_eq!(e(json!({"playPositionMilliseconds": 0, "state": "COMPLETED"})), (0, true));
+        assert_eq!(
+            e(json!({"playPositionMilliseconds": 0, "state": "NOT_STARTED"})),
+            (0, false)
+        );
+        assert_eq!(
+            e(json!({"playPositionMilliseconds": 61_000, "state": "IN_PROGRESS"})),
+            (61_000, false)
+        );
+        assert_eq!(
+            e(json!({"playPositionMilliseconds": 0, "state": "COMPLETED"})),
+            (0, true)
+        );
         assert_eq!(e(Value::Null), (0, false));
     }
 

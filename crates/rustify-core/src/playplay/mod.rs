@@ -19,8 +19,7 @@ use std::fmt;
 /// PlayPlay protocol constants accepted by the live backend.
 pub const PLAYPLAY_VERSION: i32 = 5;
 pub const PLAYPLAY_TOKEN: [u8; 16] = [
-    0x02, 0x9e, 0x6d, 0x79, 0xcf, 0xb7, 0x82, 0x0c,
-    0xa6, 0xc3, 0x59, 0x72, 0xd3, 0x3c, 0x44, 0x2a,
+    0x02, 0x9e, 0x6d, 0x79, 0xcf, 0xb7, 0x82, 0x0c, 0xa6, 0xc3, 0x59, 0x72, 0xd3, 0x3c, 0x44, 0x2a,
 ];
 
 #[derive(Debug, Clone)]
@@ -87,7 +86,9 @@ mod tests {
     fn cipher_hex(s: &str) -> Vec<u8> {
         let b = s.as_bytes();
         (0..b.len() / 2)
-            .map(|i| u8::from_str_radix(std::str::from_utf8(&b[i * 2..i * 2 + 2]).unwrap(), 16).unwrap())
+            .map(|i| {
+                u8::from_str_radix(std::str::from_utf8(&b[i * 2..i * 2 + 2]).unwrap(), 16).unwrap()
+            })
             .collect()
     }
 
@@ -144,7 +145,12 @@ mod tests {
             let end = (pos + len).min(total);
             let mut buf = original[pos..end].to_vec();
             e2.decrypt(pos as u64, &mut buf).unwrap();
-            assert_eq!(buf, whole[pos..end], "mismatch at offset {pos} len {}", end - pos);
+            assert_eq!(
+                buf,
+                whole[pos..end],
+                "mismatch at offset {pos} len {}",
+                end - pos
+            );
         }
     }
 

@@ -73,9 +73,17 @@ struct GShape {
     tint: vec4f,
 };
 
+struct BackdropBase {
+    base: f32,
+    pad0: f32,
+    pad1: f32,
+    pad2: f32,
+};
+
 @group(0) @binding(3) var<storage, read> glasses: array<Glass>;
 @group(0) @binding(4) var<storage, read> gshapes: array<GShape>;
 @group(1) @binding(0) var backdrop: texture_2d<f32>;
+@group(1) @binding(1) var<uniform> backdrop_base: BackdropBase;
 
 struct VOut {
     @builtin(position) pos: vec4f,
@@ -177,18 +185,15 @@ fn gauss(x: f32) -> f32 {
     return exp(-x * x);
 }
 
-// Levels of the whole blur chain. The texture leaves out the full size one where
-// no glass reads it, see `Level::base`.
-const MIPS: u32 = 6u;
-
 // The backdrop at level `lod` of the blur chain, on what shows through it.
+// The base offset is a uniform because GLES has no textureNumLevels.
 fn seen(uv: vec2f, lod: f32) -> vec3f {
-    let t = textureSampleLevel(backdrop, samp, uv, lod - f32(MIPS - textureNumLevels(backdrop)));
+    let t = textureSampleLevel(backdrop, samp, uv, lod - backdrop_base.base);
     return t.rgb + (1.0 - t.a) * vec3f(G.behind_r, G.behind_g, G.behind_b);
 }
 
 fn bicubic(uv: vec2f, lod: f32) -> vec3f {
-    let dim = vec2f(textureDimensions(backdrop, max(i32(lod) - i32(MIPS - textureNumLevels(backdrop)), 0)));
+    let dim = vec2f(textureDimensions(backdrop, max(i32(lod) - i32(backdrop_base.base), 0)));
     let x = uv * dim - 0.5;
     let f = fract(x);
     let i = floor(x);

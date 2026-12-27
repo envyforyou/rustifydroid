@@ -20,7 +20,27 @@ use std::time::Duration;
 /// files and keys apart from those of Rustify, and does not replace itself with a release of it.
 pub const OWN_NAME: Option<&str> = option_env!("RUSTIFY_OWN_NAME");
 
+static DATA_DIR_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Overrides the directory used for settings, session storage, and caches (called on Android
+/// during `android_main` with the app's private files directory).
+pub fn set_data_dir(dir: PathBuf) {
+    let _ = DATA_DIR_OVERRIDE.set(dir);
+}
+
 pub fn data_dir() -> PathBuf {
+    if let Some(dir) = DATA_DIR_OVERRIDE.get() {
+        return dir.clone();
+    }
+    #[cfg(target_os = "android")]
+    {
+        if let Ok(dir) = std::env::var("RUSTIFY_DATA_DIR") {
+            if !dir.is_empty() && Path::new(&dir).is_absolute() {
+                return PathBuf::from(dir);
+            }
+        }
+        return PathBuf::from(".rustify");
+    }
     #[cfg(windows)]
     {
         let local = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".into());
@@ -48,7 +68,10 @@ pub fn data_dir() -> PathBuf {
         }
         if let Ok(home) = std::env::var("HOME") {
             if !home.is_empty() {
-                return PathBuf::from(home).join(".local").join("share").join("rustify");
+                return PathBuf::from(home)
+                    .join(".local")
+                    .join("share")
+                    .join("rustify");
             }
         }
         PathBuf::from(".rustify")
@@ -173,8 +196,18 @@ impl Preferences {
         if std::mem::replace(&mut self.volume_steps, true) {
             return None;
         }
-        let power = if std::mem::replace(&mut self.volume_curve, true) { 3. } else { 1. };
-        let moved = move |old: f32| if old > 0. { (1. + 0.4 * power * old.min(1.).log10()).max(0.01) } else { 0. };
+        let power = if std::mem::replace(&mut self.volume_curve, true) {
+            3.
+        } else {
+            1.
+        };
+        let moved = move |old: f32| {
+            if old > 0. {
+                (1. + 0.4 * power * old.min(1.).log10()).max(0.01)
+            } else {
+                0.
+            }
+        };
         self.volume = moved(self.volume);
         Some(moved)
     }
@@ -182,8 +215,15 @@ impl Preferences {
     /// Notes one audio file. `false` when it is known, or a folder has it anyway. The scan of a
     /// folder passes over links.
     pub fn add_local_file(&mut self, path: &Path) -> bool {
-        let known = !path.is_symlink() && self.local_folders.iter().any(|f| within(path, Path::new(f)))
-            || self.local_files.iter().any(|f| same_path(Path::new(f), path));
+        let known = !path.is_symlink()
+            && self
+                .local_folders
+                .iter()
+                .any(|f| within(path, Path::new(f)))
+            || self
+                .local_files
+                .iter()
+                .any(|f| same_path(Path::new(f), path));
         if !known {
             self.local_files.push(path.to_string_lossy().into_owned())
         }
@@ -192,8 +232,12 @@ impl Preferences {
 
     /// Notes a folder, which takes over the single files in it.
     pub fn add_local_folder(&mut self, path: String) -> bool {
-        self.local_files.retain(|f| !within(Path::new(f), Path::new(&path)) || Path::new(f).is_symlink());
-        let known = self.local_folders.iter().any(|x| same_path(Path::new(x), Path::new(&path)));
+        self.local_files
+            .retain(|f| !within(Path::new(f), Path::new(&path)) || Path::new(f).is_symlink());
+        let known = self
+            .local_folders
+            .iter()
+            .any(|x| same_path(Path::new(x), Path::new(&path)));
         if !known {
             self.local_folders.push(path)
         }
@@ -235,7 +279,12 @@ pub fn read_settings(path: &Path) -> Option<Vec<u8>> {
 
 /// Replaces a settings file in one step.
 pub fn write_settings(path: &Path, bytes: &[u8]) -> Result<(), SpotifyError> {
-    if UNREAD.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|p| p == path) {
+    if UNREAD
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|p| p == path)
+    {
         return Err(std::io::Error::other("the settings could not be read").into());
     }
     if let Some(parent) = path.parent() {
@@ -279,16 +328,25 @@ mod tests {
         // 20 dB below full are at 0.6 now, 60 are off the slider, and silence stays.
         for (text, wanted, others) in [
             (r#"{"volume": 0.1}"#, 0.6, [(1., 1.), (0.01, 0.2), (0., 0.)]),
-            (r#"{"volume": 0.4641589, "volume_curve": true}"#, 0.6, [(1., 1.), (0.1, 0.01), (0., 0.)]),
+            (
+                r#"{"volume": 0.4641589, "volume_curve": true}"#,
+                0.6,
+                [(1., 1.), (0.1, 0.01), (0., 0.)],
+            ),
         ] {
             let mut old: Preferences = serde_json::from_str(text).unwrap();
             let moved = old.move_volume().unwrap();
             assert!((old.volume - wanted).abs() < 1e-5, "{text}: {}", old.volume);
             for (from, to) in others {
-                assert!((moved(from) - to).abs() < 1e-5, "{text}: {from} to {}", moved(from));
+                assert!(
+                    (moved(from) - to).abs() < 1e-5,
+                    "{text}: {from} to {}",
+                    moved(from)
+                );
             }
             assert!(old.move_volume().is_none() && (old.volume - wanted).abs() < 1e-5);
-            let mut again: Preferences = serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
+            let mut again: Preferences =
+                serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
             assert!(again.move_volume().is_none());
         }
         assert!(Preferences::default().move_volume().is_none());
@@ -326,7 +384,10 @@ mod tests {
         }
         let mut prefs = Preferences::default();
         assert!(prefs.add_local_file(&dir.join("Rock").join("One.mp3")));
-        assert_eq!(prefs.add_local_file(&dir.join("rock").join("One.mp3")), another);
+        assert_eq!(
+            prefs.add_local_file(&dir.join("rock").join("One.mp3")),
+            another
+        );
         assert!(prefs.add_local_folder(path("rock")));
         assert_eq!(prefs.local_files.len(), another as usize);
         assert!(!prefs.add_local_file(&dir.join("Rock").join("One.mp3")));
@@ -381,7 +442,10 @@ mod tests {
         // Reading a folder fails on every system, and not because nothing is there.
         fs::remove_file(&path).unwrap();
         fs::create_dir(&path).unwrap();
-        assert_eq!(load_preferences_from(&path).volume, Preferences::default().volume);
+        assert_eq!(
+            load_preferences_from(&path).volume,
+            Preferences::default().volume
+        );
         // The file can be read again, but what is in memory did not come from it.
         fs::remove_dir(&path).unwrap();
         fs::write(&path, "kept").unwrap();

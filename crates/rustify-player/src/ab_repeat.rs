@@ -6,7 +6,10 @@ pub enum AbRepeat {
     #[default]
     Off,
     Start(u64),
-    Active { start_ms: u64, end_ms: u64 },
+    Active {
+        start_ms: u64,
+        end_ms: u64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,13 +25,21 @@ impl AbRepeat {
         let before = *self;
         match action {
             AbRepeatAction::Clear => self.clear(),
-            AbRepeatAction::SetStart if position_ms <= duration_ms.saturating_sub(MIN_AB_GAP_MS)
-                && duration_ms >= MIN_AB_GAP_MS =>
-                *self = Self::Start(position_ms),
+            AbRepeatAction::SetStart
+                if position_ms <= duration_ms.saturating_sub(MIN_AB_GAP_MS)
+                    && duration_ms >= MIN_AB_GAP_MS =>
+            {
+                *self = Self::Start(position_ms)
+            }
             AbRepeatAction::SetEnd => {
                 if let Self::Start(start_ms) = *self {
-                    if position_ms <= duration_ms && position_ms.saturating_sub(start_ms) >= MIN_AB_GAP_MS {
-                        *self = Self::Active { start_ms, end_ms: position_ms };
+                    if position_ms <= duration_ms
+                        && position_ms.saturating_sub(start_ms) >= MIN_AB_GAP_MS
+                    {
+                        *self = Self::Active {
+                            start_ms,
+                            end_ms: position_ms,
+                        };
                     }
                 }
             }
@@ -37,7 +48,9 @@ impl AbRepeat {
         *self != before
     }
 
-    pub fn clear(&mut self) { *self = Self::Off; }
+    pub fn clear(&mut self) {
+        *self = Self::Off;
+    }
 
     pub fn bounds(self) -> Option<(u64, u64)> {
         match self {
@@ -47,10 +60,19 @@ impl AbRepeat {
     }
 
     /// Loop only while playing; an EOF at B is handled before auto-advance.
-    pub fn loop_target(self, position_ms: u64, duration_ms: u64, playing: bool, finished: bool) -> Option<u64> {
+    pub fn loop_target(
+        self,
+        position_ms: u64,
+        duration_ms: u64,
+        playing: bool,
+        finished: bool,
+    ) -> Option<u64> {
         let (start, end) = self.bounds()?;
-        (playing && end <= duration_ms && end.saturating_sub(start) >= MIN_AB_GAP_MS
-            && (finished || position_ms < start || position_ms >= end)).then_some(start)
+        (playing
+            && end <= duration_ms
+            && end.saturating_sub(start) >= MIN_AB_GAP_MS
+            && (finished || position_ms < start || position_ms >= end))
+            .then_some(start)
     }
 
     /// A manual seek outside the selected span returns to A. Clear to seek elsewhere.
@@ -105,7 +127,10 @@ mod tests {
 #[ignore = "requires a local audio output (run using an isolated ALSA null sink)"]
 fn ab_repeat_synthetic_wav_output() {
     use rustify_audio::{EqShared, Player, StreamDecoder};
-    use std::{sync::Arc, time::{Duration, Instant}};
+    use std::{
+        sync::Arc,
+        time::{Duration, Instant},
+    };
 
     // Three seconds of generated mono PCM; no provider session, no external data.
     let mut bytes = b"RIFF".to_vec();
@@ -127,12 +152,15 @@ fn ab_repeat_synthetic_wav_output() {
     let path = std::env::temp_dir().join(format!("rustify-ab-repeat-{}.wav", std::process::id()));
     struct Fixture(std::path::PathBuf);
     impl Drop for Fixture {
-        fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); }
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
     }
     let fixture = Fixture(path);
     std::fs::write(&fixture.0, bytes).unwrap();
     let decoder = StreamDecoder::file(&fixture.0).unwrap();
-    let output = Player::play_decoder(decoder, 3000, None, Arc::new(EqShared::new()), 0.0, "").unwrap();
+    let output =
+        Player::play_decoder(decoder, 3000, None, Arc::new(EqShared::new()), 0.0, "").unwrap();
     output.pause();
     let mut state = AbRepeat::Off;
     assert!(state.apply(AbRepeatAction::SetStart, 200, 3000));
@@ -144,7 +172,9 @@ fn ab_repeat_synthetic_wav_output() {
     let mut loops = 0;
     while start.elapsed() < Duration::from_secs(6) && loops < 3 {
         assert!(output.stream_error().is_none());
-        if let Some(target) = state.loop_target(output.position_ms(), 3000, true, output.is_finished()) {
+        if let Some(target) =
+            state.loop_target(output.position_ms(), 3000, true, output.is_finished())
+        {
             assert_eq!(target, 200);
             output.pause();
             output.seek_ms(target).unwrap();

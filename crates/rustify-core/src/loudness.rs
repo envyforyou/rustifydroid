@@ -47,13 +47,20 @@ pub struct Loudness {
 
 impl Loudness {
     /// A song of today, for one that nothing is known about yet.
-    pub const TYPICAL: Self = Self { level: -8., peak: 0. };
+    pub const TYPICAL: Self = Self {
+        level: -8.,
+        peak: 0.,
+    };
     /// The same for a podcast.
-    pub const SPEECH: Self = Self { level: -14., peak: 0. };
+    pub const SPEECH: Self = Self {
+        level: -14.,
+        peak: 0.,
+    };
 
     /// `None` for silence and damaged numbers, which say nothing about how loud a song is.
     pub fn new(level: f32, peak: f32) -> Option<Self> {
-        ((-60. ..10.).contains(&level) && (-60. ..20.).contains(&peak)).then_some(Self { level, peak })
+        ((-60. ..10.).contains(&level) && (-60. ..20.).contains(&peak))
+            .then_some(Self { level, peak })
     }
 
     /// What to multiply the samples by. A quiet song is raised as far as its peaks leave room,
@@ -83,7 +90,10 @@ impl SongLoudness {
     /// Spotify's servers send it along with the list of audio files of a song.
     pub(crate) fn of_files(fields: &[Field<'_>]) -> Option<Self> {
         let [song, album] = [2, 3].map(|n| Loudness::parse(first_bytes(fields, n)?));
-        Some(Self { song: song.or(album)?, album })
+        Some(Self {
+            song: song.or(album)?,
+            album,
+        })
     }
 
     fn write(&self, uri: &str) -> String {
@@ -98,7 +108,13 @@ impl SongLoudness {
         let mut parts = line.split('\t');
         let uri = parts.next().filter(|uri| !uri.is_empty())?;
         let mut next = || Loudness::new(parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
-        Some((uri, Self { song: next()?, album: next() }))
+        Some((
+            uri,
+            Self {
+                song: next()?,
+                album: next(),
+            },
+        ))
     }
 }
 
@@ -120,34 +136,60 @@ pub struct Levels {
 impl Levels {
     pub(crate) fn of(dir: &Path) -> Arc<Self> {
         static OPEN: OnceLock<Mutex<HashMap<PathBuf, Arc<Levels>>>> = OnceLock::new();
-        let mut open = OPEN.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-        open.entry(dir.into()).or_insert_with(|| Arc::new(Self::read(dir.join("loudness.tsv")))).clone()
+        let mut open = OPEN
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        open.entry(dir.into())
+            .or_insert_with(|| Arc::new(Self::read(dir.join("loudness.tsv"))))
+            .clone()
     }
 
     fn read(path: PathBuf) -> Self {
-        let text = fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+        let text = fs::read(&path)
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default();
         let count = text.lines().count();
-        let lines = || text.lines().skip(if count > MOST { count - MOST / 2 } else { 0 });
+        let lines = || {
+            text.lines()
+                .skip(if count > MOST { count - MOST / 2 } else { 0 })
+        };
         if count > MOST {
             let _ = fs::write(&path, lines().map(|l| format!("{l}\n")).collect::<String>());
         }
         // What was noted last counts.
-        let known = lines().filter_map(SongLoudness::read).map(|(uri, l)| (uri.to_owned(), l)).collect();
-        Self { path, known: Mutex::new(known), serial: AtomicU64::new(0) }
+        let known = lines()
+            .filter_map(SongLoudness::read)
+            .map(|(uri, l)| (uri.to_owned(), l))
+            .collect();
+        Self {
+            path,
+            known: Mutex::new(known),
+            serial: AtomicU64::new(0),
+        }
     }
 
     pub fn get(&self, uri: &str) -> Option<SongLoudness> {
-        self.known.lock().unwrap_or_else(|e| e.into_inner()).get(uri).copied()
+        self.known
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(uri)
+            .copied()
     }
 
     pub fn note(&self, uri: &str, loudness: SongLoudness) {
         let mut known = self.known.lock().unwrap_or_else(|e| e.into_inner());
-        if uri.contains(['\t', '\n', '\r']) || known.insert(uri.into(), loudness) == Some(loudness) {
+        if uri.contains(['\t', '\n', '\r']) || known.insert(uri.into(), loudness) == Some(loudness)
+        {
             return;
         }
         self.serial.fetch_add(1, Ordering::Release);
         let _ = self.path.parent().map(fs::create_dir_all);
-        if let Ok(mut file) = fs::File::options().append(true).create(true).open(&self.path) {
+        if let Ok(mut file) = fs::File::options()
+            .append(true)
+            .create(true)
+            .open(&self.path)
+        {
             let _ = file.write_all(loudness.write(uri).as_bytes());
         }
     }
@@ -174,9 +216,15 @@ mod tests {
         field_bytes(&mut raw, 2, &[13, 128, 179, 5, 193, 21, 193, 218, 92, 63]);
         field_bytes(&mut raw, 3, &[13, 13, 245, 234, 192, 21, 27, 229, 255, 63]);
         let all = SongLoudness::of_files(&parse_fields(&raw).unwrap()).unwrap();
-        assert!(close(all.song.level, -8.356) && close(all.song.peak, 0.863), "{all:?}");
+        assert!(
+            close(all.song.level, -8.356) && close(all.song.peak, 0.863),
+            "{all:?}"
+        );
         let album = all.album.unwrap();
-        assert!(close(album.level, -7.342) && close(album.peak, 1.999), "{all:?}");
+        assert!(
+            close(album.level, -7.342) && close(album.peak, 1.999),
+            "{all:?}"
+        );
         // Only the album, nothing at all, and numbers that cannot be.
         let mut raw = Vec::new();
         field_bytes(&mut raw, 3, &[13, 13, 245, 234, 192]);
@@ -205,8 +253,17 @@ mod tests {
     fn what_is_known_outlives_the_program() {
         let dir = std::env::temp_dir().join(format!("rustify-loudness-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let song = |level| SongLoudness { song: Loudness { level, peak: -0.5 }, album: None };
-        let both = SongLoudness { album: Some(Loudness { level: -7.25, peak: 1.5 }), ..song(-9.) };
+        let song = |level| SongLoudness {
+            song: Loudness { level, peak: -0.5 },
+            album: None,
+        };
+        let both = SongLoudness {
+            album: Some(Loudness {
+                level: -7.25,
+                peak: 1.5,
+            }),
+            ..song(-9.)
+        };
         let levels = Levels::of(&dir);
         assert!(Arc::ptr_eq(&levels, &Levels::of(&dir)) && levels.get("a").is_none());
         levels.note("a", song(-5.));
@@ -217,9 +274,14 @@ mod tests {
         assert_eq!(levels.serial(), 3);
         let path = dir.join("loudness.tsv");
         let again = Levels::read(path.clone());
-        assert_eq!((again.get("a"), again.get("b")), (Some(song(-6.5)), Some(both)));
+        assert_eq!(
+            (again.get("a"), again.get("b")),
+            (Some(song(-6.5)), Some(both))
+        );
         // A cut line at the end, and far too many of them.
-        let many: String = (0..MOST + 1).map(|n| song(-7.).write(&format!("s{n}"))).collect();
+        let many: String = (0..MOST + 1)
+            .map(|n| song(-7.).write(&format!("s{n}")))
+            .collect();
         fs::write(&path, many + "cut\t-7").unwrap();
         let again = Levels::read(path.clone());
         assert!(again.get("s0").is_none() && again.get("cut").is_none());
@@ -234,7 +296,10 @@ mod tests {
         let s = crate::AuthSession::from_default().await.ok().unwrap();
         let sp = crate::SpClient::new(crate::ApiClient::from_session(&s));
         for id in ["0VjIjW4GlUZAMYd2vXMi3b", "4cOdK2wGLETKBW3PvgPWqT"] {
-            let (_, loudness) = sp.audio_files_for_track(&format!("spotify:track:{id}")).await.unwrap();
+            let (_, loudness) = sp
+                .audio_files_for_track(&format!("spotify:track:{id}"))
+                .await
+                .unwrap();
             println!("{id} {loudness:?}");
             assert!(loudness.unwrap().album.is_some());
         }

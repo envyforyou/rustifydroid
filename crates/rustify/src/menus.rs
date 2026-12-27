@@ -1,7 +1,10 @@
 use super::*;
 use actions::{PlaylistPosition as Position, RootlistPosition as Root};
 use changes::Change;
-use rust_glass::{geometry::smoothstep, widgets::popup::{place, Bubble}};
+use rust_glass::{
+    geometry::smoothstep,
+    widgets::popup::{place, Bubble},
+};
 
 pub struct MenuExit {
     at: f64,
@@ -47,7 +50,10 @@ pub enum Menu {
     /// What the page shows, and in which order.
     Sorting(Sorted),
     /// Which columns a list of songs has, or an album. `last` tells whether there is anything for the last one.
-    Columns { album: bool, last: bool },
+    Columns {
+        album: bool,
+        last: bool,
+    },
     /// The rare controls of the player.
     Controls,
     /// How fast a podcast is played.
@@ -57,7 +63,10 @@ pub enum Menu {
     /// What is hidden in this part of the sidebar, to be shown again.
     Hidden(&'static str),
     /// The menu of a profile: its gear/settings and the "more" button.
-    Profile { username: String, own: bool },
+    Profile {
+        username: String,
+        own: bool,
+    },
     /// Editing the listener's display name.
     ProfileEdit {
         username: String,
@@ -133,7 +142,10 @@ impl Menu {
         self.key() == other.key()
     }
     fn dialog(&self) -> bool {
-        matches!(self, Edit { .. } | Delete(..) | Block(..) | Clear | Logout | ProfileEdit { .. })
+        matches!(
+            self,
+            Edit { .. } | Delete(..) | Block(..) | Clear | Logout | ProfileEdit { .. }
+        )
     }
 }
 
@@ -234,10 +246,17 @@ impl Entry {
         }
     }
     fn switch(icon: Icon, label: impl Into<String>, on: bool, action: Do) -> Self {
-        Self { on, ..Self::new(icon, label, action) }
+        Self {
+            on,
+            ..Self::new(icon, label, action)
+        }
     }
     fn mark(label: impl Into<String>, on: bool, action: Do) -> Self {
-        Self { icon: on.then_some(Icon::Check), marked: true, ..Self::new(Icon::Check, label, action) }
+        Self {
+            icon: on.then_some(Icon::Check),
+            marked: true,
+            ..Self::new(Icon::Check, label, action)
+        }
     }
     fn submenu(icon: Icon, label: impl Into<String>, kind: SubKind) -> Self {
         Self {
@@ -254,7 +273,13 @@ impl Entry {
         }
     }
     fn heading(label: impl Into<String>) -> Self {
-        Self { icon: None, action: None, marked: true, heading: true, ..Self::new(Icon::Check, label, Do::Shuffle) }
+        Self {
+            icon: None,
+            action: None,
+            marked: true,
+            heading: true,
+            ..Self::new(Icon::Check, label, Do::Shuffle)
+        }
     }
     fn picture(&self) -> Self {
         Self {
@@ -306,7 +331,10 @@ impl Part {
             Self::Like => matches!(e.action, Some(Do::Change(Change::Like(..)))),
             Self::Queue => matches!(e.action, Some(Do::Queue(false))),
             Self::Radio => matches!(e.action, Some(Do::Radio(_))),
-            Self::Artist => matches!(e.submenu, Some(SubKind::Artists(_))) || matches!(&e.action, Some(Do::Open(r)) if artist(r)),
+            Self::Artist => {
+                matches!(e.submenu, Some(SubKind::Artists(_)))
+                    || matches!(&e.action, Some(Do::Open(r)) if artist(r))
+            }
             // That of an episode is its podcast.
             Self::Album => matches!(&e.action, Some(Do::Open(r)) if !artist(r)),
             Self::Credits => matches!(e.action, Some(Do::Credits(_))),
@@ -390,14 +418,22 @@ fn share_labels(uri: &str) -> [&'static str; 2] {
     if uri.starts_with("spotify:album:") {
         return [tr("Copy link"), tr("Copy embed code")];
     }
-    if uri.starts_with("spotify:artist:") { [tr("Copy link to artist"), tr("Embed artist")] } else { [tr("Copy link to song"), tr("Embed track")] }
+    if uri.starts_with("spotify:artist:") {
+        [tr("Copy link to artist"), tr("Embed artist")]
+    } else {
+        [tr("Copy link to song"), tr("Embed track")]
+    }
 }
 
 /// A small player for a page on the web, as the site of Spotify gives it.
 fn embed_code(uri: &str) -> String {
     let src = web_link(uri).replace("open.spotify.com/", "open.spotify.com/embed/");
     // An artist and a record have a list of songs there.
-    let high = if uri.starts_with("spotify:artist:") || uri.starts_with("spotify:album:") { 352 } else { 152 };
+    let high = if uri.starts_with("spotify:artist:") || uri.starts_with("spotify:album:") {
+        352
+    } else {
+        152
+    };
     format!("<iframe style=\"border-radius:12px\" src=\"{src}\" width=\"100%\" height=\"{high}\" frameborder=\"0\" allowfullscreen allow=\"autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture\" loading=\"lazy\"></iframe>")
 }
 pub fn copy(ctx: &mut Context, uri: &str) {
@@ -427,20 +463,43 @@ fn under(p: Vec2, size: Vec2, screen: Rect) -> Rect {
         vec2(p.x, above)
     } else {
         let right = p.x + GAP;
-        vec2(if right + size.x <= screen.right() { right } else { p.x - GAP - size.x }, below)
+        vec2(
+            if right + size.x <= screen.right() {
+                right
+            } else {
+                p.x - GAP - size.x
+            },
+            below,
+        )
     };
     Rect::from_min_size(at, size).clamp_inside(screen)
 }
 #[test]
 fn a_menu_of_music_leaves_the_pointer_free() {
     let screen = rect(8., 8., 1000., 700.);
-    for p in [vec2(40., 20.), vec2(990., 20.), vec2(40., 350.), vec2(990., 350.), vec2(500., 690.)] {
+    for p in [
+        vec2(40., 20.),
+        vec2(990., 20.),
+        vec2(40., 350.),
+        vec2(990., 350.),
+        vec2(500., 690.),
+    ] {
         for tall in [80., 340., 500., 690.] {
             let a = under(p, vec2(240., tall), screen);
-            assert!(!a.contains(p) && a.left() >= 8. && a.top() >= 8. && a.right() <= 1008.1 && a.bottom() <= 708.1, "{p:?} {a:?}");
+            assert!(
+                !a.contains(p)
+                    && a.left() >= 8.
+                    && a.top() >= 8.
+                    && a.right() <= 1008.1
+                    && a.bottom() <= 708.1,
+                "{p:?} {a:?}"
+            );
         }
     }
-    assert_eq!(under(vec2(40., 20.), vec2(240., 80.), screen).min, vec2(40., 24.));
+    assert_eq!(
+        under(vec2(40., 20.), vec2(240., 80.), screen).min,
+        vec2(40., 24.)
+    );
 }
 
 /// The button whose menu is open, for [`opened_from`]. Empty while there is none.
@@ -451,7 +510,9 @@ fn open_button() -> Id {
 /// that lands.
 pub fn button_stays(ctx: &mut Context, id: Id, a: Rect) -> f32 {
     let open = opened_from(ctx, a);
-    1. - ctx.animate_bool(id.with("became-menu"), open, Tuning::SNAP).clamp(0., 1.)
+    1. - ctx
+        .animate_bool(id.with("became-menu"), open, Tuning::SNAP)
+        .clamp(0., 1.)
 }
 /// Whether the menu that is open belongs to the button at `a`.
 pub fn opened_from(ctx: &mut Context, a: Rect) -> bool {
@@ -496,7 +557,11 @@ impl Desk {
     }
     /// Opens `menu` out of the button at `from`, or out of what was pressed, or at the pointer.
     pub fn popup_from(&mut self, ctx: &mut Context, menu: Menu, from: Option<Rect>) {
-        let from = if ctx.input.secondary_clicked { None } else { from.or(pressed_button(ctx)) };
+        let from = if ctx.input.secondary_clicked {
+            None
+        } else {
+            from.or(pressed_button(ctx))
+        };
         self.v.menu_anchor = from;
         ctx.set(open_button(), from.unwrap_or_default());
         self.v.menu_focus = matches!(menu, Edit { .. } | ProfileEdit { .. });
@@ -542,16 +607,35 @@ impl Desk {
     }
     fn order_rows(&self, what: &Sorted) -> Vec<OrderRow> {
         let mut rows = Vec::new();
-        let mut add = |label: &str, on: bool, pick: OrderPick, divider: bool| rows.push(OrderRow { label: label.to_owned(), on, pick, divider });
+        let mut add = |label: &str, on: bool, pick: OrderPick, divider: bool| {
+            rows.push(OrderRow {
+                label: label.to_owned(),
+                on,
+                pick,
+                divider,
+            })
+        };
         let desc = match what {
             Sorted::Songs { uri, liked, plays } => {
                 use PlaylistSort::*;
                 let now = self.playlist_sort_for(uri, *liked).key;
-                for key in [Custom, Added, Album, PlaylistSort::Artist, Plays, Duration, Title] {
+                for key in [
+                    Custom,
+                    Added,
+                    Album,
+                    PlaylistSort::Artist,
+                    Plays,
+                    Duration,
+                    Title,
+                ] {
                     if key == Custom && *liked || key == Plays && !*plays {
                         continue;
                     }
-                    let label = if key == Duration { tr("Time") } else { playlist_sort_label(key, *liked) };
+                    let label = if key == Duration {
+                        tr("Time")
+                    } else {
+                        playlist_sort_label(key, *liked)
+                    };
                     add(label, now == key, OrderPick::Songs(key), false)
                 }
                 // The order the list has by itself knows no direction.
@@ -566,7 +650,10 @@ impl Desk {
             }
             Sorted::Records => {
                 let now = self.record_order();
-                for (key, label) in [(LibrarySort::Year, tr("Release date")), (LibrarySort::Name, tr("Name"))] {
+                for (key, label) in [
+                    (LibrarySort::Year, tr("Release date")),
+                    (LibrarySort::Name, tr("Name")),
+                ] {
                     add(label, now.key == key, OrderPick::Cards(key), false)
                 }
                 Some(now.desc)
@@ -589,7 +676,16 @@ impl Desk {
                 }
                 // What comes next among equals.
                 if years && now.key != LibrarySort::Year {
-                    add(if now.key == LibrarySort::Creator { tr("Title") } else { by }, !now.by_year, OrderPick::ByYear(false), true);
+                    add(
+                        if now.key == LibrarySort::Creator {
+                            tr("Title")
+                        } else {
+                            by
+                        },
+                        !now.by_year,
+                        OrderPick::ByYear(false),
+                        true,
+                    );
                     add(tr("Year"), now.by_year, OrderPick::ByYear(true), false)
                 }
                 Some(now.desc)
@@ -636,7 +732,12 @@ impl Desk {
             Sorted::Cards(place) => {
                 let mut now = self.card_order(*place);
                 match pick {
-                    OrderPick::Cards(key) if key != now.key => now = CardOrder { by_year: now.by_year, ..CardOrder::new(key) },
+                    OrderPick::Cards(key) if key != now.key => {
+                        now = CardOrder {
+                            by_year: now.by_year,
+                            ..CardOrder::new(key)
+                        }
+                    }
                     OrderPick::ByYear(on) => now.by_year = on,
                     OrderPick::Desc(desc) => now.desc = desc,
                     _ => (),
@@ -669,11 +770,18 @@ impl Desk {
             }
         }
         let (display, avatar) = data.unwrap_or_default();
-        let name = if display.is_empty() { username.to_string() } else { display };
+        let name = if display.is_empty() {
+            username.to_string()
+        } else {
+            display
+        };
         self.popup(
             ctx,
             ProfileEdit {
-                username: username.strip_prefix("spotify:user:").unwrap_or(username).to_string(),
+                username: username
+                    .strip_prefix("spotify:user:")
+                    .unwrap_or(username)
+                    .to_string(),
                 name: name.clone(),
                 original: name,
                 avatar,
@@ -685,7 +793,11 @@ impl Desk {
     /// The symbols of a menu and what stands next to them.
     #[cfg(test)]
     pub fn symbols(&self, m: &Menu, ctx: &Context) -> Vec<(Icon, String)> {
-        self.options(m, ctx).into_iter().filter(|e| !e.marked).filter_map(|e| Some((e.icon?, e.label))).collect()
+        self.options(m, ctx)
+            .into_iter()
+            .filter(|e| !e.marked)
+            .filter_map(|e| Some((e.icon?, e.label)))
+            .collect()
     }
     fn options(&self, m: &Menu, ctx: &Context) -> Vec<Entry> {
         let mut list = Vec::new();
@@ -693,7 +805,11 @@ impl Desk {
             Create => {
                 for folder in [false, true] {
                     list.push(Entry::new(
-                        if folder { Icon::FolderPlus } else { Icon::ListPlus },
+                        if folder {
+                            Icon::FolderPlus
+                        } else {
+                            Icon::ListPlus
+                        },
                         if folder {
                             tr("New folder")
                         } else {
@@ -723,22 +839,50 @@ impl Desk {
                     (Part::Copy, true),
                 ] {
                     if let Some(by) = by.as_ref().filter(|_| part == Part::Artist) {
-                        let others: Vec<ArtistRef> = t.artists.iter().filter(|a| a.uri.starts_with("spotify:artist:") && a.uri != *by).cloned().collect();
+                        let others: Vec<ArtistRef> = t
+                            .artists
+                            .iter()
+                            .filter(|a| a.uri.starts_with("spotify:artist:") && a.uri != *by)
+                            .cloned()
+                            .collect();
                         if !others.is_empty() {
-                            list.push(Entry::submenu(Icon::Person, tr("Go to artist"), SubKind::Artists(others)))
+                            list.push(Entry::submenu(
+                                Icon::Person,
+                                tr("Go to artist"),
+                                SubKind::Artists(others),
+                            ))
                         }
                         continue;
                     }
                     if let Some(i) = all.iter().position(|e| part.is(e)) {
-                        let entry = Entry { divider, ..all.swap_remove(i) };
+                        let entry = Entry {
+                            divider,
+                            ..all.swap_remove(i)
+                        };
                         if !t.uri.starts_with("spotify:track:") {
                             list.push(entry);
                             continue;
                         }
-                        list.push(if part == Part::Share { Entry { divider, ..Entry::submenu(Icon::Share, tr("Share"), SubKind::Share(t.uri.clone())) } } else { entry });
+                        list.push(if part == Part::Share {
+                            Entry {
+                                divider,
+                                ..Entry::submenu(
+                                    Icon::Share,
+                                    tr("Share"),
+                                    SubKind::Share(t.uri.clone()),
+                                )
+                            }
+                        } else {
+                            entry
+                        });
                         if part == Part::Queue {
-                            let ignored = self.v.ignored.as_ref().is_some_and(|s| s.contains(&t.uri));
-                            let (icon, label) = if ignored { (Icon::PlusCircle, tr("Include in your taste profile")) } else { (Icon::MinusCircle, tr("Exclude from your taste profile")) };
+                            let ignored =
+                                self.v.ignored.as_ref().is_some_and(|s| s.contains(&t.uri));
+                            let (icon, label) = if ignored {
+                                (Icon::PlusCircle, tr("Include in your taste profile"))
+                            } else {
+                                (Icon::MinusCircle, tr("Exclude from your taste profile"))
+                            };
                             list.push(Entry::new(icon, label, Do::Ignore(t.uri.clone(), !ignored)))
                         }
                     }
@@ -747,28 +891,82 @@ impl Desk {
             Record(item) => {
                 let u = &item.uri;
                 let saved = self.saved(u);
-                let (icon, label) = if saved { (Icon::MinusCircle, tr("Remove from library")) } else { (Icon::PlusCircle, tr("Add to library")) };
-                list.push(Entry::new(icon, label, Do::Change(Change::Save((**item).clone(), !saved))));
+                let (icon, label) = if saved {
+                    (Icon::MinusCircle, tr("Remove from library"))
+                } else {
+                    (Icon::PlusCircle, tr("Add to library"))
+                };
+                list.push(Entry::new(
+                    icon,
+                    label,
+                    Do::Change(Change::Save((**item).clone(), !saved)),
+                ));
                 // Its songs may still be on their way, see [`Desk::menu`]. The entries wait for them.
                 let page = match self.pages.get(&Route::item(u)).map(AsRef::as_ref) {
                     Some(Page::Album(a)) => Some(a),
                     _ => None,
                 };
-                let songs: Option<Arc<[Track]>> = page.map(|a| a.tracks.iter().filter(|t| t.uri.starts_with("spotify:track:")).cloned().collect());
-                let songs = songs.filter(|s| !s.is_empty());
-                let artist = page.and_then(|a| a.artists.iter().find(|a| a.uri.starts_with("spotify:artist:"))).map(|a| a.uri.clone());
-                let queue = Entry::new(Icon::Queue, tr("Add to queue"), Do::Queue(false));
-                list.push(Entry { action: songs.clone().map(Do::QueueAll), ..queue });
-                list.push(Entry { action: artist.map(Do::Radio), ..Entry::new(Icon::Broadcast, tr("Go to artist radio"), Do::Shuffle) });
-                list.push(Entry { submenu: songs.map(SubKind::Pick), ..Entry::submenu(Icon::ListPlus, tr("Add to playlist"), SubKind::Sleep) }.divider());
-                list.push(if self.download.as_ref().is_some_and(|d| canonical_uri(&d.uri) == canonical_uri(u)) {
-                    Entry::new(Icon::Close, tr("Cancel download"), Do::DownloadCancel(u.clone()))
-                } else if self.is_downloaded(u) {
-                    Entry::new(Icon::Trash, tr("Remove download"), Do::DownloadRemove(u.clone()))
-                } else {
-                    Entry::new(Icon::DownloadCircle, tr("Download"), Do::Download(u.clone()))
+                let songs: Option<Arc<[Track]>> = page.map(|a| {
+                    a.tracks
+                        .iter()
+                        .filter(|t| t.uri.starts_with("spotify:track:"))
+                        .cloned()
+                        .collect()
                 });
-                let share = if ctx.input.modifiers.shift { Entry::new(Icon::Link, tr("Copy link"), Do::Copy(u.clone())) } else { Entry::submenu(Icon::Share, tr("Share"), SubKind::Share(u.clone())) };
+                let songs = songs.filter(|s| !s.is_empty());
+                let artist = page
+                    .and_then(|a| {
+                        a.artists
+                            .iter()
+                            .find(|a| a.uri.starts_with("spotify:artist:"))
+                    })
+                    .map(|a| a.uri.clone());
+                let queue = Entry::new(Icon::Queue, tr("Add to queue"), Do::Queue(false));
+                list.push(Entry {
+                    action: songs.clone().map(Do::QueueAll),
+                    ..queue
+                });
+                list.push(Entry {
+                    action: artist.map(Do::Radio),
+                    ..Entry::new(Icon::Broadcast, tr("Go to artist radio"), Do::Shuffle)
+                });
+                list.push(
+                    Entry {
+                        submenu: songs.map(SubKind::Pick),
+                        ..Entry::submenu(Icon::ListPlus, tr("Add to playlist"), SubKind::Sleep)
+                    }
+                    .divider(),
+                );
+                list.push(
+                    if self
+                        .download
+                        .as_ref()
+                        .is_some_and(|d| canonical_uri(&d.uri) == canonical_uri(u))
+                    {
+                        Entry::new(
+                            Icon::Close,
+                            tr("Cancel download"),
+                            Do::DownloadCancel(u.clone()),
+                        )
+                    } else if self.is_downloaded(u) {
+                        Entry::new(
+                            Icon::Trash,
+                            tr("Remove download"),
+                            Do::DownloadRemove(u.clone()),
+                        )
+                    } else {
+                        Entry::new(
+                            Icon::DownloadCircle,
+                            tr("Download"),
+                            Do::Download(u.clone()),
+                        )
+                    },
+                );
+                let share = if ctx.input.modifiers.shift {
+                    Entry::new(Icon::Link, tr("Copy link"), Do::Copy(u.clone()))
+                } else {
+                    Entry::submenu(Icon::Share, tr("Share"), SubKind::Share(u.clone()))
+                };
                 list.push(share.divider())
             }
             Song(t, src) => {
@@ -777,8 +975,14 @@ impl Desk {
                 list.push(Entry::new(Icon::Play, tr("Play"), Do::PlayTrack));
                 list.push(Entry::new(Icon::PlayNext, tr("Play next"), Do::Queue(true)));
                 // Another device keeps its own speed.
-                if rustify_player::is_speech(&track) && self.current(&track.uri) && self.remote_target().is_none() {
-                    list.push(Entry::new(Icon::Gauge, tr("Playback speed"), Do::Next(Pace)).hint(pace_label(self.audio.pace)))
+                if rustify_player::is_speech(&track)
+                    && self.current(&track.uri)
+                    && self.remote_target().is_none()
+                {
+                    list.push(
+                        Entry::new(Icon::Gauge, tr("Playback speed"), Do::Next(Pace))
+                            .hint(pace_label(self.audio.pace)),
+                    )
                 }
                 if !local {
                     list.push(
@@ -792,7 +996,11 @@ impl Desk {
                     if track.uri.starts_with("spotify:track:") {
                         let saved = self.saved(&track.uri);
                         list.push(Entry::new(
-                            if saved { Icon::Heart } else { Icon::HeartOutline },
+                            if saved {
+                                Icon::Heart
+                            } else {
+                                Icon::HeartOutline
+                            },
                             if saved {
                                 tr("Remove from Liked Songs")
                             } else {
@@ -812,13 +1020,20 @@ impl Desk {
                         tr("Add to queue"),
                         Do::Queue(false),
                     ));
+                    if cfg!(target_os = "android") && track.playable {
+                        list.push(Entry::new(
+                            Icon::FolderDown,
+                            tr("Download to…"),
+                            Do::Export {
+                                tracks: vec![track.clone()],
+                                source: String::new(),
+                                pick: true,
+                            },
+                        ));
+                    }
                 }
                 if !local && offline::can_download(&track) {
-                    if self
-                        .download
-                        .as_ref()
-                        .is_some_and(|d| d.uri == track.uri)
-                    {
+                    if self.download.as_ref().is_some_and(|d| d.uri == track.uri) {
                         list.push(Entry::new(
                             Icon::Close,
                             tr("Cancel download"),
@@ -840,15 +1055,17 @@ impl Desk {
                             Do::DownloadTrack(Box::new(track.clone())),
                         ));
                     }
-                    list.push(Entry::new(
-                        Icon::FolderDown,
-                        tr("Download to…"),
-                        Do::Export {
-                            tracks: vec![track.clone()],
-                            source: String::new(),
-                            pick: true,
-                        },
-                    ));
+                    if !cfg!(target_os = "android") {
+                        list.push(Entry::new(
+                            Icon::FolderDown,
+                            tr("Download to…"),
+                            Do::Export {
+                                tracks: vec![track.clone()],
+                                source: String::new(),
+                                pick: true,
+                            },
+                        ));
+                    }
                 }
                 let sleep =
                     Entry::submenu(Icon::Sleep, tr("Sleep timer"), SubKind::Sleep).divider();
@@ -966,7 +1183,11 @@ impl Desk {
             Artist { uri, name } => {
                 let following = self.saved(uri);
                 list.push(Entry::new(
-                    if following { Icon::PersonMinus } else { Icon::PersonPlus },
+                    if following {
+                        Icon::PersonMinus
+                    } else {
+                        Icon::PersonPlus
+                    },
                     if following {
                         tr("Unfollow")
                     } else {
@@ -1061,7 +1282,9 @@ impl Desk {
                 let route = if u.starts_with("spotify:author:") {
                     Route::Author(u.clone())
                 } else {
-                    let route = Route::link(&u).filter(|r| matches!(r, Route::Genre(_))).unwrap_or_else(|| Route::item(&u));
+                    let route = Route::link(&u)
+                        .filter(|r| matches!(r, Route::Genre(_)))
+                        .unwrap_or_else(|| Route::item(&u));
                     list.push(Entry::new(Icon::Play, tr("Play"), Do::Play(route.clone())));
                     route
                 };
@@ -1160,24 +1383,26 @@ impl Desk {
                 }
                 if matches!(m, Details(..)) {
                     if let Some(tracks) = self.export_tracks_for(&u) {
-                        list.push(Entry::new(
-                            Icon::Download,
-                            tr("Download all tracks"),
-                            Do::Export {
-                                tracks: tracks.clone(),
-                                source: u.clone(),
-                                pick: false,
-                            },
-                        ));
-                        list.push(Entry::new(
-                            Icon::FolderDown,
-                            tr("Download all to…"),
-                            Do::Export {
-                                tracks: tracks.clone(),
-                                source: u.clone(),
-                                pick: true,
-                            },
-                        ));
+                        if !cfg!(target_os = "android") {
+                            list.push(Entry::new(
+                                Icon::Download,
+                                tr("Download all tracks"),
+                                Do::Export {
+                                    tracks: tracks.clone(),
+                                    source: u.clone(),
+                                    pick: false,
+                                },
+                            ));
+                            list.push(Entry::new(
+                                Icon::FolderDown,
+                                tr("Download all to…"),
+                                Do::Export {
+                                    tracks: tracks.clone(),
+                                    source: u.clone(),
+                                    pick: true,
+                                },
+                            ));
+                        }
                         if tracks.len() > 1 {
                             list.push(Entry::new(
                                 Icon::ListCheck,
@@ -1219,23 +1444,45 @@ impl Desk {
             }
             Whole { item, own, tracks } => {
                 if !tracks.is_empty() {
-                    list.push(Entry::submenu(Icon::ListPlus, tr("Add to playlist"), SubKind::Pick(tracks.clone())))
+                    list.push(Entry::submenu(
+                        Icon::ListPlus,
+                        tr("Add to playlist"),
+                        SubKind::Pick(tracks.clone()),
+                    ))
                 }
                 if !*own {
                     let saved = self.saved(&item.uri);
-                    let (icon, label) = if saved { (Icon::Heart, tr("Undo favourite")) } else { (Icon::HeartOutline, tr("Favourite")) };
-                    list.push(Entry::new(icon, label, Do::Change(Change::Save(item.clone(), !saved))).divider())
+                    let (icon, label) = if saved {
+                        (Icon::Heart, tr("Undo favourite"))
+                    } else {
+                        (Icon::HeartOutline, tr("Favourite"))
+                    };
+                    list.push(
+                        Entry::new(icon, label, Do::Change(Change::Save(item.clone(), !saved)))
+                            .divider(),
+                    )
                 }
                 // The page has no other button for the rest. What it shows itself is left out.
                 let shares = !self.v.apple.share_folded;
                 let there = |e: &Entry| match &e.action {
-                    Some(Do::Play(_) | Do::Open(_) | Do::Change(Change::Save(..)) | Do::Download(_) | Do::DownloadRemove(_) | Do::DownloadCancel(_)) => true,
+                    Some(
+                        Do::Play(_)
+                        | Do::Open(_)
+                        | Do::Change(Change::Save(..))
+                        | Do::Download(_)
+                        | Do::DownloadRemove(_)
+                        | Do::DownloadCancel(_),
+                    ) => true,
                     Some(Do::Copy(_)) => shares,
                     _ => false,
                 };
                 let rest = self.options(&Details(item.uri.clone(), item.name.clone(), *own), ctx);
                 for (n, e) in rest.into_iter().filter(|e| !there(e)).enumerate() {
-                    list.push(if n == 0 && !list.is_empty() { e.divider() } else { e })
+                    list.push(if n == 0 && !list.is_empty() {
+                        e.divider()
+                    } else {
+                        e
+                    })
                 }
             }
             // Two orders need no menu of their own.
@@ -1250,27 +1497,45 @@ impl Desk {
                 let (all, some) = match what {
                     Sorted::Songs { liked, .. } => (tr("All songs"), !*liked),
                     Sorted::Cards(apple::Place::Albums) => (tr("All albums"), false),
-                    Sorted::Cards(_) | Sorted::Episodes(_) | Sorted::Records => (tr("All playlists"), false),
+                    Sorted::Cards(_) | Sorted::Episodes(_) | Sorted::Records => {
+                        (tr("All playlists"), false)
+                    }
                 };
                 list.push(Entry::mark(all, !loved, Do::Loved(false)));
                 if some {
                     list.push(Entry::mark(tr("Only favourites"), loved, Do::Loved(true)))
                 }
-                list.push(Entry::submenu(Icon::Decrease, tr("Sort options"), SubKind::Order(what.clone())).divider())
+                list.push(
+                    Entry::submenu(
+                        Icon::Decrease,
+                        tr("Sort options"),
+                        SubKind::Order(what.clone()),
+                    )
+                    .divider(),
+                )
             }
             Side(entry, menu) => {
                 if let Some(menu) = menu {
                     list = self.options(menu, ctx)
                 }
                 let hide = Entry::new(Icon::EyeOff, tr("Hide"), Do::Hide(entry.clone(), true));
-                list.push(if list.is_empty() { hide } else { hide.divider() })
+                list.push(if list.is_empty() {
+                    hide
+                } else {
+                    hide.divider()
+                })
             }
             Hidden(group) => {
                 if *group == "playlists" {
                     list = self.options(&Create, ctx)
                 }
                 // The last one that was hidden comes first.
-                let hidden = self.extra.side_hidden.iter().rev().filter(|h| hidden_with(group, &h.group));
+                let hidden = self
+                    .extra
+                    .side_hidden
+                    .iter()
+                    .rev()
+                    .filter(|h| hidden_with(group, &h.group));
                 for (n, h) in hidden.enumerate() {
                     // What Spotify calls it now, or our own word in the language of today.
                     let label = match self.library().iter().find(|i| i.uri == h.key) {
@@ -1279,56 +1544,120 @@ impl Desk {
                         None => tr(&h.key).to_owned(),
                     };
                     let show = Entry::new(Icon::Eye, label, Do::Hide(h.clone(), false));
-                    list.push(if n == 0 && !list.is_empty() { show.divider() } else { show })
+                    list.push(if n == 0 && !list.is_empty() {
+                        show.divider()
+                    } else {
+                        show
+                    })
                 }
             }
             Columns { album, last } => {
-                let names = if *album { ["Artist", "Plays"] } else { ["Album", "Date added"] };
+                let names = if *album {
+                    ["Artist", "Plays"]
+                } else {
+                    ["Album", "Date added"]
+                };
                 list.push(Entry::heading(tr("Columns")));
                 for (n, name) in names.into_iter().enumerate().take(1 + *last as usize) {
-                    list.push(Entry::mark(tr(name), !self.extra.song_hidden[*album as usize][n], Do::Column(*album, n)))
+                    list.push(Entry::mark(
+                        tr(name),
+                        !self.extra.song_hidden[*album as usize][n],
+                        Do::Column(*album, n),
+                    ))
                 }
             }
             Pace => {
                 let now = self.audio.pace;
                 for pace in [0.5, 0.8, 1., 1.2, 1.5, 1.8, 2., 2.5, 3.] {
-                    list.push(Entry::mark(pace_label(pace), (pace - now).abs() < 0.01, Do::Pace(pace)))
+                    list.push(Entry::mark(
+                        pace_label(pace),
+                        (pace - now).abs() < 0.01,
+                        Do::Pace(pace),
+                    ))
                 }
             }
             Controls => {
-                if self.audio.now_playing.as_ref().is_some_and(|t| t.narration.is_none()) {
+                if self
+                    .audio
+                    .now_playing
+                    .as_ref()
+                    .is_some_and(|t| t.narration.is_none())
+                {
                     list.push(Entry::new(Icon::Music, tr("Song options"), Do::SongOptions))
                 }
                 if let Some(t) = self.movable() {
                     let shift = self.extra.transpose.of(&t.uri);
                     let entry = Entry::new(Icon::Piano, tr("Key"), Do::Key);
-                    list.push(if shift == 0 { entry } else { entry.hint(transpose::signed(shift)) });
+                    list.push(if shift == 0 {
+                        entry
+                    } else {
+                        entry.hint(transpose::signed(shift))
+                    });
                     let pace = self.extra.paces.of(&t.uri);
                     let entry = Entry::new(Icon::Metronome, tr("Tempo"), Do::Tempo);
-                    list.push(if pace == 1. { entry } else { entry.hint(song_tempo::percent(pace)) })
+                    list.push(if pace == 1. {
+                        entry
+                    } else {
+                        entry.hint(song_tempo::percent(pace))
+                    })
                 }
                 // What a narrow player has no room for.
-                if self.v.apple.transport_folded && !self.v.expanded && self.audio.context_uri != rustify_core::dj::URI {
-                    if self.audio.now_playing.as_ref().is_some_and(rustify_player::is_speech) {
+                if self.v.apple.transport_folded
+                    && !self.v.expanded
+                    && self.audio.context_uri != rustify_core::dj::URI
+                {
+                    if self
+                        .audio
+                        .now_playing
+                        .as_ref()
+                        .is_some_and(rustify_player::is_speech)
+                    {
                         list.push(Entry::new(Icon::Forward, tr("Next"), Do::Skip).divider())
                     } else {
                         let (icon, label) = self.shuffle_look(true);
-                        list.push(Entry::switch(icon, label, self.audio.shuffle, Do::Shuffle).divider());
-                        let (icon, label) = if self.audio.repeat == RepeatMode::Track { (Icon::RepeatOne, tr("Repeat this song")) } else { (Icon::Repeat, tr("Repeat")) };
-                        list.push(Entry::switch(icon, label, self.audio.repeat != RepeatMode::Off, Do::Repeat))
+                        list.push(
+                            Entry::switch(icon, label, self.audio.shuffle, Do::Shuffle).divider(),
+                        );
+                        let (icon, label) = if self.audio.repeat == RepeatMode::Track {
+                            (Icon::RepeatOne, tr("Repeat this song"))
+                        } else {
+                            (Icon::Repeat, tr("Repeat"))
+                        };
+                        list.push(Entry::switch(
+                            icon,
+                            label,
+                            self.audio.repeat != RepeatMode::Off,
+                            Do::Repeat,
+                        ))
                     }
                 }
-                for (n, (icon, label, pane)) in [(Icon::TrackDetails, tr("Song details"), Pane::Details), (Icon::Connect, tr("Devices"), Pane::Connect), (Icon::Speaker, tr("Audio output"), Pane::AudioOutput)].into_iter().enumerate() {
+                for (n, (icon, label, pane)) in [
+                    (Icon::TrackDetails, tr("Song details"), Pane::Details),
+                    (Icon::Connect, tr("Devices"), Pane::Connect),
+                    (Icon::Speaker, tr("Audio output"), Pane::AudioOutput),
+                ]
+                .into_iter()
+                .enumerate()
+                {
                     let entry = Entry::switch(icon, label, self.v.pane == pane, Do::Flip(pane));
                     list.push(if n == 0 { entry.divider() } else { entry })
                 }
-                let label = if self.v.fullscreen { tr("Leave full screen") } else { tr("Full screen") };
+                let label = if self.v.fullscreen {
+                    tr("Leave full screen")
+                } else {
+                    tr("Full screen")
+                };
                 list.push(Entry::new(Icon::ArrowsOut, label, Do::FullScreen).divider());
                 if self.can_mini_player() {
                     list.push(Entry::new(Icon::MiniPlayer, tr("Mini player"), Do::Mini))
                 }
                 if self.movie.available == Some(true) {
-                    list.push(Entry::switch(Icon::Video, tr("Canvas video"), self.extra.canvas, Do::Canvas))
+                    list.push(Entry::switch(
+                        Icon::Video,
+                        tr("Canvas video"),
+                        self.extra.canvas,
+                        Do::Canvas,
+                    ))
                 }
             }
             Profile { username, own } => {
@@ -1343,23 +1672,58 @@ impl Desk {
                         Page::User(u) if u.username == *username => Some(u),
                         _ => None,
                     });
-                    let name = page.map(|u| u.display_name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| username.clone());
+                    let name = page
+                        .map(|u| u.display_name.clone())
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or_else(|| username.clone());
                     let person = self.v.people.get(username).copied().unwrap_or_default();
                     if let Some(u) = page {
-                        let uri = if u.uri.is_empty() { format!("spotify:user:{username}") } else { u.uri.clone() };
-                        let (icon, label) = if u.is_following { (Icon::PersonMinus, tr("Unfollow")) } else { (Icon::PersonPlus, tr("Follow")) };
-                        list.push(Entry::new(icon, label, Do::Change(Change::Follow(uri, !u.is_following))));
+                        let uri = if u.uri.is_empty() {
+                            format!("spotify:user:{username}")
+                        } else {
+                            u.uri.clone()
+                        };
+                        let (icon, label) = if u.is_following {
+                            (Icon::PersonMinus, tr("Unfollow"))
+                        } else {
+                            (Icon::PersonPlus, tr("Follow"))
+                        };
+                        list.push(Entry::new(
+                            icon,
+                            label,
+                            Do::Change(Change::Follow(uri, !u.is_following)),
+                        ));
                     }
                     if let Some(hidden) = person.hidden {
-                        let label = if hidden { tr("Show their activity") } else { tr("Hide their activity") };
-                        list.push(Entry::new(if hidden { Icon::Eye } else { Icon::EyeOff }, label, Do::Person(username.clone(), name.clone(), PersonChange::Hide(!hidden))));
+                        let label = if hidden {
+                            tr("Show their activity")
+                        } else {
+                            tr("Hide their activity")
+                        };
+                        list.push(Entry::new(
+                            if hidden { Icon::Eye } else { Icon::EyeOff },
+                            label,
+                            Do::Person(username.clone(), name.clone(), PersonChange::Hide(!hidden)),
+                        ));
                     }
                     list.push(if person.blocked {
-                        Entry::new(Icon::Ban, tr("Unblock"), Do::Person(username.clone(), name, PersonChange::Block(false)))
+                        Entry::new(
+                            Icon::Ban,
+                            tr("Unblock"),
+                            Do::Person(username.clone(), name, PersonChange::Block(false)),
+                        )
                     } else {
-                        Entry::new(Icon::Ban, tr("Block"), Do::Next(Block(username.clone(), name)))
+                        Entry::new(
+                            Icon::Ban,
+                            tr("Block"),
+                            Do::Next(Block(username.clone(), name)),
+                        )
                     });
-                    list.push(Entry::new(Icon::Flag, tr("Report"), Do::OpenUrl("https://support.spotify.com/content-policy-reporting/".into())));
+                    list.push(Entry::new(
+                        Icon::Flag,
+                        tr("Report"),
+                        Do::OpenUrl("https://support.spotify.com/content-policy-reporting/".into()),
+                    ));
                 }
                 list.push(Entry::new(
                     Icon::Link,
@@ -1372,7 +1736,13 @@ impl Desk {
         list
     }
 
-    fn dismiss_menu(&mut self, ctx: &mut Context, menu: Menu, entries: Vec<Entry>, confirmed: bool) {
+    fn dismiss_menu(
+        &mut self,
+        ctx: &mut Context,
+        menu: Menu,
+        entries: Vec<Entry>,
+        confirmed: bool,
+    ) {
         if matches!(menu, Edit { .. }) {
             self.v.create_add_track = None;
         }
@@ -1395,7 +1765,10 @@ impl Desk {
     }
 
     fn menu_dims(&self, ctx: &mut Context, m: &Menu, entries: &[Entry]) -> (f32, f32, f32) {
-        let dialog = matches!(m, Edit { .. } | Delete(..) | Block(..) | Clear | ProfileEdit { .. });
+        let dialog = matches!(
+            m,
+            Edit { .. } | Delete(..) | Block(..) | Clear | ProfileEdit { .. }
+        );
         let w = if matches!(m, ProfileEdit { .. }) {
             448.
         } else if dialog {
@@ -1403,8 +1776,14 @@ impl Desk {
         } else {
             // As wide as the longest entry with what stands around it, so that none is cut off.
             let words = entries.iter().map(|e| {
-                let hint = e.hint.as_ref().map_or(0., |h| ctx.measure(h, 12.5, Weight::Medium).x + 14.);
-                ctx.measure(&e.label, MENU_TEXT, Weight::Medium).x + hint + if e.submenu.is_some() { 22. } else { 0. } + if e.on { 26. } else { 0. }
+                let hint = e
+                    .hint
+                    .as_ref()
+                    .map_or(0., |h| ctx.measure(h, 12.5, Weight::Medium).x + 14.);
+                ctx.measure(&e.label, MENU_TEXT, Weight::Medium).x
+                    + hint
+                    + if e.submenu.is_some() { 22. } else { 0. }
+                    + if e.on { 26. } else { 0. }
             });
             let need = words.fold(0., f32::max) + MENU_INDENT + 18. + 2. * MENU_PAD;
             let least = match m {
@@ -1426,7 +1805,14 @@ impl Desk {
             ProfileEdit { .. } => 330.,
             Delete(..) | Block(..) | Clear => 206.,
             // One that is empty says so.
-            _ => (content + pad * 2. + 2.).clamp(if css::apple() && !entries.is_empty() { 0. } else { 62. }, (ctx.screen.height() - 24.).max(62.)),
+            _ => (content + pad * 2. + 2.).clamp(
+                if css::apple() && !entries.is_empty() {
+                    0.
+                } else {
+                    62.
+                },
+                (ctx.screen.height() - 24.).max(62.),
+            ),
         };
         (w, h, pad)
     }
@@ -1464,25 +1850,63 @@ impl Desk {
                 } else {
                     0.
                 };
-                let labels = ["5 minutes", "10 minutes", "15 minutes", "30 minutes", "45 minutes", "1 hour", "End of track", "Turn off timer"];
-                let words = labels.map(|l| ctx.measure(tr(l), MENU_TEXT, Weight::Medium).x).into_iter().fold(0., f32::max);
-                vec2((words + MENU_INDENT + 10. + 2. * MENU_PAD).max(226.), ROW_H * rows as f32 + extra + MENU_PAD * 2. + 2.)
+                let labels = [
+                    "5 minutes",
+                    "10 minutes",
+                    "15 minutes",
+                    "30 minutes",
+                    "45 minutes",
+                    "1 hour",
+                    "End of track",
+                    "Turn off timer",
+                ];
+                let words = labels
+                    .map(|l| ctx.measure(tr(l), MENU_TEXT, Weight::Medium).x)
+                    .into_iter()
+                    .fold(0., f32::max);
+                vec2(
+                    (words + MENU_INDENT + 10. + 2. * MENU_PAD).max(226.),
+                    ROW_H * rows as f32 + extra + MENU_PAD * 2. + 2.,
+                )
             }
             Submenu::Artists(artists) => {
                 let h = ROW_H * artists.len().max(1) as f32 + MENU_PAD * 2. + 2.;
-                let none = ctx.measure(tr("No artists listed"), MENU_TEXT, Weight::Medium).x;
-                let words = artists.iter().map(|a| ctx.measure(&a.name, MENU_TEXT, Weight::Medium).x).fold(none, f32::max);
-                vec2((words + MENU_INDENT + 10. + 2. * MENU_PAD).clamp(236., 380.), h.min((ctx.screen.height() - 24.).max(120.)))
+                let none = ctx
+                    .measure(tr("No artists listed"), MENU_TEXT, Weight::Medium)
+                    .x;
+                let words = artists
+                    .iter()
+                    .map(|a| ctx.measure(&a.name, MENU_TEXT, Weight::Medium).x)
+                    .fold(none, f32::max);
+                vec2(
+                    (words + MENU_INDENT + 10. + 2. * MENU_PAD).clamp(236., 380.),
+                    h.min((ctx.screen.height() - 24.).max(120.)),
+                )
             }
             Submenu::Share(uri) => {
-                let words = share_labels(uri).map(|l| ctx.measure(l, MENU_TEXT, Weight::Medium).x).into_iter().fold(0., f32::max);
-                vec2((words + MENU_INDENT + 10. + 2. * MENU_PAD).max(200.), ROW_H * 2. + MENU_PAD * 2. + 2.)
+                let words = share_labels(uri)
+                    .map(|l| ctx.measure(l, MENU_TEXT, Weight::Medium).x)
+                    .into_iter()
+                    .fold(0., f32::max);
+                vec2(
+                    (words + MENU_INDENT + 10. + 2. * MENU_PAD).max(200.),
+                    ROW_H * 2. + MENU_PAD * 2. + 2.,
+                )
             }
             Submenu::Order(what) => {
                 let rows = self.order_rows(what);
-                let words = rows.iter().map(|r| ctx.measure(&r.label, MENU_TEXT, Weight::Medium).x).fold(0., f32::max);
-                let tall: f32 = rows.iter().map(|r| ROW_H + if r.divider { DIVIDER_H } else { 0. }).sum();
-                vec2(words + MENU_INDENT + 12. + 2. * MENU_PAD, tall + MENU_PAD * 2. + 2.)
+                let words = rows
+                    .iter()
+                    .map(|r| ctx.measure(&r.label, MENU_TEXT, Weight::Medium).x)
+                    .fold(0., f32::max);
+                let tall: f32 = rows
+                    .iter()
+                    .map(|r| ROW_H + if r.divider { DIVIDER_H } else { 0. })
+                    .sum();
+                vec2(
+                    words + MENU_INDENT + 12. + 2. * MENU_PAD,
+                    tall + MENU_PAD * 2. + 2.,
+                )
             }
             Submenu::Pick(pick) => {
                 let items = self.pick_items(pick);
@@ -1516,7 +1940,10 @@ impl Desk {
             (Submenu::Artists(a), SubKind::Artists(b)) => {
                 a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.uri == y.uri)
             }
-            (Submenu::Pick(p), SubKind::Pick(t)) => p.tracks.len() == t.len() && p.tracks.iter().zip(t.iter()).all(|(a, b)| a.uri == b.uri),
+            (Submenu::Pick(p), SubKind::Pick(t)) => {
+                p.tracks.len() == t.len()
+                    && p.tracks.iter().zip(t.iter()).all(|(a, b)| a.uri == b.uri)
+            }
             (Submenu::Order(a), SubKind::Order(b)) => a == b,
             (Submenu::Share(a), SubKind::Share(b)) => a == b,
             _ => false,
@@ -1607,7 +2034,10 @@ impl Desk {
         }
         let closing = self.v.menu_exit.is_some();
         let dialog = m.dialog();
-        let entered = |now: f64| ((now - self.v.menu_time) / motion::secs(motion::Move::Menus, 0.18)).clamp(0., 1.) as f32;
+        let entered = |now: f64| {
+            ((now - self.v.menu_time) / motion::secs(motion::Move::Menus, 0.18)).clamp(0., 1.)
+                as f32
+        };
         let appear = |t: f32| 1. - (1. - t).powi(3);
         let (t, presence) = if !dialog {
             (1., 1.)
@@ -1665,15 +2095,19 @@ impl Desk {
             ctx.interact(Id::new("block"), s, s, block, Sense::Click);
             if dialog {
                 let light = ctx.set_negative(false);
-                ctx.painter(block, s).fill(s, 0., Color::black(if light { 0.2 } else { 0.52 } * t));
+                ctx.painter(block, s)
+                    .fill(s, 0., Color::black(if light { 0.2 } else { 0.52 } * t));
                 ctx.set_negative(light);
             }
         }
         let mut submenu = self.v.submenu.take();
-        let sub_rect_now = submenu.as_ref().filter(|_| !self.v.submenu_leaves).map(|sub| {
-            let size = self.submenu_size(ctx, sub);
-            Rect::from_min_size(self.v.submenu_pos, size).clamp_inside(ctx.screen.shrink(8.))
-        });
+        let sub_rect_now = submenu
+            .as_ref()
+            .filter(|_| !self.v.submenu_leaves)
+            .map(|sub| {
+                let size = self.submenu_size(ctx, sub);
+                Rect::from_min_size(self.v.submenu_pos, size).clamp_inside(ctx.screen.shrink(8.))
+            });
         let mut close = escape;
         if ctx.input.pressed && !gone {
             if let Some(p) = ctx.input.pointer {
@@ -1693,66 +2127,73 @@ impl Desk {
         let inside = !css::apple() || ctx.input.pointer.is_some_and(|p| area.contains(p));
         let settled = !css::apple() || age >= GROWS || ctx.theme.reduce_motion;
         // Whoever went to a line meanwhile and stays there means it.
-        let went = ctx.input.pointer.is_some_and(|p| (p - self.v.menu_pos).length() > 6.);
+        let went = ctx
+            .input
+            .pointer
+            .is_some_and(|p| (p - self.v.menu_pos).length() > 6.);
         let arrives = css::apple() && settled && went && age - (ctx.dt as f64) < GROWS;
         if !settled {
             ctx.request_repaint()
         }
         let shown = picture(&entries);
         let id = Id::new(("options", self.v.menu_time.to_bits()));
-        let from = self.v.menu_anchor.map_or(PopupFrom::Point(self.v.menu_pos), PopupFrom::from);
+        let from = self
+            .v
+            .menu_anchor
+            .map_or(PopupFrom::Point(self.v.menu_pos), PopupFrom::from);
         let content = |ui: &mut Ui| {
-                if dialog && closing || close {
-                    freeze_menu(ui);
-                }
-                let a = ui.available();
-                match &mut m {
-                    Edit {
-                        uri,
-                        name,
-                        desc,
-                        folder,
-                    } => {
-                        let create = uri.is_empty();
-                        heading(
-                            ui,
-                            match (create, *folder) {
-                                (true, true) => tr("Create folder"),
-                                (true, false) => tr("Create playlist"),
-                                (false, true) => tr("Rename folder"),
-                                _ => tr("Edit playlist"),
-                            },
-                        );
-                        let r = ui.add(TextEdit::new(name).width(a.width()).hint(tr("Name")));
-                        if self.v.menu_focus {
-                            ui.ctx.set_focus(Some(r.id));
-                            self.v.menu_focus = false;
-                        }
-                        if !*folder && !create {
-                            ui.add(
-                                TextEdit::new(desc)
-                                    .width(a.width())
-                                    .rows(3)
-                                    .hint(tr("Description")),
-                            );
-                        }
-                        let valid = !name.trim().is_empty();
-                        if buttons(ui, a, if create { tr("Create") } else { tr("Save") }, Tone::Main, &mut close)
-                            && valid
-                        {
-                            selected = Some(Do::Change(if create {
-                                Change::Create(name.trim().into(), *folder)
-                            } else {
-                                Change::Edit(
-                                    uri.clone(),
-                                    name.trim().into(),
-                                    desc.trim().into(),
-                                )
-                            }))
-                        }
+            if dialog && closing || close {
+                freeze_menu(ui);
+            }
+            let a = ui.available();
+            match &mut m {
+                Edit {
+                    uri,
+                    name,
+                    desc,
+                    folder,
+                } => {
+                    let create = uri.is_empty();
+                    heading(
+                        ui,
+                        match (create, *folder) {
+                            (true, true) => tr("Create folder"),
+                            (true, false) => tr("Create playlist"),
+                            (false, true) => tr("Rename folder"),
+                            _ => tr("Edit playlist"),
+                        },
+                    );
+                    let r = ui.add(TextEdit::new(name).width(a.width()).hint(tr("Name")));
+                    if self.v.menu_focus {
+                        ui.ctx.set_focus(Some(r.id));
+                        self.v.menu_focus = false;
                     }
-                    Delete(..) | Block(..) | Clear => {
-                        let (label, body, ok) = match &m {
+                    if !*folder && !create {
+                        ui.add(
+                            TextEdit::new(desc)
+                                .width(a.width())
+                                .rows(3)
+                                .hint(tr("Description")),
+                        );
+                    }
+                    let valid = !name.trim().is_empty();
+                    if buttons(
+                        ui,
+                        a,
+                        if create { tr("Create") } else { tr("Save") },
+                        Tone::Main,
+                        &mut close,
+                    ) && valid
+                    {
+                        selected = Some(Do::Change(if create {
+                            Change::Create(name.trim().into(), *folder)
+                        } else {
+                            Change::Edit(uri.clone(), name.trim().into(), desc.trim().into())
+                        }))
+                    }
+                }
+                Delete(..) | Block(..) | Clear => {
+                    let (label, body, ok) = match &m {
                             Delete(u, n) => (
                                 tr("Remove from library?"),
                                 if u.contains(":folder:") {
@@ -1777,203 +2218,262 @@ impl Desk {
                                 tr("Clear"),
                             ),
                         };
-                        heading(ui, label);
-                        para(ui, &ellipsize(&body, if matches!(m, Block(..)) { 200 } else { 120 }));
-                        if buttons(ui, a, ok, Tone::Danger, &mut close) {
-                            match &m {
-                                Delete(u, _) => {
-                                    selected = Some(Do::Change(Change::Delete(u.clone())))
-                                }
-                                Block(u, n) => selected = Some(Do::Person(u.clone(), n.clone(), PersonChange::Block(true))),
-                                _ => self.jobs.cache(true),
+                    heading(ui, label);
+                    para(
+                        ui,
+                        &ellipsize(&body, if matches!(m, Block(..)) { 200 } else { 120 }),
+                    );
+                    if buttons(ui, a, ok, Tone::Danger, &mut close) {
+                        match &m {
+                            Delete(u, _) => selected = Some(Do::Change(Change::Delete(u.clone()))),
+                            Block(u, n) => {
+                                selected = Some(Do::Person(
+                                    u.clone(),
+                                    n.clone(),
+                                    PersonChange::Block(true),
+                                ))
                             }
-                            close = true
+                            _ => self.jobs.cache(true),
                         }
+                        close = true
                     }
-                    ProfileEdit { username, name, original, avatar, saving, error } => {
-                        let head_row = row(ui, 34.);
-                        text(
-                            ui,
-                            sub(head_row, 0., 0., head_row.width() - 40., 34.),
-                            tr("Profile details"),
-                            20.,
-                            Weight::Bold,
-                            WHITE,
-                        );
-                        if icon(
-                            ui,
-                            "profile-edit-close",
-                            sub(head_row, head_row.width() - 34., 0., 34., 34.),
-                            Icon::Close,
-                            tr("Close"),
-                            false,
-                        ) {
-                            close = true;
-                        }
-                        ui.space(8.);
-                        let body = row(ui, 144.);
-                        self.cover(ui, sub(body, 0., 6., 120., 120.), avatar, true, Icon::User);
-                        let bx = 140.;
-                        let bw = (body.width() - bx).max(120.);
-                        let input_rect = sub(body, bx, 8., bw, 46.);
-                        let r = ui.in_rect(("profile-edit-name", username.as_str()), input_rect, |ui| {
+                }
+                ProfileEdit {
+                    username,
+                    name,
+                    original,
+                    avatar,
+                    saving,
+                    error,
+                } => {
+                    let head_row = row(ui, 34.);
+                    text(
+                        ui,
+                        sub(head_row, 0., 0., head_row.width() - 40., 34.),
+                        tr("Profile details"),
+                        20.,
+                        Weight::Bold,
+                        WHITE,
+                    );
+                    if icon(
+                        ui,
+                        "profile-edit-close",
+                        sub(head_row, head_row.width() - 34., 0., 34., 34.),
+                        Icon::Close,
+                        tr("Close"),
+                        false,
+                    ) {
+                        close = true;
+                    }
+                    ui.space(8.);
+                    let body = row(ui, 144.);
+                    self.cover(ui, sub(body, 0., 6., 120., 120.), avatar, true, Icon::User);
+                    let bx = 140.;
+                    let bw = (body.width() - bx).max(120.);
+                    let input_rect = sub(body, bx, 8., bw, 46.);
+                    let r =
+                        ui.in_rect(("profile-edit-name", username.as_str()), input_rect, |ui| {
                             ui.add(TextEdit::new(name).width(bw).hint(tr("Name")))
                         });
-                        if self.v.menu_focus {
-                            ui.ctx.set_focus(Some(r.id));
-                            self.v.menu_focus = false;
-                        }
-                        let valid = !name.trim().is_empty()
-                            && name.trim() != original.as_str()
-                            && !*saving
-                            && !close;
-                        let sw = button_width(ui, tr("Save"), 14., 32., 92.).max(button_width(ui, tr("Saving…"), 14., 32., 92.)).min(bw);
-                        let save_rect = sub(body, bx + bw - sw, 66., sw, 36.);
-                        let old = ui.enabled;
-                        ui.enabled = old && valid;
-                        let label = if *saving { tr("Saving…") } else { tr("Save") };
-                        let save = pill(ui, "profile-edit-save", save_rect, label, None, false);
-                        ui.enabled = old;
-                        if save && valid {
-                            *saving = true;
-                            *error = false;
-                            self.jobs
-                                .set_profile_name(username.clone(), name.trim().to_string());
-                            ui.ctx.request_repaint();
-                        }
-                        if *error {
-                            let l = ui.layout_text(tr("Couldn’t update profile. Try again."), &TextStyle::new(12.5).wrap(bw));
-                            ui.painter().text(vec2(body.left() + bx, body.top() + 110.), &l, pink());
-                        }
-                        ui.space(10.);
-                        para(
+                    if self.v.menu_focus {
+                        ui.ctx.set_focus(Some(r.id));
+                        self.v.menu_focus = false;
+                    }
+                    let valid = !name.trim().is_empty()
+                        && name.trim() != original.as_str()
+                        && !*saving
+                        && !close;
+                    let sw = button_width(ui, tr("Save"), 14., 32., 92.)
+                        .max(button_width(ui, tr("Saving…"), 14., 32., 92.))
+                        .min(bw);
+                    let save_rect = sub(body, bx + bw - sw, 66., sw, 36.);
+                    let old = ui.enabled;
+                    ui.enabled = old && valid;
+                    let label = if *saving { tr("Saving…") } else { tr("Save") };
+                    let save = pill(ui, "profile-edit-save", save_rect, label, None, false);
+                    ui.enabled = old;
+                    if save && valid {
+                        *saving = true;
+                        *error = false;
+                        self.jobs
+                            .set_profile_name(username.clone(), name.trim().to_string());
+                        ui.ctx.request_repaint();
+                    }
+                    if *error {
+                        let l = ui.layout_text(
+                            tr("Couldn’t update profile. Try again."),
+                            &TextStyle::new(12.5).wrap(bw),
+                        );
+                        ui.painter()
+                            .text(vec2(body.left() + bx, body.top() + 110.), &l, pink());
+                    }
+                    ui.space(10.);
+                    para(
                             ui,
                             tr("By proceeding, you agree to give Spotify access to the image you choose to upload. Please make sure you have the right to upload the image."),
                         );
+                }
+                _ => {
+                    if entries.is_empty() {
+                        para(ui, tr("No editable playlists. Create one in Your Library."));
                     }
-                    _ => {
-                        if entries.is_empty() {
-                            para(ui, tr("No editable playlists. Create one in Your Library."));
-                        }
-                        let indent = if entries.iter().any(|e| e.marked || e.icon.is_some()) { MENU_INDENT } else { PLAIN_INDENT };
-                        ScrollArea::new().show(ui, |ui| {
-                            ui.spacing = 0.;
-                            for (n, entry) in entries.into_iter().enumerate() {
-                                if n > 0 && entry.divider {
-                                    let sp = row(ui, DIVIDER_H);
-                                    ui.painter().fill(
-                                        rect(sp.left() + 10., sp.center().y, sp.width() - 20., 1.),
-                                        0.,
-                                        Color::white(0.09),
-                                    );
-                                }
-                                let b = row(ui, ROW_H);
-                                if entry.heading {
-                                    text(ui, sub(b, PLAIN_INDENT, 0., b.width() - 2. * PLAIN_INDENT, b.height()), &entry.label, 13., Weight::Semibold, MUTED);
-                                    continue;
-                                }
-                                let (r, hv) = hit_line(ui, ("menu-item", n), b, &entry.label);
-                                // On a Mac the entry stays lit while its own menu is open.
-                                let held = css::apple()
-                                    && submenu.as_ref().zip(entry.submenu.as_ref()).is_some_and(|(sub, kind)| Self::same_submenu(sub, kind));
-                                let hv = if held { 1. } else if inside || ui.ctx.shows_focus(r.id) { hv } else { 0. };
-                                let down = press(ui, &r);
-                                let item = b.shrink(down * 1.5);
-                                let danger = entry.danger;
-                                let icon_color = if danger || entry.icon == Some(Icon::Heart) {
-                                    pink()
-                                } else {
-                                    MUTED.lerp(WHITE, hv)
-                                };
-                                let text_color = if danger {
-                                    pink()
-                                } else {
-                                    WHITE.lerp(MUTED, 0.08 * (1. - hv))
-                                };
-                                row_back(ui, item, hv);
-                                if let Some(icon) = entry.icon {
-                                    ui.painter().icon(
-                                        vec2(item.left() + indent * 0.5 - 1., item.center().y),
-                                        MENU_TEXT + 3.5,
-                                        icon,
-                                        icon_color,
-                                    );
-                                }
-                                let mut label_right = item.right() - 14.;
-                                if entry.submenu.is_some() {
-                                    ui.painter().icon(
-                                        vec2(item.right() - 17., item.center().y),
-                                        15.,
-                                        Icon::ChevronRight,
-                                        MUTED.lerp(WHITE, hv),
-                                    );
-                                    label_right -= 22.;
-                                }
-                                if entry.on {
-                                    ui.painter().icon(vec2(label_right - 4., item.center().y), 16., Icon::Check, WHITE);
-                                    label_right -= 26.
-                                }
-                                if let Some(hint) = &entry.hint {
-                                    let tw = ui.ctx.measure(hint, 12.5, Weight::Medium).x;
-                                    text(
-                                        ui,
-                                        rect(
-                                            label_right - tw - 4.,
-                                            item.top(),
-                                            tw + 4.,
-                                            ROW_H,
-                                        ),
-                                        hint,
-                                        12.5,
-                                        Weight::Medium,
-                                        FAINT.lerp(MUTED, hv),
-                                    );
-                                    label_right -= tw + 10.;
-                                }
+                    let indent = if entries.iter().any(|e| e.marked || e.icon.is_some()) {
+                        MENU_INDENT
+                    } else {
+                        PLAIN_INDENT
+                    };
+                    ScrollArea::new().show(ui, |ui| {
+                        ui.spacing = 0.;
+                        for (n, entry) in entries.into_iter().enumerate() {
+                            if n > 0 && entry.divider {
+                                let sp = row(ui, DIVIDER_H);
+                                ui.painter().fill(
+                                    rect(sp.left() + 10., sp.center().y, sp.width() - 20., 1.),
+                                    0.,
+                                    Color::white(0.09),
+                                );
+                            }
+                            let b = row(ui, ROW_H);
+                            if entry.heading {
                                 text(
                                     ui,
-                                    rect(
-                                        item.left() + indent,
-                                        item.top(),
-                                        (label_right - item.left() - indent).max(20.),
-                                        ROW_H,
+                                    sub(
+                                        b,
+                                        PLAIN_INDENT,
+                                        0.,
+                                        b.width() - 2. * PLAIN_INDENT,
+                                        b.height(),
                                     ),
                                     &entry.label,
-                                    MENU_TEXT,
-                                    Weight::Medium,
-                                    text_color,
+                                    13.,
+                                    Weight::Semibold,
+                                    MUTED,
                                 );
-                                // A pointer that only lies there does not argue with the keyboard, and lines
-                                // that pass under it while the menu grows open nothing.
-                                let still = ui.ctx.input.delta == Vec2::ZERO && !arrives;
-                                if r.hovered && !still && inside && settled {
-                                    if let Some(kind) = entry.submenu.clone() {
-                                        open_sub = Some((kind, b, r.id));
-                                    } else if entry.action.is_some() {
-                                        plain_hover = true;
-                                    }
-                                }
-                                if r.clicked() {
-                                    if let Some(action) = entry.action {
-                                        selected = Some(action);
-                                    } else if let Some(kind) = entry.submenu.clone() {
-                                        open_sub = Some((kind, b, r.id));
-                                    }
+                                continue;
+                            }
+                            let (r, hv) = hit_line(ui, ("menu-item", n), b, &entry.label);
+                            // On a Mac the entry stays lit while its own menu is open.
+                            let held = css::apple()
+                                && submenu
+                                    .as_ref()
+                                    .zip(entry.submenu.as_ref())
+                                    .is_some_and(|(sub, kind)| Self::same_submenu(sub, kind));
+                            let hv = if held {
+                                1.
+                            } else if inside || ui.ctx.shows_focus(r.id) {
+                                hv
+                            } else {
+                                0.
+                            };
+                            let down = press(ui, &r);
+                            let item = b.shrink(down * 1.5);
+                            let danger = entry.danger;
+                            let icon_color = if danger || entry.icon == Some(Icon::Heart) {
+                                pink()
+                            } else {
+                                MUTED.lerp(WHITE, hv)
+                            };
+                            let text_color = if danger {
+                                pink()
+                            } else {
+                                WHITE.lerp(MUTED, 0.08 * (1. - hv))
+                            };
+                            row_back(ui, item, hv);
+                            if let Some(icon) = entry.icon {
+                                ui.painter().icon(
+                                    vec2(item.left() + indent * 0.5 - 1., item.center().y),
+                                    MENU_TEXT + 3.5,
+                                    icon,
+                                    icon_color,
+                                );
+                            }
+                            let mut label_right = item.right() - 14.;
+                            if entry.submenu.is_some() {
+                                ui.painter().icon(
+                                    vec2(item.right() - 17., item.center().y),
+                                    15.,
+                                    Icon::ChevronRight,
+                                    MUTED.lerp(WHITE, hv),
+                                );
+                                label_right -= 22.;
+                            }
+                            if entry.on {
+                                ui.painter().icon(
+                                    vec2(label_right - 4., item.center().y),
+                                    16.,
+                                    Icon::Check,
+                                    WHITE,
+                                );
+                                label_right -= 26.
+                            }
+                            if let Some(hint) = &entry.hint {
+                                let tw = ui.ctx.measure(hint, 12.5, Weight::Medium).x;
+                                text(
+                                    ui,
+                                    rect(label_right - tw - 4., item.top(), tw + 4., ROW_H),
+                                    hint,
+                                    12.5,
+                                    Weight::Medium,
+                                    FAINT.lerp(MUTED, hv),
+                                );
+                                label_right -= tw + 10.;
+                            }
+                            text(
+                                ui,
+                                rect(
+                                    item.left() + indent,
+                                    item.top(),
+                                    (label_right - item.left() - indent).max(20.),
+                                    ROW_H,
+                                ),
+                                &entry.label,
+                                MENU_TEXT,
+                                Weight::Medium,
+                                text_color,
+                            );
+                            // A pointer that only lies there does not argue with the keyboard, and lines
+                            // that pass under it while the menu grows open nothing.
+                            let still = ui.ctx.input.delta == Vec2::ZERO && !arrives;
+                            if r.hovered && !still && inside && settled {
+                                if let Some(kind) = entry.submenu.clone() {
+                                    open_sub = Some((kind, b, r.id));
+                                } else if entry.action.is_some() {
+                                    plain_hover = true;
                                 }
                             }
-                        });
-                    }
+                            if r.clicked() {
+                                if let Some(action) = entry.action {
+                                    selected = Some(action);
+                                } else if let Some(kind) = entry.submenu.clone() {
+                                    open_sub = Some((kind, b, r.id));
+                                }
+                            }
+                        }
+                    });
                 }
-            };
+            }
+        };
         if dialog {
             let offset = 1. - presence;
-            Panel::new(id, area.scale_from_center(1. - 0.08 * offset, 1. - 0.12 * offset))
-                .presence(presence)
-                .order(Order::Popup)
-                .padding(pad)
-                .corner(24.)
-                .show(ctx, content)
-        } else if (Bubble { id, from, full: area, open: !closing, pad }).show(ctx, content).is_none() {
+            Panel::new(
+                id,
+                area.scale_from_center(1. - 0.08 * offset, 1. - 0.12 * offset),
+            )
+            .presence(presence)
+            .order(Order::Popup)
+            .padding(pad)
+            .corner(24.)
+            .show(ctx, content)
+        } else if (Bubble {
+            id,
+            from,
+            full: area,
+            open: !closing,
+            pad,
+        })
+        .show(ctx, content)
+        .is_none()
+        {
             self.v.menu_exit = None;
             ctx.request_repaint();
             return;
@@ -1999,8 +2499,13 @@ impl Desk {
                 };
                 self.v.submenu_pos = Self::submenu_pos(ctx, anchor, size);
                 // It comes out of the end of the line that it opens at.
-                let end = if self.v.submenu_pos.x > anchor.left() { anchor.right() - 34. } else { anchor.left() };
-                self.v.submenu_anchor = Rect::from_min_size(vec2(end, anchor.top()), vec2(34., anchor.height()));
+                let end = if self.v.submenu_pos.x > anchor.left() {
+                    anchor.right() - 34.
+                } else {
+                    anchor.left()
+                };
+                self.v.submenu_anchor =
+                    Rect::from_min_size(vec2(end, anchor.top()), vec2(34., anchor.height()));
                 self.v.submenu_leaves = false;
                 self.v.submenu_time = ctx.time;
                 self.v.submenu_from = Some(from);
@@ -2141,7 +2646,9 @@ impl Desk {
                     ctx.request_repaint()
                 }
                 Do::Hide(entry, hide) => {
-                    self.extra.side_hidden.retain(|h| (&h.group, &h.key) != (&entry.group, &entry.key));
+                    self.extra
+                        .side_hidden
+                        .retain(|h| (&h.group, &h.key) != (&entry.group, &entry.key));
                     if hide {
                         self.extra.side_hidden.push(entry)
                     }
@@ -2293,7 +2800,9 @@ impl Desk {
                     }
                 }
                 Do::EditProfile(u) => self.open_profile_edit(ctx, &u),
-                Do::Person(username, name, change) => self.jobs.change_person(username, name, change),
+                Do::Person(username, name, change) => {
+                    self.jobs.change_person(username, name, change)
+                }
                 Do::CopyProfile(u) => {
                     ctx.copy_text(profile_link(&u));
                     ctx.toast(Some(Icon::Link), tr("Link copied"))
@@ -2351,7 +2860,9 @@ impl Desk {
                     let mut open = None;
                     for (n, ar) in artists.iter().enumerate() {
                         // Two of them can have the same name.
-                        if submenu_row(ui, (n, &ar.uri), &ar.name, Some(Icon::Person), false).clicked {
+                        if submenu_row(ui, (n, &ar.uri), &ar.name, Some(Icon::Person), false)
+                            .clicked
+                        {
                             open = Some(SubAction::Do(Do::Open(Route::item(&ar.uri))));
                         }
                     }
@@ -2373,7 +2884,16 @@ impl Desk {
                 for (n, e) in self.order_rows(what).into_iter().enumerate() {
                     if e.divider {
                         let sp = row(ui, DIVIDER_H);
-                        ui.painter().fill(rect(sp.left() + MENU_INDENT, sp.center().y, sp.width() - MENU_INDENT - 11., 1.), 0., Color::white(0.09));
+                        ui.painter().fill(
+                            rect(
+                                sp.left() + MENU_INDENT,
+                                sp.center().y,
+                                sp.width() - MENU_INDENT - 11.,
+                                1.,
+                            ),
+                            0.,
+                            Color::white(0.09),
+                        );
                     }
                     if mark_row(ui, n, &e.label, e.on) {
                         return Some(SubAction::Do(Do::Order(what.clone(), e.pick)));
@@ -2389,7 +2909,10 @@ impl Desk {
                     tr("Search playlists")
                 };
                 let r = ui.in_rect("pick-search", sr, |ui| {
-                    let field = TextEdit::new(&mut pick.query).search().hint(hint).width(sr.width());
+                    let field = TextEdit::new(&mut pick.query)
+                        .search()
+                        .hint(hint)
+                        .width(sr.width());
                     // It follows the corner of the menu around it.
                     ui.add(field.corner(22. - MENU_PAD))
                 });
@@ -2420,7 +2943,8 @@ impl Desk {
                     }
                 }
                 let tracks = pick.tracks.clone();
-                let create = submenu_row(ui, "create", tr("Create playlist"), Some(Icon::Plus), false);
+                let create =
+                    submenu_row(ui, "create", tr("Create playlist"), Some(Icon::Plus), false);
                 if create.clicked {
                     return Some(SubAction::Pick(PickAction::Create(tracks)));
                 }
@@ -2523,9 +3047,17 @@ impl Desk {
                             } else {
                                 Icon::Music
                             };
-                            let ic = if is_liked { pink() } else { MUTED.lerp(WHITE, h) };
-                            ui.painter()
-                                .icon(vec2(b.left() + MENU_INDENT * 0.5 - 1., b.center().y), MENU_TEXT + 2.5, icon, ic);
+                            let ic = if is_liked {
+                                pink()
+                            } else {
+                                MUTED.lerp(WHITE, h)
+                            };
+                            ui.painter().icon(
+                                vec2(b.left() + MENU_INDENT * 0.5 - 1., b.center().y),
+                                MENU_TEXT + 2.5,
+                                icon,
+                                ic,
+                            );
                             let c = MUTED.lerp(WHITE, h);
                             text(
                                 ui,
@@ -2566,7 +3098,13 @@ enum SubAction {
 struct SubRow {
     clicked: bool,
 }
-fn submenu_row(ui: &mut Ui, key: impl std::hash::Hash, label: &str, icon: Option<Icon>, danger: bool) -> SubRow {
+fn submenu_row(
+    ui: &mut Ui,
+    key: impl std::hash::Hash,
+    label: &str,
+    icon: Option<Icon>,
+    danger: bool,
+) -> SubRow {
     let b = row(ui, ROW_H);
     let (r, h) = hit_line(ui, ("submenu-row", key), b, label);
     let down = press(ui, &r);
@@ -2574,7 +3112,12 @@ fn submenu_row(ui: &mut Ui, key: impl std::hash::Hash, label: &str, icon: Option
     let color = if danger { pink() } else { MUTED.lerp(WHITE, h) };
     row_back(ui, item, h);
     if let Some(icon) = icon {
-        ui.painter().icon(vec2(item.left() + MENU_INDENT * 0.5 - 1., item.center().y), MENU_TEXT + 3.5, icon, color);
+        ui.painter().icon(
+            vec2(item.left() + MENU_INDENT * 0.5 - 1., item.center().y),
+            MENU_TEXT + 3.5,
+            icon,
+            color,
+        );
     }
     text(
         ui,
@@ -2582,7 +3125,12 @@ fn submenu_row(ui: &mut Ui, key: impl std::hash::Hash, label: &str, icon: Option
             item,
             if icon.is_some() { MENU_INDENT } else { 14. },
             0.,
-            item.width() - if icon.is_some() { MENU_INDENT + 6. } else { 20. },
+            item.width()
+                - if icon.is_some() {
+                    MENU_INDENT + 6.
+                } else {
+                    20.
+                },
             ROW_H,
         ),
         label,
@@ -2603,9 +3151,21 @@ fn mark_row(ui: &mut Ui, n: usize, label: &str, on: bool) -> bool {
     let (r, h) = hit(ui, ("mark-row", n), b, label);
     row_back(ui, b, h);
     if on {
-        ui.painter().icon(vec2(b.left() + MENU_INDENT * 0.5 - 1., b.center().y), MENU_TEXT + 3.5, Icon::Check, WHITE)
+        ui.painter().icon(
+            vec2(b.left() + MENU_INDENT * 0.5 - 1., b.center().y),
+            MENU_TEXT + 3.5,
+            Icon::Check,
+            WHITE,
+        )
     }
-    text(ui, sub(b, MENU_INDENT, 0., b.width() - MENU_INDENT - 6., ROW_H), label, MENU_TEXT, Weight::Medium, WHITE);
+    text(
+        ui,
+        sub(b, MENU_INDENT, 0., b.width() - MENU_INDENT - 6., ROW_H),
+        label,
+        MENU_TEXT,
+        Weight::Medium,
+        WHITE,
+    );
     r.clicked()
 }
 fn submenu_label_row(ui: &mut Ui, label: &str) {
@@ -2638,7 +3198,13 @@ fn sign_out_dialog(
 ) -> Option<bool> {
     let screen = ctx.screen;
     let note = tr("Playback will stop and you’ll be signed out on this device.");
-    let note = ctx.text.layout(note, &TextStyle::new(14.).weight(Weight::Medium).wrap(450.).align(TextAlign::Center));
+    let note = ctx.text.layout(
+        note,
+        &TextStyle::new(14.)
+            .weight(Weight::Medium)
+            .wrap(450.)
+            .align(TextAlign::Center),
+    );
     let area = Rect::from_center_size(screen.center(), vec2(506., 182. + note.size.y));
     let layer = ctx.layer(Id::new("sign-out-scrim"), Order::Modal);
     ctx.interact(
@@ -2674,7 +3240,11 @@ fn sign_out_dialog(
                 Weight::Bold,
                 WHITE,
             );
-            ui.painter().text(vec2((a.center().x - note.size.x * 0.5).round(), a.top() + 42.), &note, muted_color());
+            ui.painter().text(
+                vec2((a.center().x - note.size.x * 0.5).round(), a.top() + 42.),
+                &note,
+                muted_color(),
+            );
             let w = (a.width() - 12.) * 0.5;
             let cancel = rect(a.left(), a.bottom() - 54., w, 54.);
             let confirm = cancel.translate(vec2(w + 12., 0.));
@@ -2682,7 +3252,16 @@ fn sign_out_dialog(
                 ui.ctx.set_focus(Some(ui.make_id("update-secondary")));
             }
             let cancelled = updater::update_secondary(ui, cancel, tr("Cancel"));
-            let sure = button(ui, "sign-out", confirm, tr("Sign out"), None, 17., Tone::Danger, true);
+            let sure = button(
+                ui,
+                "sign-out",
+                confirm,
+                tr("Sign out"),
+                None,
+                17.,
+                Tone::Danger,
+                true,
+            );
             if dismiss || cancelled {
                 Some(false)
             } else if sure {
@@ -2711,5 +3290,6 @@ fn buttons(ui: &mut Ui, a: Rect, ok: &str, tone: Tone, close: &mut bool) -> bool
 
 #[test]
 fn an_embedded_song_has_its_own_address() {
-    assert!(embed_code("spotify:track:abc").contains("src=\"https://open.spotify.com/embed/track/abc\""))
+    assert!(embed_code("spotify:track:abc")
+        .contains("src=\"https://open.spotify.com/embed/track/abc\""))
 }

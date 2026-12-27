@@ -24,9 +24,7 @@ fn now_ms() -> u64 {
 }
 
 async fn web(api: &ApiClient, operation: &str, variables: Value) -> Result<Value, SpotifyError> {
-    Pathfinder::new(api.clone())
-        .web(operation, variables)
-        .await
+    Pathfinder::new(api.clone()).web(operation, variables).await
 }
 
 // ---------------------------------------------------------------------------
@@ -62,13 +60,21 @@ pub async fn load_profile(api: &ApiClient) -> Result<UserProfile, SpotifyError> 
             body: "profileAttributes returned no profile".into(),
         })?;
     let mut profile = UserProfile {
-        uri: p.get("uri").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        uri: p
+            .get("uri")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
         username: p
             .get("username")
             .and_then(|x| x.as_str())
             .unwrap_or("")
             .to_string(),
-        display_name: p.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        display_name: p
+            .get("name")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
         account_id: p
             .get("accountId")
             .and_then(|x| x.as_str())
@@ -140,19 +146,11 @@ pub async fn add_to_library(
 
 /// Removes tracks/albums/artists/shows/episodes from the account library
 /// (`removeFromLibrary`). For tracks this is the real server-side Unlike.
-pub async fn remove_from_library(
-    api: &ApiClient,
-    uris: &[String],
-) -> Result<(), SpotifyError> {
+pub async fn remove_from_library(api: &ApiClient, uris: &[String]) -> Result<(), SpotifyError> {
     if uris.is_empty() {
         return Ok(());
     }
-    web(
-        api,
-        "removeFromLibrary",
-        json!({ "libraryItemUris": uris }),
-    )
-    .await?;
+    web(api, "removeFromLibrary", json!({ "libraryItemUris": uris })).await?;
     Ok(())
 }
 
@@ -196,8 +194,15 @@ pub async fn is_following_users(
         .unwrap_or_default();
     let mut out = Vec::with_capacity(users.len());
     for u in users {
-        let uri = u.get("uri").and_then(|x| x.as_str()).unwrap_or("").to_string();
-        let following = u.get("following").and_then(|x| x.as_bool()).unwrap_or(false);
+        let uri = u
+            .get("uri")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+        let following = u
+            .get("following")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(false);
         if !uri.is_empty() {
             out.push((uri, following));
         }
@@ -205,10 +210,7 @@ pub async fn is_following_users(
     Ok(out)
 }
 
-pub async fn follow_users(
-    api: &ApiClient,
-    usernames: &[String],
-) -> Result<(), SpotifyError> {
+pub async fn follow_users(api: &ApiClient, usernames: &[String]) -> Result<(), SpotifyError> {
     if usernames.is_empty() {
         return Ok(());
     }
@@ -217,10 +219,7 @@ pub async fn follow_users(
     Ok(())
 }
 
-pub async fn unfollow_users(
-    api: &ApiClient,
-    usernames: &[String],
-) -> Result<(), SpotifyError> {
+pub async fn unfollow_users(api: &ApiClient, usernames: &[String]) -> Result<(), SpotifyError> {
     if usernames.is_empty() {
         return Ok(());
     }
@@ -429,7 +428,10 @@ fn encode_folder_name(name: &str) -> String {
     let mut out = String::new();
     for b in clean.bytes() {
         if b.is_ascii_alphanumeric()
-            || matches!(b, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')')
+            || matches!(
+                b,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            )
         {
             out.push(b as char);
         } else if b == b' ' {
@@ -807,20 +809,11 @@ mod tests {
             rootlist_ref_uri("spotify:user:u:folder:abcd"),
             "spotify:start-group:abcd"
         );
-        assert_eq!(
-            rootlist_ref_uri("spotify:playlist:p"),
-            "spotify:playlist:p"
-        );
-        assert_eq!(
-            folder_hash("spotify:user:u:folder:abcd").unwrap(),
-            "abcd"
-        );
+        assert_eq!(rootlist_ref_uri("spotify:playlist:p"), "spotify:playlist:p");
+        assert_eq!(folder_hash("spotify:user:u:folder:abcd").unwrap(), "abcd");
         assert!(folder_hash("spotify:playlist:p").is_err());
         let (start, end) = folder_markers("abcd", "My  Folder  № 1");
-        assert_eq!(
-            start,
-            "spotify:start-group:abcd:My+Folder+%E2%84%96+1"
-        );
+        assert_eq!(start, "spotify:start-group:abcd:My+Folder+%E2%84%96+1");
         assert_eq!(end, "spotify:end-group:abcd");
         let mut obj = Map::new();
         apply_rootlist_position(

@@ -17,11 +17,19 @@ pub fn on_color<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui) -> R) -> R {
 }
 /// What comes out white in light windows as well.
 pub fn always_white(ctx: &Context) -> Color {
-    if ctx.negative() { Color::BLACK } else { Color::WHITE }
+    if ctx.negative() {
+        Color::BLACK
+    } else {
+        Color::WHITE
+    }
 }
 /// Of what is liked, and of what cannot be undone.
 pub fn pink() -> Color {
-    if css::apple() { accent_color() } else { PINK }
+    if css::apple() {
+        accent_color()
+    } else {
+        PINK
+    }
 }
 pub const SPOTIFY_GREEN: Color = Color::hex(0x1ed760);
 /// Buttons that delete or end something.
@@ -69,7 +77,17 @@ pub struct Look {
 }
 impl Default for Look {
     fn default() -> Self {
-        Self { blur: 28., tint: 0.22, light: 54., radius: 20., gap: 12., side: 304., row: 48., card: 155., space: 18. }
+        Self {
+            blur: 28.,
+            tint: 0.22,
+            light: 54.,
+            radius: 20.,
+            gap: 12.,
+            side: 304.,
+            row: 48.,
+            card: 155.,
+            space: 18.,
+        }
     }
 }
 impl Look {
@@ -77,8 +95,24 @@ impl Look {
     pub fn usual(skin: Skin) -> Self {
         match skin {
             Skin::Glass => Self::default(),
-            Skin::Spotify => Self { radius: 8., gap: 8., side: 320., row: 50., space: 20., ..Self::default() },
-            Skin::Apple => Self { radius: 18., gap: 10., side: 276., row: 52., card: 184., space: 21., blur: 32., ..Self::default() },
+            Skin::Spotify => Self {
+                radius: 8.,
+                gap: 8.,
+                side: 320.,
+                row: 50.,
+                space: 20.,
+                ..Self::default()
+            },
+            Skin::Apple => Self {
+                radius: 18.,
+                gap: 10.,
+                side: 276.,
+                row: 52.,
+                card: 184.,
+                space: 21.,
+                blur: 32.,
+                ..Self::default()
+            },
         }
     }
     /// With the sizes that the listener changed.
@@ -123,7 +157,12 @@ pub fn fonts(ctx: &mut Context, skin: Skin) {
     if skin == Skin::Apple && ctx.text.has_family(SYSTEM) {
         ctx.text.set_family(SYSTEM, true)
     } else {
-        ctx.text.set_families("Spotify Mix UI", "Spotify Mix UI Title", "Spotify Mix UI Cyrillic", "Spotify Mix UI Title Cyrillic")
+        ctx.text.set_families(
+            "Spotify Mix UI",
+            "Spotify Mix UI Title",
+            "Spotify Mix UI Cyrillic",
+            "Spotify Mix UI Title Cyrillic",
+        )
     }
 }
 pub fn glow(ctx: &mut Context) -> ImageId {
@@ -178,11 +217,12 @@ pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bo
     let time = (ui.ctx.time % 3600.) as f32;
     let moving = !ui.ctx.theme.reduce_motion;
     if moving && ui.ctx.input.focused {
-        ui.ctx.request_repaint_after(Duration::from_millis(if ui.ctx.quality == Quality::Low {
-            66
-        } else {
-            33
-        }));
+        ui.ctx
+            .request_repaint_after(Duration::from_millis(if ui.ctx.quality == Quality::Low {
+                66
+            } else {
+                33
+            }));
     }
     let mut p = ui.painter();
     for i in -19i32..=19 {
@@ -206,21 +246,35 @@ pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bo
                 (20. - n) * (0.026 + 0.015 * level),
             )
         };
-        let bar = Rect::from_center_size(
-            area.center() + vec2(x, 0.),
-            vec2(width, height),
-        );
+        let bar = Rect::from_center_size(area.center() + vec2(x, 0.), vec2(width, height));
         p.gradient(
             bar,
             Corner::Capsule,
-            if css::spotify() { accent_color() } else { Color::hex(0xffdbff) }.fade(alpha),
-            if css::spotify() { accent_color() } else { Color::hex(0x9670ff) }.fade(alpha),
+            if css::spotify() {
+                accent_color()
+            } else {
+                Color::hex(0xffdbff)
+            }
+            .fade(alpha),
+            if css::spotify() {
+                accent_color()
+            } else {
+                Color::hex(0x9670ff)
+            }
+            .fade(alpha),
             vec2(0.2, 1.),
         );
     }
     drop(p);
     center_snug(ui, sub(a, 0., 66., w, 38.), title, 30., Weight::Bold, WHITE);
-    center_snug(ui, sub(a, 0., 105., w, 24.), subtitle, 14., Weight::Medium, MUTED);
+    center_snug(
+        ui,
+        sub(a, 0., 105., w, 24.),
+        subtitle,
+        14.,
+        Weight::Medium,
+        MUTED,
+    );
 }
 
 pub fn row(ui: &mut Ui, h: f32) -> Rect {
@@ -263,7 +317,9 @@ pub fn text_snug(ui: &mut Ui, a: Rect, s: &str, size: f32, weight: Weight, c: Co
 }
 /// The longest of these that fits into `w`, or the last one.
 pub fn longest<'a>(ui: &mut Ui, all: &[&'a str], size: f32, w: f32) -> &'a str {
-    let fits = all.iter().find(|s| ui.ctx.measure(s, size, Weight::Regular).x <= w);
+    let fits = all
+        .iter()
+        .find(|s| ui.ctx.measure(s, size, Weight::Regular).x <= w);
     fits.or(all.last()).copied().unwrap_or("")
 }
 /// `s` cut to `w` with an ellipsis, or nothing when it fits as it is.
@@ -272,24 +328,25 @@ pub fn fitted(ui: &mut Ui, s: &str, style: &TextStyle, w: f32) -> Option<std::rc
         return None;
     }
     let id = Id::new(("fit", s, style.size.to_bits(), style.weight, w.to_bits()));
-    Some(ui
-        .ctx
-        .try_get::<std::rc::Rc<String>>(id)
-        .unwrap_or_else(|| {
-            let (mut low, mut high) = (0, s.chars().count());
-            while low < high {
-                let n = (low + high).div_ceil(2);
-                let t = format!("{}…", s.chars().take(n).collect::<String>());
-                if ui.layout_text(&t, style).size.x <= w.floor() {
-                    low = n
-                } else {
-                    high = n - 1
+    Some(
+        ui.ctx
+            .try_get::<std::rc::Rc<String>>(id)
+            .unwrap_or_else(|| {
+                let (mut low, mut high) = (0, s.chars().count());
+                while low < high {
+                    let n = (low + high).div_ceil(2);
+                    let t = format!("{}…", s.chars().take(n).collect::<String>());
+                    if ui.layout_text(&t, style).size.x <= w.floor() {
+                        low = n
+                    } else {
+                        high = n - 1
+                    }
                 }
-            }
-            let t = std::rc::Rc::new(format!("{}…", s.chars().take(low).collect::<String>()));
-            ui.ctx.set(id, t.clone());
-            t
-        }))
+                let t = std::rc::Rc::new(format!("{}…", s.chars().take(low).collect::<String>()));
+                ui.ctx.set(id, t.clone());
+                t
+            }),
+    )
 }
 /// A line of text in just this color. [`text`] and [`center`] take that of the theme for ours.
 pub fn draw_text(ui: &mut Ui, a: Rect, s: &str, size: f32, weight: Weight, c: Color, mid: bool) {
@@ -414,14 +471,24 @@ pub fn artist_links(
 /// Mint-green verified seal with a transparent check cutout (matches the badge asset).
 pub fn verified_badge(ui: &mut Ui, center: Vec2, size: f32) {
     // The pale green is not seen on a light ground.
-    let c = Color::hex(if ui.ctx.negative() { 0x2f9e4a } else { 0xc5f0c9 });
-    on_color(ui, |ui| ui.painter().icon(center, size, Icon::VerifiedBadge, c));
+    let c = Color::hex(if ui.ctx.negative() {
+        0x2f9e4a
+    } else {
+        0xc5f0c9
+    });
+    on_color(ui, |ui| {
+        ui.painter().icon(center, size, Icon::VerifiedBadge, c)
+    });
 }
 
 /// The seal of a profile, blue with a white check.
 pub fn profile_badge(ui: &mut Ui, center: Vec2, size: f32) {
     let mut p = ui.painter();
-    p.fill(Rect::from_center_size(center, Vec2::splat(size * 0.62)), Corner::Capsule, Color::WHITE);
+    p.fill(
+        Rect::from_center_size(center, Vec2::splat(size * 0.62)),
+        Corner::Capsule,
+        Color::WHITE,
+    );
     p.icon(center, size, Icon::VerifiedBadge, Color::hex(0x0d72ea));
 }
 
@@ -430,7 +497,11 @@ pub fn suggested_badge(ui: &mut Ui, cover: Rect) {
     let z = (cover.width() * 0.4).clamp(14., 30.);
     let at = cover.max - Vec2::splat(z * 0.6);
     on_color(ui, |ui| {
-        ui.painter().fill(Rect::from_center_size(at, Vec2::splat(z)), Corner::Capsule, Color::black(0.7));
+        ui.painter().fill(
+            Rect::from_center_size(at, Vec2::splat(z)),
+            Corner::Capsule,
+            Color::black(0.7),
+        );
         ui.painter().icon(at, z * 0.78, Icon::Sparkles, WHITE)
     })
 }
@@ -675,7 +746,11 @@ pub fn heading(ui: &mut Ui, s: &str) {
 }
 pub fn para(ui: &mut Ui, s: &str) {
     if !s.is_empty() {
-        ui.styled_text(s, TextStyle::new(14.).wrap(ui.available_width()), muted_color());
+        ui.styled_text(
+            s,
+            TextStyle::new(14.).wrap(ui.available_width()),
+            muted_color(),
+        );
     }
 }
 pub fn hit(ui: &mut Ui, key: impl Hash, a: Rect, label: &str) -> (Response, f32) {
@@ -756,7 +831,11 @@ pub fn card(ui: &mut Ui, key: impl Hash, a: Rect, r: f32, on: f32) {
 #[derive(Clone, Copy)]
 pub enum DownloadButton {
     Idle,
-    Active { done: usize, total: usize, canceling: bool },
+    Active {
+        done: usize,
+        total: usize,
+        canceling: bool,
+    },
     Done,
 }
 impl DownloadButton {
@@ -764,8 +843,14 @@ impl DownloadButton {
     pub fn labels(self) -> (String, String) {
         match self {
             Self::Idle => (tr("Download").to_string(), tr("Download").to_string()),
-            Self::Active { canceling: true, .. } => (tr("Canceling…").to_string(), tr("Canceling…").to_string()),
-            Self::Active { done, total, canceling: false } => {
+            Self::Active {
+                canceling: true, ..
+            } => (tr("Canceling…").to_string(), tr("Canceling…").to_string()),
+            Self::Active {
+                done,
+                total,
+                canceling: false,
+            } => {
                 let status = if total > 0 {
                     tf(
                         "Downloading {done} of {total}",
@@ -776,24 +861,47 @@ impl DownloadButton {
                 };
                 (status, tr("Cancel download").to_string())
             }
-            Self::Done => (tr("Downloaded").to_string(), tr("Remove download").to_string()),
+            Self::Done => (
+                tr("Downloaded").to_string(),
+                tr("Remove download").to_string(),
+            ),
         }
     }
 }
 /// Track and progress arc of a download ring, spinning while the total is unknown.
-pub fn download_ring(p: &mut Painter<'_>, center: Vec2, radius: f32, width: f32, progress: f32, total: usize, spin: f32, canceling: bool) {
+pub fn download_ring(
+    p: &mut Painter<'_>,
+    center: Vec2,
+    radius: f32,
+    width: f32,
+    progress: f32,
+    total: usize,
+    spin: f32,
+    canceling: bool,
+) {
     let tau = std::f32::consts::TAU;
     let track = Color::white(0.3);
     p.arc(center, radius, width, 0., tau, track, track);
     let (start, sweep) = if total > 0 {
         let cap = width / (radius - width * 0.5);
-        (-std::f32::consts::FRAC_PI_2, (progress * tau).min(tau - cap * 0.35))
+        (
+            -std::f32::consts::FRAC_PI_2,
+            (progress * tau).min(tau - cap * 0.35),
+        )
     } else {
         (spin, tau * 0.24)
     };
     if sweep > 0.002 {
         let color = SPOTIFY_GREEN.fade(if canceling { 0.45 } else { 1. });
-        p.arc(center, radius, width, start, sweep, color.lerp(Color::WHITE, 0.12), color);
+        p.arc(
+            center,
+            radius,
+            width,
+            start,
+            sweep,
+            color.lerp(Color::WHITE, 0.12),
+            color,
+        );
     }
 }
 /// Solid download circle with a down arrow, centered at `center`.
@@ -824,18 +932,23 @@ pub fn download_button(ui: &mut Ui, key: impl Hash, a: Rect, state: DownloadButt
     if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, a) {
         n.label(&label);
     }
-    let h = ui.ctx.animate_bool(id.with("hover"), r.hovered, Tuning::SNAP);
+    let h = ui
+        .ctx
+        .animate_bool(id.with("hover"), r.hovered, Tuning::SNAP);
     let d = press(ui, &r);
     ui.focus_ring(id, a, 12.);
     if r.hovered {
         tooltip(ui.ctx, r.id, r.rect, &tip);
     }
     let progress = match state {
-        DownloadButton::Active { done, total, .. } if total > 0 => {
-            ui.ctx
-                .animate(id.with("progress"), (done as f32 / total as f32).clamp(0., 1.), Tuning::SMOOTH)
-                .clamp(0., 1.)
-        }
+        DownloadButton::Active { done, total, .. } if total > 0 => ui
+            .ctx
+            .animate(
+                id.with("progress"),
+                (done as f32 / total as f32).clamp(0., 1.),
+                Tuning::SMOOTH,
+            )
+            .clamp(0., 1.),
         _ => 0.,
     };
     if matches!(state, DownloadButton::Active { .. }) {
@@ -849,16 +962,42 @@ pub fn download_button(ui: &mut Ui, key: impl Hash, a: Rect, state: DownloadButt
     let mut p = ui.painter();
     match state {
         DownloadButton::Idle => {
-            p.icon(mid, side * 0.62 * scale, Icon::DownloadCircle, muted_color().lerp(ink, h));
+            p.icon(
+                mid,
+                side * 0.62 * scale,
+                Icon::DownloadCircle,
+                muted_color().lerp(ink, h),
+            );
         }
-        DownloadButton::Active { total, canceling, .. } => {
-            download_ring(&mut p, mid, side * 0.275 * scale, side * 0.052, progress, total, spin, canceling);
+        DownloadButton::Active {
+            total, canceling, ..
+        } => {
+            download_ring(
+                &mut p,
+                mid,
+                side * 0.275 * scale,
+                side * 0.052,
+                progress,
+                total,
+                spin,
+                canceling,
+            );
             let square = side * 0.14 * scale;
-            p.fill(Rect::from_center_size(mid, Vec2::splat(square)), 1.5, ink.fade(if canceling { 0.65 } else { 1. }));
+            p.fill(
+                Rect::from_center_size(mid, Vec2::splat(square)),
+                1.5,
+                ink.fade(if canceling { 0.65 } else { 1. }),
+            );
         }
         DownloadButton::Done => {
             let radius = side * 0.30 * scale;
-            download_glyph(&mut p, mid, radius, SPOTIFY_GREEN.lerp(Color::WHITE, 0.12 * h), ink);
+            download_glyph(
+                &mut p,
+                mid,
+                radius,
+                SPOTIFY_GREEN.lerp(Color::WHITE, 0.12 * h),
+                ink,
+            );
         }
     }
     r.clicked()
@@ -876,7 +1015,10 @@ pub fn icon(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, label: &str, on: bool
         muted = c;
     }
     let c = if i == Icon::Heart { pink() } else { acc };
-    let mode = matches!(i, Icon::Shuffle | Icon::SmartShuffle | Icon::Repeat | Icon::RepeatOne);
+    let mode = matches!(
+        i,
+        Icon::Shuffle | Icon::SmartShuffle | Icon::Repeat | Icon::RepeatOne
+    );
     let mut p = ui.painter();
     if css::spotify() {
         if mode {
@@ -917,7 +1059,12 @@ pub fn icon(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, label: &str, on: bool
         _ => side * 0.56,
     };
     touch_light(&mut p, &gel, Corner::Capsule, 0.16);
-    p.icon(b.center(), size * gel.scale, i, muted.lerp(txt, h).lerp(c, t));
+    p.icon(
+        b.center(),
+        size * gel.scale,
+        i,
+        muted.lerp(txt, h).lerp(c, t),
+    );
     if r.hovered && !label.is_empty() {
         tooltip(ui.ctx, r.id, r.rect, label)
     }
@@ -951,7 +1098,11 @@ pub fn play_in(ui: &mut Ui, key: impl Hash, a: Rect, on: bool, loading: bool, pl
         .or(theme.button_active_color)
         .unwrap_or_else(ink_color)
         .fade(op);
-    let (top, bottom, fg) = if plain && css::spotify() { (text_color(), text_color(), ink_color()) } else { (top, bottom, fg) };
+    let (top, bottom, fg) = if plain && css::spotify() {
+        (text_color(), text_color(), ink_color())
+    } else {
+        (top, bottom, fg)
+    };
     let mut p = ui.painter();
     p.shadow(b, Corner::Capsule, 12., Color::black(0.28 * op));
     p.gradient(b, Corner::Capsule, top, bottom, vec2(0.25, 1.));
@@ -959,12 +1110,7 @@ pub fn play_in(ui: &mut Ui, key: impl Hash, a: Rect, on: bool, loading: bool, pl
         let icon = a.width().min(a.height()) * 0.55 * gel.scale;
         for (i, k) in [(Icon::Pause, t), (Icon::Play, 1. - t)] {
             if k > 0.01 {
-                p.icon(
-                    b.center(),
-                    icon * (0.6 + k * 0.4),
-                    i,
-                    fg.fade(k.min(1.)),
-                )
+                p.icon(b.center(), icon * (0.6 + k * 0.4), i, fg.fade(k.min(1.)))
             }
         }
     } else {
@@ -989,7 +1135,9 @@ pub enum Tone {
 }
 /// How round a button of this height is.
 pub fn button_corner(h: f32) -> Corner {
-    css::active().button_radius.map_or(Corner::Capsule, |r| Corner::Radius(r.min(h * 0.5)))
+    css::active()
+        .button_radius
+        .map_or(Corner::Capsule, |r| Corner::Radius(r.min(h * 0.5)))
 }
 /// The surface of a button: glass over the page, a fill where it lies on glass already. It swells
 /// under the finger, stretches after it and lights up where it is touched. `on` is how much of its
@@ -1002,7 +1150,11 @@ pub fn bezel(ui: &mut Ui, r: &Response, tone: Tone, on: f32) -> (PressEffect, Co
         Tone::Danger => (DANGER, DANGER, WHITE),
         Tone::Main => {
             let top = theme.button_active_bg.unwrap_or(Color::BLUE);
-            (top, theme.button_active_bg_bottom.unwrap_or(top), theme.button_active_color.unwrap_or(WHITE))
+            (
+                top,
+                theme.button_active_bg_bottom.unwrap_or(top),
+                theme.button_active_color.unwrap_or(WHITE),
+            )
         }
     };
     let corner = button_corner(gel.rect.height());
@@ -1020,16 +1172,33 @@ pub fn bezel(ui: &mut Ui, r: &Response, tone: Tone, on: f32) -> (PressEffect, Co
     let (rest, below) = plain(&gel);
     let color = |c: Color| c.lerp(WHITE, 0.14 * lit(&gel));
     let mut p = ui.painter();
-    p.gradient(gel.rect, corner, rest.lerp(color(top), on).fade(op), below.lerp(color(bottom), on).fade(op), vec2(0., 1.));
+    p.gradient(
+        gel.rect,
+        corner,
+        rest.lerp(color(top), on).fade(op),
+        below.lerp(color(bottom), on).fade(op),
+        vec2(0., 1.),
+    );
     if let Some(line) = theme.button_border.filter(|c| c.a > 0.) {
         p.stroke(gel.rect, corner, 1., line.fade(op * (1. - on)))
     }
     touch_light(&mut p, &gel, corner, 0.2);
-    (gel, theme.button_color.unwrap_or(text_color()).lerp(words, on).fade(op))
+    (
+        gel,
+        theme
+            .button_color
+            .unwrap_or(text_color())
+            .lerp(words, on)
+            .fade(op),
+    )
 }
 /// Glass in the color `c`. Over a dark page it stays the color it is.
 fn tinted(m: Material, c: Color, opacity: f32) -> Material {
-    Material { tint: Some(c.alpha(0.92 * opacity)), tint_follow: 0.25, ..rust_glass::widgets::button::tinted(m, c) }
+    Material {
+        tint: Some(c.alpha(0.92 * opacity)),
+        tint_follow: 0.25,
+        ..rust_glass::widgets::button::tinted(m, c)
+    }
 }
 /// How much brighter a button that is no glass is under the pointer and the finger.
 fn lit(gel: &PressEffect) -> f32 {
@@ -1038,8 +1207,19 @@ fn lit(gel: &PressEffect) -> f32 {
 /// The upper and lower color of a button that is neither glass nor chosen.
 fn plain(gel: &PressEffect) -> (Color, Color) {
     let (theme, lit) = (css::active(), lit(gel));
-    let Some(top) = theme.button_bg else { return (Color::white(0.13 + 0.09 * lit), Color::white(0.13 + 0.09 * lit)) };
-    let hover = |c: Color| theme.button_hover_bg.map_or(c.lerp(Color::white(c.a), 0.12 * lit), |to| c.lerp(to, lit.min(1.)));
+    let Some(top) = theme.button_bg else {
+        return (
+            Color::white(0.13 + 0.09 * lit),
+            Color::white(0.13 + 0.09 * lit),
+        );
+    };
+    let hover = |c: Color| {
+        theme
+            .button_hover_bg
+            .map_or(c.lerp(Color::white(c.a), 0.12 * lit), |to| {
+                c.lerp(to, lit.min(1.))
+            })
+    };
     (hover(top), hover(theme.button_bg_bottom.unwrap_or(top)))
 }
 /// The light under the finger on a button that is not glass.
@@ -1047,17 +1227,40 @@ pub fn touch_light(p: &mut Painter<'_>, gel: &PressEffect, corner: Corner, stren
     if let Some((at, k)) = gel.glow {
         let h = gel.rect.height();
         let inside = p.add_mask(gel.rect, corner, false, Default::default());
-        p.with_mask(inside, |p| p.shadow(Rect::from_center_size(at, Vec2::splat(h * 0.7)), Corner::Capsule, h * 0.42, Color::white(strength * k)))
+        p.with_mask(inside, |p| {
+            p.shadow(
+                Rect::from_center_size(at, Vec2::splat(h * 0.7)),
+                Corner::Capsule,
+                h * 0.42,
+                Color::white(strength * k),
+            )
+        })
     }
 }
 /// `style`, or a little smaller where `s` is too long for `w`. Translations often are.
 pub fn snug(ui: &mut Ui, s: &str, style: TextStyle, w: f32) -> TextStyle {
     let whole = ui.layout_text(s, &style).size.x;
-    if whole <= w + 0.05 { style } else { TextStyle { size: (style.size * w / whole * 0.995).max(style.size * 0.84), ..style } }
+    if whole <= w + 0.05 {
+        style
+    } else {
+        TextStyle {
+            size: (style.size * w / whole * 0.995).max(style.size * 0.84),
+            ..style
+        }
+    }
 }
 /// The words of a button, with an icon in front of them. They grow together with its surface, and
 /// are cut to the size it has at rest.
-pub fn button_words(ui: &mut Ui, a: Rect, gel: &PressEffect, s: &str, i: Option<Icon>, size: f32, weight: Weight, c: Color) {
+pub fn button_words(
+    ui: &mut Ui,
+    a: Rect,
+    gel: &PressEffect,
+    s: &str,
+    i: Option<Icon>,
+    size: f32,
+    weight: Weight,
+    c: Color,
+) {
     let style = TextStyle::new(size).weight(weight);
     let (side, gap) = if i.is_some() { (18., 6.) } else { (0., 0.) };
     let room = a.width() - 16. - side - gap;
@@ -1081,7 +1284,16 @@ fn turned(ui: &mut Ui, id: Id, on: bool) -> f32 {
     ui.ctx.animate_bool(id, on, Tuning::SNAP).clamp(0., 1.)
 }
 /// A button with words of `size` in the color of its `tone`.
-pub fn button(ui: &mut Ui, key: impl Hash, a: Rect, s: &str, i: Option<Icon>, size: f32, tone: Tone, on: bool) -> bool {
+pub fn button(
+    ui: &mut Ui,
+    key: impl Hash,
+    a: Rect,
+    s: &str,
+    i: Option<Icon>,
+    size: f32,
+    tone: Tone,
+    on: bool,
+) -> bool {
     let (r, _) = hit(ui, key, a, s);
     let t = turned(ui, r.id.with("sel"), on);
     let (gel, c) = bezel(ui, &r, tone, t);
@@ -1095,20 +1307,53 @@ pub fn pill(ui: &mut Ui, key: impl Hash, a: Rect, s: &str, i: Option<Icon>, on: 
 const FOLLOW: (f32, f32) = (28.8, 12.6);
 /// Width of [`follow_button`] once it is still.
 pub fn follow_width(ui: &mut Ui, on: bool) -> f32 {
-    ui.ctx.measure(if on { tr("Following|done") } else { tr("Follow") }, FOLLOW.1, Weight::Bold).x + FOLLOW.0
+    ui.ctx
+        .measure(
+            if on {
+                tr("Following|done")
+            } else {
+                tr("Follow")
+            },
+            FOLLOW.1,
+            Weight::Bold,
+        )
+        .x
+        + FOLLOW.0
 }
 /// The outlined button Spotify follows people and podcasts with. `at` is its left end, or its right
 /// end with `ends` set. Returns its width and whether it was pressed.
 pub fn follow_button(ui: &mut Ui, key: impl Hash, at: Vec2, ends: bool, on: bool) -> (f32, bool) {
     let id = ui.make_id(&key);
-    let t = ui.ctx.animate_bool(id.with("followed"), on, Tuning::SNAP).clamp(0., 1.);
+    let t = ui
+        .ctx
+        .animate_bool(id.with("followed"), on, Tuning::SNAP)
+        .clamp(0., 1.);
     let (no, yes) = (follow_width(ui, false), follow_width(ui, true));
     let w = no + (yes - no) * t;
-    let a = rect(if ends { at.x - w } else { at.x }, at.y - FOLLOW.0 * 0.5, w, FOLLOW.0);
-    let (r, h) = hit(ui, key, a, if on { tr("Following|done") } else { tr("Follow") });
+    let a = rect(
+        if ends { at.x - w } else { at.x },
+        at.y - FOLLOW.0 * 0.5,
+        w,
+        FOLLOW.0,
+    );
+    let (r, h) = hit(
+        ui,
+        key,
+        a,
+        if on {
+            tr("Following|done")
+        } else {
+            tr("Follow")
+        },
+    );
     let (gel, color) = if css::spotify() {
         let gel = PressEffect::update(ui.ctx, &r, 1.);
-        ui.painter().stroke(gel.rect, button_corner(gel.rect.height()), 1., muted_color().fade(0.66).lerp(text_color(), h));
+        ui.painter().stroke(
+            gel.rect,
+            button_corner(gel.rect.height()),
+            1.,
+            muted_color().fade(0.66).lerp(text_color(), h),
+        );
         (gel, text_color())
     } else {
         bezel(ui, &r, Tone::Main, 0.)
@@ -1116,9 +1361,21 @@ pub fn follow_button(ui: &mut Ui, key: impl Hash, at: Vec2, ends: bool, on: bool
     // Wider than the button, so that the words are not cut while it grows.
     let words = Rect::from_center_size(a.center(), vec2(no.max(yes) + 16., FOLLOW.0));
     // One goes before the other comes.
-    for (s, k) in [(tr("Follow"), 1. - 2. * t), (tr("Following|done"), 2. * t - 1.)] {
+    for (s, k) in [
+        (tr("Follow"), 1. - 2. * t),
+        (tr("Following|done"), 2. * t - 1.),
+    ] {
         if k > 0.01 {
-            button_words(ui, words, &gel, s, None, FOLLOW.1, Weight::Bold, color.fade(k))
+            button_words(
+                ui,
+                words,
+                &gel,
+                s,
+                None,
+                FOLLOW.1,
+                Weight::Bold,
+                color.fade(k),
+            )
         }
     }
     (w, r.clicked())
@@ -1130,7 +1387,12 @@ pub fn outline(ui: &mut Ui, key: impl Hash, a: Rect, s: &str) -> bool {
     }
     let (r, h) = hit(ui, key, a, s);
     let gel = PressEffect::update(ui.ctx, &r, 1.);
-    ui.painter().stroke(gel.rect, button_corner(gel.rect.height()), 1., muted_color().lerp(text_color(), h));
+    ui.painter().stroke(
+        gel.rect,
+        button_corner(gel.rect.height()),
+        1.,
+        muted_color().lerp(text_color(), h),
+    );
     button_words(ui, a, &gel, s, None, 14., Weight::Bold, text_color());
     r.clicked()
 }
@@ -1142,7 +1404,14 @@ pub fn action(ui: &mut Ui, label: &str, i: Icon, primary: bool) -> bool {
 /// Right-aligned text, for columns of numbers.
 pub fn right(ui: &mut Ui, a: Rect, s: &str, size: f32, weight: Weight, c: Color) {
     let w = ui.ctx.measure(s, size, weight).x.min(a.width());
-    text(ui, rect(a.right() - w - 0.5, a.top(), w + 1., a.height()), s, size, weight, c)
+    text(
+        ui,
+        rect(a.right() - w - 0.5, a.top(), w + 1., a.height()),
+        s,
+        size,
+        weight,
+        c,
+    )
 }
 
 /// The five bars of the logo mark the current track; they move while it plays.
@@ -1154,14 +1423,25 @@ pub fn bars_in(ui: &mut Ui, mid: Vec2, size: f32, playing: bool, color: Color) {
     if moving {
         // However small they are, each step has the system put the whole window on the screen again. While
         // another window is in use they make do with the frames that the time of the song needs anyway.
-        let ms = if ui.ctx.quality == Quality::Low || !ui.ctx.input.focused { 125 } else { 66 };
+        let ms = if ui.ctx.quality == Quality::Low || !ui.ctx.input.focused {
+            125
+        } else {
+            66
+        };
         ui.ctx.request_repaint_after(Duration::from_millis(ms));
     }
     let time = (ui.ctx.time % 3600.) as f32;
     let mut p = ui.painter();
     for (i, rest) in [0.35, 0.73, 1., 0.62, 0.34].into_iter().enumerate() {
-        let k = if moving { rest * (0.62 + 0.38 * (time * 5.2 + i as f32 * 1.7).sin()) } else { rest * 0.8 };
-        let b = Rect::from_center_size(mid + vec2((i as f32 - 2.) * size * 0.2, 0.), vec2(size * 0.12, size * k));
+        let k = if moving {
+            rest * (0.62 + 0.38 * (time * 5.2 + i as f32 * 1.7).sin())
+        } else {
+            rest * 0.8
+        };
+        let b = Rect::from_center_size(
+            mid + vec2((i as f32 - 2.) * size * 0.2, 0.),
+            vec2(size * 0.12, size * k),
+        );
         p.fill(b, Corner::Capsule, color);
     }
 }
@@ -1181,26 +1461,70 @@ pub fn visible_row(ui: &mut Ui, mut a: Rect) -> Rect {
 }
 
 /// A centered message with its action right below it.
-pub fn state(ui: &mut Ui, i: Icon, title: &str, detail: &str, action: Option<(&str, Icon)>) -> bool {
-    let probe = visible_row(ui, rect(ui.next_pos().x, ui.next_pos().y, ui.available_width(), 1.));
+pub fn state(
+    ui: &mut Ui,
+    i: Icon,
+    title: &str,
+    detail: &str,
+    action: Option<(&str, Icon)>,
+) -> bool {
+    let probe = visible_row(
+        ui,
+        rect(ui.next_pos().x, ui.next_pos().y, ui.available_width(), 1.),
+    );
     let max_w = probe.width();
-    let l = ui.layout_text(detail, &TextStyle::new(14.).wrap((max_w - 16.).max(80.)).align(TextAlign::Center));
+    let l = ui.layout_text(
+        detail,
+        &TextStyle::new(14.)
+            .wrap((max_w - 16.).max(80.))
+            .align(TextAlign::Center),
+    );
     // More lines than one move the button down.
-    let more = if detail.is_empty() { 0. } else { (l.size.y - ui.layout_text("A", &TextStyle::new(14.)).size.y).max(0.) };
+    let more = if detail.is_empty() {
+        0.
+    } else {
+        (l.size.y - ui.layout_text("A", &TextStyle::new(14.)).size.y).max(0.)
+    };
     let r = row(ui, more + if action.is_some() { 226. } else { 164. });
     let a = visible_row(ui, r);
-    ui.painter().icon(vec2(a.center().x, a.top() + 56.), 34., i, muted_color());
-    center_snug(ui, sub(a, 0., 86., a.width(), 28.), title, 18., Weight::Semibold, text_color());
-    ui.painter().text(vec2((a.center().x - l.size.x * 0.5).round(), (a.top() + 126. - (l.size.y - more) * 0.5).round()), &l, muted_color());
+    ui.painter()
+        .icon(vec2(a.center().x, a.top() + 56.), 34., i, muted_color());
+    center_snug(
+        ui,
+        sub(a, 0., 86., a.width(), 28.),
+        title,
+        18.,
+        Weight::Semibold,
+        text_color(),
+    );
+    ui.painter().text(
+        vec2(
+            (a.center().x - l.size.x * 0.5).round(),
+            (a.top() + 126. - (l.size.y - more) * 0.5).round(),
+        ),
+        &l,
+        muted_color(),
+    );
     action.is_some_and(|(label, i)| {
         let w = ui.ctx.measure(label, 14., Weight::Semibold).x + 58.;
-        pill(ui, label, Rect::from_center_size(vec2(a.center().x, a.top() + 176. + more), vec2(w, 38.)), label, Some(i), true)
+        pill(
+            ui,
+            label,
+            Rect::from_center_size(vec2(a.center().x, a.top() + 176. + more), vec2(w, 38.)),
+            label,
+            Some(i),
+            true,
+        )
     })
 }
 
 /// Placeholder in the shape of a page that is on its way.
 pub fn skeleton(ui: &mut Ui, head: f32, line: f32) {
-    let k = if ui.ctx.theme.reduce_motion { 1. } else { 0.78 + 0.22 * ((ui.ctx.time * 3.4) as f32).sin() };
+    let k = if ui.ctx.theme.reduce_motion {
+        1.
+    } else {
+        0.78 + 0.22 * ((ui.ctx.time * 3.4) as f32).sin()
+    };
     ui.ctx.request_repaint_after(Duration::from_millis(66));
     let c = Color::white(0.085 * k);
     if head > 0. {
@@ -1208,7 +1532,11 @@ pub fn skeleton(ui: &mut Ui, head: f32, line: f32) {
         let mut p = ui.painter();
         p.fill(sub(a, 0., 0., head, head), head * 0.14, c);
         p.fill(sub(a, head + 24., head * 0.2, a.width() * 0.36, 28.), 9., c);
-        p.fill(sub(a, head + 24., head * 0.2 + 42., a.width() * 0.22, 14.), 6., c);
+        p.fill(
+            sub(a, head + 24., head * 0.2 + 42., a.width() * 0.22, 14.),
+            6.,
+            c,
+        );
         ui.space(14.);
     }
     for i in 0..9 {
@@ -1216,8 +1544,22 @@ pub fn skeleton(ui: &mut Ui, head: f32, line: f32) {
         let z = a.height() - 8.;
         let mut p = ui.painter();
         p.fill(sub(a, 40., 4., z, z), z * 0.18, c);
-        p.fill(sub(a, 54. + z, a.height() * 0.5 - 13., a.width() * (0.2 + 0.05 * (i % 4) as f32), 11.), 5., c);
-        p.fill(sub(a, 54. + z, a.height() * 0.5 + 4., a.width() * 0.13, 9.), 4., c);
+        p.fill(
+            sub(
+                a,
+                54. + z,
+                a.height() * 0.5 - 13.,
+                a.width() * (0.2 + 0.05 * (i % 4) as f32),
+                11.,
+            ),
+            5.,
+            c,
+        );
+        p.fill(
+            sub(a, 54. + z, a.height() * 0.5 + 4., a.width() * 0.13, 9.),
+            4.,
+            c,
+        );
     }
 }
 
@@ -1227,9 +1569,23 @@ pub fn cells(ui: &mut Ui, n: usize, cols: usize, gap: Vec2, h: f32) -> Vec<(usiz
     let a = row(ui, (lines as f32 * (h + gap.y) - gap.y).max(0.));
     let w = (a.width() + gap.x) / cols as f32 - gap.x;
     let line = |y: f32| ((y - a.top()) / (h + gap.y)).max(0.);
-    let (first, last) = (line(ui.clip.top()).floor() as usize, line(ui.clip.bottom()).ceil() as usize);
+    let (first, last) = (
+        line(ui.clip.top()).floor() as usize,
+        line(ui.clip.bottom()).ceil() as usize,
+    );
     (first * cols..(last * cols).min(n))
-        .map(|i| (i, sub(a, (i % cols) as f32 * (w + gap.x), (i / cols) as f32 * (h + gap.y), w, h)))
+        .map(|i| {
+            (
+                i,
+                sub(
+                    a,
+                    (i % cols) as f32 * (w + gap.x),
+                    (i / cols) as f32 * (h + gap.y),
+                    w,
+                    h,
+                ),
+            )
+        })
         .filter(|(_, b)| b.intersects(&ui.clip))
         .collect()
 }
@@ -1249,10 +1605,23 @@ pub fn flow(widths: &[f32], gap: f32, w: f32) -> Vec<(f32, usize)> {
 }
 
 /// Wrapped text, cut to `lines`.
-pub fn clamp(ui: &mut Ui, s: &str, size: f32, weight: Weight, w: f32, lines: usize) -> std::rc::Rc<rust_glass::text::TextLayout> {
+pub fn clamp(
+    ui: &mut Ui,
+    s: &str,
+    size: f32,
+    weight: Weight,
+    w: f32,
+    lines: usize,
+) -> std::rc::Rc<rust_glass::text::TextLayout> {
     clamp_style(ui, s, TextStyle::new(size).weight(weight), w, lines)
 }
-pub fn clamp_style(ui: &mut Ui, s: &str, style: TextStyle, w: f32, lines: usize) -> std::rc::Rc<rust_glass::text::TextLayout> {
+pub fn clamp_style(
+    ui: &mut Ui,
+    s: &str,
+    style: TextStyle,
+    w: f32,
+    lines: usize,
+) -> std::rc::Rc<rust_glass::text::TextLayout> {
     let style = style.wrap(w);
     let whole = ui.layout_text(s, &style);
     let max = ui.layout_text("A", &style).size.y * (lines as f32 + 0.5);
@@ -1262,7 +1631,11 @@ pub fn clamp_style(ui: &mut Ui, s: &str, style: TextStyle, w: f32, lines: usize)
     let (mut low, mut high) = (0, s.chars().count());
     while low < high {
         let n = (low + high).div_ceil(2);
-        if ui.layout_text(&ellipsize(s, n), &style).size.y <= max { low = n } else { high = n - 1 }
+        if ui.layout_text(&ellipsize(s, n), &style).size.y <= max {
+            low = n
+        } else {
+            high = n - 1
+        }
     }
     ui.layout_text(&ellipsize(s, low), &style)
 }
@@ -1302,7 +1675,11 @@ pub fn folding_text(ui: &mut Ui, id: Id, at: Vec2, s: &str, size: f32, starts: &
         Some(lines) if lines[1] == starts => lines,
         Some([from, to]) => {
             // On the way it turns around where it is.
-            let t = if from == starts { 1. - ui.ctx.get::<Spring>(way).value.clamp(0., 1.) } else { 0. };
+            let t = if from == starts {
+                1. - ui.ctx.get::<Spring>(way).value.clamp(0., 1.)
+            } else {
+                0.
+            };
             ui.ctx.set(way, Spring::new(t));
             [to, starts.to_vec()]
         }
@@ -1312,13 +1689,20 @@ pub fn folding_text(ui: &mut Ui, id: Id, at: Vec2, s: &str, size: f32, starts: &
         }
     };
     ui.ctx.set(id, lines.clone());
-    let t = ui.ctx.animate(way, 1., motion::tune(Move::Panel, Tuning::new(0.42, 1.))).clamp(0., 1.);
+    let t = ui
+        .ctx
+        .animate(way, 1., motion::tune(Move::Panel, Tuning::new(0.42, 1.)))
+        .clamp(0., 1.);
     let high = ui.layout_text("A", &style).size.y;
     if t >= 1. || lines[0] == lines[1] {
         for (n, from) in starts.iter().enumerate() {
             let to = starts.get(n + 1).copied().unwrap_or(s.len());
             let l = ui.layout_text(s[*from..to].trim_end(), &style);
-            ui.painter().text(vec2(at.x, (at.y + n as f32 * high).round()), &l, Color::WHITE)
+            ui.painter().text(
+                vec2(at.x, (at.y + n as f32 * high).round()),
+                &l,
+                Color::WHITE,
+            )
         }
         return;
     }
@@ -1334,11 +1718,22 @@ pub fn folding_text(ui: &mut Ui, id: Id, at: Vec2, s: &str, size: f32, starts: &
         let l = ui.layout_text(word.trim_end(), &style);
         let [a, b] = [0, 1].map(|n| {
             let line = lines[n].iter().rposition(|i| *i <= from).unwrap_or(0);
-            let with = ui.layout_text(s[lines[n][line]..end].trim_end(), &style).size.x;
+            let with = ui
+                .layout_text(s[lines[n][line]..end].trim_end(), &style)
+                .size
+                .x;
             vec2(with - l.size.x, line as f32 * high)
         });
-        let (x, y) = if b.y > a.y { (then, first) } else { (first, then) };
-        ui.painter().text(at + vec2(a.x + (b.x - a.x) * x, a.y + (b.y - a.y) * y), &l, Color::WHITE)
+        let (x, y) = if b.y > a.y {
+            (then, first)
+        } else {
+            (first, then)
+        };
+        ui.painter().text(
+            at + vec2(a.x + (b.x - a.x) * x, a.y + (b.y - a.y) * y),
+            &l,
+            Color::WHITE,
+        )
     }
 }
 
@@ -1366,7 +1761,11 @@ pub fn section_size() -> f32 {
     if css::apple() {
         return 16.;
     }
-    if css::spotify() { 21.5 } else { 20. }
+    if css::spotify() {
+        21.5
+    } else {
+        20.
+    }
 }
 pub fn section_title(ui: &mut Ui, s: &str) {
     let a = row(ui, 32.);
@@ -1381,9 +1780,22 @@ pub fn chip(ui: &mut Ui, key: impl Hash, a: Rect, s: &str, size: f32, on: bool) 
     let t = turned(ui, r.id.with("sel"), on);
     let corner = button_corner(gel.rect.height());
     let mut p = ui.painter();
-    p.fill(gel.rect, corner, Color::white(0.1 + 0.07 * h).lerp(text_color(), t));
+    p.fill(
+        gel.rect,
+        corner,
+        Color::white(0.1 + 0.07 * h).lerp(text_color(), t),
+    );
     touch_light(&mut p, &gel, corner, 0.2 * (1. - t));
-    button_words(ui, a.expand2(vec2(4., 0.)), &gel, s, None, size, Weight::Semibold, text_color().lerp(ink_color(), t));
+    button_words(
+        ui,
+        a.expand2(vec2(4., 0.)),
+        &gel,
+        s,
+        None,
+        size,
+        Weight::Semibold,
+        text_color().lerp(ink_color(), t),
+    );
     r.clicked()
 }
 
@@ -1410,22 +1822,44 @@ struct Mark {
 }
 impl Mark {
     /// Where the mark is in this frame, how much of it is there, and whether it is on its way.
-    fn step(ctx: &mut Context, id: Id, items: &[(Rect, &str)], on: Option<usize>) -> Option<(Rect, f32, bool)> {
+    fn step(
+        ctx: &mut Context,
+        id: Id,
+        items: &[(Rect, &str)],
+        on: Option<usize>,
+    ) -> Option<(Rect, f32, bool)> {
         let from = items.first()?.0;
         let (frame, dt) = (ctx.frame, ctx.dt);
-        let old = ctx.try_get::<Mark>(id).filter(|m| frame.saturating_sub(m.seen) <= 1);
+        let old = ctx
+            .try_get::<Mark>(id)
+            .filter(|m| frame.saturating_sub(m.seen) <= 1);
         let there = on.is_some() as u8 as f32;
-        let mut m = old.unwrap_or(Mark { on, shown: Spring::new(there), ..Default::default() });
+        let mut m = old.unwrap_or(Mark {
+            on,
+            shown: Spring::new(there),
+            ..Default::default()
+        });
         if let Some((a, _)) = on.and_then(|n| items.get(n)) {
-            let (left, right, top) = (a.left() - from.left(), a.right() - from.left(), a.top() - from.top());
+            let (left, right, top) = (
+                a.left() - from.left(),
+                a.right() - from.left(),
+                a.top() - from.top(),
+            );
             // Without a place to come from it is just there, and a new layout is no motion.
             if old.is_none() || m.shown.value < 0.01 || m.on == on && !m.moving {
                 (m.left, m.right, m.top) = (Spring::new(left), Spring::new(right), Spring::new(top))
             } else if m.on != on {
                 m.rightwards = left + right > m.left.value + m.right.value
             }
-            let (first, last) = (ctx.tuning(Tuning::new(0.26, 0.86)), ctx.tuning(Tuning::new(0.40, 0.90)));
-            let (l, r) = if m.rightwards { (last, first) } else { (first, last) };
+            let (first, last) = (
+                ctx.tuning(Tuning::new(0.26, 0.86)),
+                ctx.tuning(Tuning::new(0.40, 0.90)),
+            );
+            let (l, r) = if m.rightwards {
+                (last, first)
+            } else {
+                (first, last)
+            };
             m.moving = m.left.step_within(left, l, dt, 0.02)
                 | m.right.step_within(right, r, dt, 0.02)
                 | m.top.step_within(top, ctx.tuning(Tuning::SMOOTH), dt, 0.02);
@@ -1435,7 +1869,12 @@ impl Mark {
             ctx.request_repaint()
         }
         ctx.set(id, m);
-        let a = rect(from.left() + m.left.value, from.top() + m.top.value, (m.right.value - m.left.value).max(1.), from.height());
+        let a = rect(
+            from.left() + m.left.value,
+            from.top() + m.top.value,
+            (m.right.value - m.left.value).max(1.),
+            from.height(),
+        );
         (m.shown.value > 0.).then_some((a, m.shown.value.min(1.), m.moving))
     }
 }
@@ -1446,7 +1885,13 @@ fn covered(mark: Rect, a: Rect) -> f32 {
 }
 /// A line of choices, one or none of them taken. The mark runs from one to the next. Returns the
 /// one that is pressed.
-pub fn choose(ui: &mut Ui, look: Choices, items: &[(Rect, &str)], size: f32, on: Option<usize>) -> Option<usize> {
+pub fn choose(
+    ui: &mut Ui,
+    look: Choices,
+    items: &[(Rect, &str)],
+    size: f32,
+    on: Option<usize>,
+) -> Option<usize> {
     let (theme, chips) = (css::active(), look == Choices::Chips);
     let glass = !chips && theme.button_bg.is_none() && !ui.surface.is_glass();
     let op = theme.button_opacity.filter(|_| !chips).unwrap_or(1.);
@@ -1460,29 +1905,57 @@ pub fn choose(ui: &mut Ui, look: Choices, items: &[(Rect, &str)], size: f32, on:
         if r.clicked() {
             picked = Some(n)
         }
-        parts.push((r.id, PressEffect::update(ui.ctx, &r, ui.enabled as u8 as f32), h))
+        parts.push((
+            r.id,
+            PressEffect::update(ui.ctx, &r, ui.enabled as u8 as f32),
+            h,
+        ))
     }
     let id = ui.id.with("mark");
     let mark = Mark::step(ui.ctx, id, items, on).map(|(b, shown, moving)| {
-        let Some(n) = on.filter(|n| *n < items.len()) else { return (b, shown) };
+        let Some(n) = on.filter(|n| *n < items.len()) else {
+            return (b, shown);
+        };
         // It swells with the button it lies on.
         let (a, gel) = (items[n].0, parts[n].1.rect);
         let k = covered(b, a);
-        (if moving { Rect { min: b.min + (gel.min - a.min) * k, max: b.max + (gel.max - a.max) * k } } else { gel }, shown)
+        (
+            if moving {
+                Rect {
+                    min: b.min + (gel.min - a.min) * k,
+                    max: b.max + (gel.max - a.max) * k,
+                }
+            } else {
+                gel
+            },
+            shown,
+        )
     });
-    let under: Vec<f32> = items.iter().map(|(a, _)| mark.map_or(0., |(b, shown)| covered(b, *a) * shown)).collect();
+    let under: Vec<f32> = items
+        .iter()
+        .map(|(a, _)| mark.map_or(0., |(b, shown)| covered(b, *a) * shown))
+        .collect();
     let (top, bottom, words) = if chips {
         (text_color(), text_color(), ink_color())
     } else {
         let top = theme.button_active_bg.unwrap_or(Color::BLUE);
-        (top, theme.button_active_bg_bottom.unwrap_or(top), theme.button_active_color.unwrap_or(WHITE))
+        (
+            top,
+            theme.button_active_bg_bottom.unwrap_or(top),
+            theme.button_active_color.unwrap_or(WHITE),
+        )
     };
     let mut colors = Vec::with_capacity(items.len());
     for ((id, gel, h), k) in parts.iter().zip(&under) {
         let (corner, free) = (button_corner(gel.rect.height()), 1. - k);
         if glass {
             let mut g = Glass::new(gel.rect, corner, ui.ctx.theme.regular);
-            colors.push(ui.ctx.prepare_glass(*id, &mut g, true).surface().text_color());
+            colors.push(
+                ui.ctx
+                    .prepare_glass(*id, &mut g, true)
+                    .surface()
+                    .text_color(),
+            );
             gel.apply(&mut g);
             g.presence = free;
             if free > 0.001 {
@@ -1490,11 +1963,26 @@ pub fn choose(ui: &mut Ui, look: Choices, items: &[(Rect, &str)], size: f32, on:
             }
             continue;
         }
-        colors.push(theme.button_color.filter(|_| !chips).unwrap_or(text_color()));
+        colors.push(
+            theme
+                .button_color
+                .filter(|_| !chips)
+                .unwrap_or(text_color()),
+        );
         if free > 0.001 {
-            let (rest, below) = if chips { (Color::white(0.1 + 0.07 * h), Color::white(0.1 + 0.07 * h)) } else { plain(gel) };
+            let (rest, below) = if chips {
+                (Color::white(0.1 + 0.07 * h), Color::white(0.1 + 0.07 * h))
+            } else {
+                plain(gel)
+            };
             let mut p = ui.painter();
-            p.gradient(gel.rect, corner, rest.fade(op * free), below.fade(op * free), vec2(0., 1.));
+            p.gradient(
+                gel.rect,
+                corner,
+                rest.fade(op * free),
+                below.fade(op * free),
+                vec2(0., 1.),
+            );
             if let Some(line) = theme.button_border.filter(|c| c.a > 0. && !chips) {
                 p.stroke(gel.rect, corner, 1., line.fade(op * free))
             }
@@ -1502,7 +1990,10 @@ pub fn choose(ui: &mut Ui, look: Choices, items: &[(Rect, &str)], size: f32, on:
         }
     }
     if let Some((b, shown)) = mark {
-        let (corner, gel) = (button_corner(b.height()), on.and_then(|n| parts.get(n)).map(|p| p.1));
+        let (corner, gel) = (
+            button_corner(b.height()),
+            on.and_then(|n| parts.get(n)).map(|p| p.1),
+        );
         if glass {
             let mut g = Glass::new(b, corner, tinted(ui.ctx.theme.regular, top, op));
             ui.ctx.prepare_glass(id, &mut g, true);
@@ -1512,14 +2003,20 @@ pub fn choose(ui: &mut Ui, look: Choices, items: &[(Rect, &str)], size: f32, on:
             g.presence = shown;
             ui.painter().glass(&g)
         } else {
-            let color = |c: Color| c.lerp(WHITE, 0.14 * gel.map_or(0., |g| lit(&g))).fade(op * shown);
-            ui.painter().gradient(b, corner, color(top), color(bottom), vec2(0., 1.))
+            let color = |c: Color| {
+                c.lerp(WHITE, 0.14 * gel.map_or(0., |g| lit(&g)))
+                    .fade(op * shown)
+            };
+            ui.painter()
+                .gradient(b, corner, color(top), color(bottom), vec2(0., 1.))
         }
     }
     for (n, (a, s)) in items.iter().enumerate() {
         let (gel, k) = (&parts[n].1, under[n]);
         let room = if chips { a.expand2(vec2(4., 0.)) } else { *a };
-        let write = |ui: &mut Ui, c: Color| button_words(ui, room, gel, s, None, size, Weight::Semibold, c.fade(op));
+        let write = |ui: &mut Ui, c: Color| {
+            button_words(ui, room, gel, s, None, size, Weight::Semibold, c.fade(op))
+        };
         match mark {
             Some((b, shown)) if k > 0.001 => {
                 let (corner, inside) = (button_corner(b.height()), colors[n].lerp(words, shown));
@@ -1545,9 +2042,12 @@ pub fn choose(ui: &mut Ui, look: Choices, items: &[(Rect, &str)], size: f32, on:
 pub const OFF: f32 = 0.4;
 /// A place in `a` whose widgets go on where they were when the page around them becomes another.
 pub fn steady<'a>(ui: &'a mut Ui, id: Id, a: Rect) -> Ui<'a> {
-    let (layer, clip, mask, opacity, enabled, surface) = (ui.layer, ui.clip, ui.mask, ui.opacity, ui.enabled, ui.surface);
+    let (layer, clip, mask, opacity, enabled, surface) = (
+        ui.layer, ui.clip, ui.mask, ui.opacity, ui.enabled, ui.surface,
+    );
     let mut s = Ui::new(ui.ctx, layer, id, a);
-    (s.clip, s.mask, s.opacity, s.enabled, s.surface, s.spacing) = (clip, mask, opacity, enabled, surface, 0.);
+    (s.clip, s.mask, s.opacity, s.enabled, s.surface, s.spacing) =
+        (clip, mask, opacity, enabled, surface, 0.);
     s
 }
 
@@ -1566,7 +2066,15 @@ pub fn cover_radius(width: f32) -> f32 {
         return (r * (width / 155.).clamp(0.6, 1.6)).min(width * 0.5);
     }
     if css::apple() {
-        return if width > 250. { 10. } else if width > 90. { 8. } else if width > 44. { 6. } else { 4. };
+        return if width > 250. {
+            10.
+        } else if width > 90. {
+            8.
+        } else if width > 44. {
+            6.
+        } else {
+            4.
+        };
     }
     if css::spotify() {
         return if width > 90. { 6. } else { 4. };
@@ -1583,8 +2091,10 @@ fn placeholder(fallback: Icon) -> (u32, u32) {
     }
 }
 pub fn folder_art(ui: &mut Ui, a: Rect) {
-    ui.painter().fill(a, cover_radius(a.width()), Color::white(0.1));
-    ui.painter().icon(a.center(), a.width() * 0.44, Icon::Folder, accent_color())
+    ui.painter()
+        .fill(a, cover_radius(a.width()), Color::white(0.1));
+    ui.painter()
+        .icon(a.center(), a.width() * 0.44, Icon::Folder, accent_color())
 }
 pub fn spinner(ui: &mut Ui, mid: Vec2, alpha: f32) {
     let tick = (ui.ctx.time * 12.) as usize;
@@ -1620,7 +2130,12 @@ pub fn sized_spinner(ui: &mut Ui, mid: Vec2, alpha: f32, radius: f32) {
 const HAZE_STEP: f64 = 0.03;
 /// What `make` returns, made again only when `key` is another one. For lists that are filtered, sorted or
 /// put together for a page and stay the same from frame to frame. One `id` has one key at a time.
-pub fn remember<K: PartialEq + 'static, T: 'static>(ctx: &mut Context, id: Id, key: K, make: impl FnOnce() -> T) -> Rc<T> {
+pub fn remember<K: PartialEq + 'static, T: 'static>(
+    ctx: &mut Context,
+    id: Id,
+    key: K,
+    make: impl FnOnce() -> T,
+) -> Rc<T> {
     if let Some(old) = ctx.try_get::<Rc<(K, Rc<T>)>>(id).filter(|old| old.0 == key) {
         return old.1.clone();
     }
@@ -1639,7 +2154,10 @@ impl PartialEq for Same {
 
 /// Luma that all but the brightest twentieth of an RGBA picture stays below.
 fn brightest(rgba: &[u8]) -> f32 {
-    let mut luma: Vec<f32> = rgba.chunks_exact(4).map(|p| 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32).collect();
+    let mut luma: Vec<f32> = rgba
+        .chunks_exact(4)
+        .map(|p| 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32)
+        .collect();
     luma.sort_by(f32::total_cmp);
     luma.get(luma.len() * 19 / 20).copied().unwrap_or(0.)
 }
@@ -1677,7 +2195,10 @@ const COVER_SWAP: f64 = 1.5 / COVER_FADE;
 /// one covers it, and not at once: two smooth edges are harder than one, and would jump back.
 fn swap_fade(age: f64) -> (f32, f32) {
     let t = age * COVER_FADE;
-    (((1.5 - t) * 2.).clamp(0., 1.) as f32, t.clamp(0., 1.) as f32)
+    (
+        ((1.5 - t) * 2.).clamp(0., 1.) as f32,
+        t.clamp(0., 1.) as f32,
+    )
 }
 /// The part of a picture that fills a cover.
 fn fill_uv(aspect: f32, a: Rect) -> Rect {
@@ -1723,18 +2244,32 @@ fn url_hash(url: &str) -> u64 {
 }
 /// Every address a picture may be loaded under.
 fn urls(art: &ImageSet) -> impl Iterator<Item = Cow<'_, str>> {
-    art.sources.iter().map(|s| Cow::Borrowed(s.url.as_str())).chain(art.best_url().map(Cow::Owned))
+    art.sources
+        .iter()
+        .map(|s| Cow::Borrowed(s.url.as_str()))
+        .chain(art.best_url().map(Cow::Owned))
 }
 impl Art {
     /// The file for a cover whose longer side is `side` points.
-    fn source(&self, art: &ImageSet, side: f32, ppp: f32, quality: ArtworkQuality, now: f64) -> Option<String> {
+    fn source(
+        &self,
+        art: &ImageSet,
+        side: f32,
+        ppp: f32,
+        quality: ArtworkQuality,
+        now: f64,
+    ) -> Option<String> {
         let px = side * ppp;
         match quality {
             // At least 1, so that a source of unknown size does not pass for the smallest.
             ArtworkQuality::Low => art.pick((px / 2.5).ceil().max(1.) as u32),
             ArtworkQuality::Highest if side > 230. => art
                 .best_url()
-                .filter(|u| self.failed.get(u).is_none_or(|(t, gone)| !gone && now - t > 60.))
+                .filter(|u| {
+                    self.failed
+                        .get(u)
+                        .is_none_or(|(t, gone)| !gone && now - t > 60.)
+                })
                 .or_else(|| art.pick(u32::MAX)),
             ArtworkQuality::Highest if side > 90. => art.pick(u32::MAX),
             // A picture drawn at nearly its own size turns soft, so it has to be a bit larger.
@@ -1751,7 +2286,13 @@ impl Art {
             && self.pending.insert(url.to_owned())
     }
 
-    pub fn preload_avatar(&mut self, ctx: &Context, jobs: &Jobs, art: &ImageSet, quality: ArtworkQuality) {
+    pub fn preload_avatar(
+        &mut self,
+        ctx: &Context,
+        jobs: &Jobs,
+        art: &ImageSet,
+        quality: ArtworkQuality,
+    ) {
         // 30 is how large `Desk::me` draws it.
         let url = self.source(art, 30., ctx.pixels_per_point, quality, ctx.time);
         if let Some(url) = url.filter(|url| self.reserve(url, ctx.time, true)) {
@@ -1774,20 +2315,44 @@ impl Art {
     /// Image, time it appeared and aspect of a cover whose longer side is `side` points. Until the
     /// right file is there, the largest loaded one stands in. Then the right one comes in over it,
     /// and that is the last of what this returns. What was never gone appeared at minus infinity.
-    pub fn picture(&mut self, ctx: &Context, jobs: &Jobs, art: &ImageSet, side: f32, quality: ArtworkQuality) -> Option<Picture> {
+    pub fn picture(
+        &mut self,
+        ctx: &Context,
+        jobs: &Jobs,
+        art: &ImageSet,
+        side: f32,
+        quality: ArtworkQuality,
+    ) -> Option<Picture> {
         let url = self.source(art, side, ctx.pixels_per_point, quality, ctx.time)?;
         // As in `source`, a picture has to be a bit larger than it is drawn.
-        let failed = self.failed.get(&url).is_some_and(|(t, _)| ctx.time - t <= 60.);
-        if side * ctx.pixels_per_point * 1.3 > COVER_PX as f32 && !failed && !self.full.contains(&url) && !self.pending.contains(&url) {
+        let failed = self
+            .failed
+            .get(&url)
+            .is_some_and(|(t, _)| ctx.time - t <= 60.);
+        if side * ctx.pixels_per_point * 1.3 > COVER_PX as f32
+            && !failed
+            && !self.full.contains(&url)
+            && !self.pending.contains(&url)
+        {
             self.full.insert(url.clone());
             if self.images.contains_key(&url) && self.pending.insert(url.clone()) {
                 jobs.image(url.clone(), false, true)
             }
         }
-        let other = urls(art).filter(|u| *u != url).filter_map(|u| Some((self.images.get(&*u)?.bytes, u))).max_by_key(|x| x.0).map(|x| x.1);
+        let other = urls(art)
+            .filter(|u| *u != url)
+            .filter_map(|u| Some((self.images.get(&*u)?.bytes, u)))
+            .max_by_key(|x| x.0)
+            .map(|x| x.1);
         let shown = other.is_some();
-        let fresh = self.images.get(&url).is_some_and(|e| ctx.time - e.loaded < COVER_SWAP);
-        let before = self.images.get(&url).and_then(|e| Some((e.before?, e.aspect)));
+        let fresh = self
+            .images
+            .get(&url)
+            .is_some_and(|e| ctx.time - e.loaded < COVER_SWAP);
+        let before = self
+            .images
+            .get(&url)
+            .and_then(|e| Some((e.before?, e.aspect)));
         let under = before.filter(|_| fresh).or_else(|| {
             let e = self.images.get_mut(&**other.as_ref().filter(|_| fresh)?)?;
             e.seen = ctx.frame;
@@ -1861,7 +2426,11 @@ impl Art {
     }
     pub fn trim(&mut self, ctx: &mut Context) {
         let now = ctx.time;
-        for e in self.images.values_mut().filter(|e| now - e.loaded >= COVER_SWAP) {
+        for e in self
+            .images
+            .values_mut()
+            .filter(|e| now - e.loaded >= COVER_SWAP)
+        {
             if let Some(id) = e.before.take() {
                 e.born = f64::NEG_INFINITY;
                 ctx.remove_image(id)
@@ -1916,7 +2485,8 @@ impl Art {
             Ok(data) => data,
             Err(gone) => {
                 self.full.remove(&u);
-                self.failed.retain(|_, (t, gone)| *gone || ctx.time - *t <= 60.);
+                self.failed
+                    .retain(|_, (t, gone)| *gone || ctx.time - *t <= 60.);
                 self.failed.insert(u, (ctx.time, gone));
                 return ctx.request_repaint();
             }
@@ -1973,7 +2543,14 @@ impl Art {
         ctx.request_repaint()
     }
     /// `light` is the brightest the picture may get behind text, from 0 to 255.
-    pub fn wallpaper(&mut self, ctx: &mut Context, art: Option<&ImageSet>, g: ImageId, color: u32, light: f32) {
+    pub fn wallpaper(
+        &mut self,
+        ctx: &mut Context,
+        art: Option<&ImageSet>,
+        g: ImageId,
+        color: u32,
+        light: f32,
+    ) {
         let id = art.and_then(|art| {
             urls(art).find_map(|u| {
                 self.images.get_mut(&*u).map(|e| {
@@ -2006,7 +2583,11 @@ impl Art {
         let to = glow_color(color);
         let (now, still) = (ctx.time, ctx.theme.reduce_motion);
         let shown = |(from, to, since): (Color, Color, f64)| {
-            let t = if still { 1. } else { ((now - since) * 2.1).clamp(0., 1.) as f32 };
+            let t = if still {
+                1.
+            } else {
+                ((now - since) * 2.1).clamp(0., 1.) as f32
+            };
             (from.lerp(to, t * t * (3. - 2. * t)), t < 1.)
         };
         let mut change = self.glow.unwrap_or((to, to, f64::NEG_INFINITY));
@@ -2060,21 +2641,32 @@ impl Art {
                 );
                 drop(p);
                 // Bright covers get a second veil, as strong as grey text needs, that moves with the crossfade.
-                let bright = self.images.values().filter(|e| Some(e.blur) == self.wall).map(|e| e.light).fold(0., f32::max);
+                let bright = self
+                    .images
+                    .values()
+                    .filter(|e| Some(e.blur) == self.wall)
+                    .map(|e| e.light)
+                    .fold(0., f32::max);
                 let bright = ctx.animate(Id::new("wall-light"), bright, Tuning::SMOOTH);
                 let veil = |kept: f32| {
-                    Color::hex(0x080714)
-                        .fade((1. - light / (bright * kept).max(1.)).clamp(0., 1.) * wall_alpha * ov)
+                    Color::hex(0x080714).fade(
+                        (1. - light / (bright * kept).max(1.)).clamp(0., 1.) * wall_alpha * ov,
+                    )
                 };
-                ctx.background().gradient(s, 0., veil(0.52), veil(0.25), vec2(-0.14, 1.))
+                ctx.background()
+                    .gradient(s, 0., veil(0.52), veil(0.25), vec2(-0.14, 1.))
             }
         }
     }
     /// Mini player may reuse an image already present in the ordinary cover
     /// cache. A cache miss is deliberately a fallback, not an extra request.
     pub(crate) fn cached_mini_cover(&mut self, ui: &mut Ui, a: Rect, art: &ImageSet) -> bool {
-        let Some(source) = art.sources.iter().filter(|s| self.images.contains_key(&s.url))
-            .max_by_key(|s| s.width.or(s.height).unwrap_or(0)) else {
+        let Some(source) = art
+            .sources
+            .iter()
+            .filter(|s| self.images.contains_key(&s.url))
+            .max_by_key(|s| s.width.or(s.height).unwrap_or(0))
+        else {
             return false;
         };
         let Some(entry) = self.images.get_mut(&source.url) else {
@@ -2095,7 +2687,10 @@ impl Art {
     }
     /// Blurred backdrop of a cover already in the cache, for the mini player's glass.
     pub(crate) fn mini_backdrop(&mut self, ctx: &Context, art: &ImageSet) -> Option<ImageId> {
-        let source = art.sources.iter().filter(|s| self.images.contains_key(&s.url))
+        let source = art
+            .sources
+            .iter()
+            .filter(|s| self.images.contains_key(&s.url))
             .max_by_key(|s| s.width.or(s.height).unwrap_or(0))?;
         let entry = self.images.get_mut(&source.url)?;
         entry.seen = ctx.frame;
@@ -2119,7 +2714,15 @@ impl Desk {
         self.cover_ex(ui, a, art, round, fallback, false, 1., 0., None)
     }
     /// [`Self::cover`] over a picture that was there before, until the time next to it.
-    pub fn cover_over(&mut self, ui: &mut Ui, a: Rect, art: &ImageSet, round: bool, fallback: Icon, stand: Option<(ImageId, f64)>) {
+    pub fn cover_over(
+        &mut self,
+        ui: &mut Ui,
+        a: Rect,
+        art: &ImageSet,
+        round: bool,
+        fallback: Icon,
+        stand: Option<(ImageId, f64)>,
+    ) {
         self.cover_ex(ui, a, art, round, fallback, false, 1., 0., stand)
     }
 
@@ -2139,18 +2742,42 @@ impl Desk {
     }
 
     /// Loads a header/backdrop picture fitting `side` points and returns `(image, fade_in, aspect)`.
-    pub fn photo_ready(&mut self, ctx: &mut Context, art: &ImageSet, side: f32) -> Option<(ImageId, f32, f32)> {
-        let (id, born, aspect, _) = self.art.picture(ctx, &self.jobs, art, side, self.extra.artwork)?;
-        let seen = if ctx.theme.reduce_motion || born == f64::NEG_INFINITY { 1. } else { ((ctx.time - born) * 3.).clamp(0., 1.) as f32 };
+    pub fn photo_ready(
+        &mut self,
+        ctx: &mut Context,
+        art: &ImageSet,
+        side: f32,
+    ) -> Option<(ImageId, f32, f32)> {
+        let (id, born, aspect, _) =
+            self.art
+                .picture(ctx, &self.jobs, art, side, self.extra.artwork)?;
+        let seen = if ctx.theme.reduce_motion || born == f64::NEG_INFINITY {
+            1.
+        } else {
+            ((ctx.time - born) * 3.).clamp(0., 1.) as f32
+        };
         if seen < 1. {
             ctx.request_repaint()
         }
         Some((id, seen, aspect))
     }
     /// The colors of a cover on `layer`, in `s`, drifting slowly while it plays.
-    pub fn haze_on(&mut self, ctx: &mut Context, layer: usize, s: Rect, art: &ImageSet, alpha: f32, moving: bool) {
-        let Some((id, light)) = urls(art).find_map(|u| self.art.images.get(&*u).map(|e| (e.blur, e.light))) else { return };
-        let moving = moving && !ctx.theme.reduce_motion && ctx.quality != Quality::Low && ctx.input.focused;
+    pub fn haze_on(
+        &mut self,
+        ctx: &mut Context,
+        layer: usize,
+        s: Rect,
+        art: &ImageSet,
+        alpha: f32,
+        moving: bool,
+    ) {
+        let Some((id, light)) =
+            urls(art).find_map(|u| self.art.images.get(&*u).map(|e| (e.blur, e.light)))
+        else {
+            return;
+        };
+        let moving =
+            moving && !ctx.theme.reduce_motion && ctx.quality != Quality::Low && ctx.input.focused;
         let clock = Id::new("haze");
         let (mut t, mut since): (f64, f64) = ctx.get(clock);
         if moving {
@@ -2170,7 +2797,12 @@ impl Desk {
         let mut p = ctx.painter(layer, far);
         for (k, size, a, b) in [(1., 0.62, 0.23, 0.), (0.45, 0.4, -0.31, 2.1)] {
             let room = (1. - size) * 0.5;
-            let uv = rect(room + room * 0.9 * wave(a, b), room + room * 0.9 * wave(a * 0.8, b + 1.3), size, size);
+            let uv = rect(
+                room + room * 0.9 * wave(a, b),
+                room + room * 0.9 * wave(a * 0.8, b + 1.3),
+                size,
+                size,
+            );
             p.image(s, 0., id, uv, Color::white(k * alpha))
         }
         // As dark as white words on it need.
@@ -2185,12 +2817,19 @@ impl Desk {
         if !ui.clip.intersects(&area) || area.width() < 2. || area.height() < 2. {
             return;
         }
-        let loaded = self.art.picture(ui.ctx, &self.jobs, art, area.width().max(area.height()), self.extra.artwork);
+        let loaded = self.art.picture(
+            ui.ctx,
+            &self.jobs,
+            art,
+            area.width().max(area.height()),
+            self.extra.artwork,
+        );
         let alpha = if ui.ctx.theme.reduce_motion {
             1.
         } else {
             loaded.map_or(0., |(_, born, ..)| {
-                ((ui.ctx.time - born) * COVER_FADE * motion::rate(Move::Covers)).clamp(0., 1.) as f32
+                ((ui.ctx.time - born) * COVER_FADE * motion::rate(Move::Covers)).clamp(0., 1.)
+                    as f32
             })
         };
         if loaded.is_some_and(|l| alpha < 1. || l.3.is_some()) {
@@ -2227,16 +2866,43 @@ impl Desk {
 
     /// A picture that is not a cover and fills `a`. What `below` draws is seen until it is there.
     /// With `large` it is as sharp as its file, which takes a lot more memory.
-    pub fn photo(&mut self, ui: &mut Ui, a: Rect, corner: f32, url: &str, large: bool, below: impl FnOnce(&mut Ui)) {
-        let art = ImageSet { sources: vec![ImageSource { url: url.into(), width: None, height: None }] };
+    pub fn photo(
+        &mut self,
+        ui: &mut Ui,
+        a: Rect,
+        corner: f32,
+        url: &str,
+        large: bool,
+        below: impl FnOnce(&mut Ui),
+    ) {
+        let art = ImageSet {
+            sources: vec![ImageSource {
+                url: url.into(),
+                width: None,
+                height: None,
+            }],
+        };
         let most = COVER_PX as f32 / 1.3 / ui.ctx.pixels_per_point;
-        let side = if large { a.width() } else { a.width().min(most) };
+        let side = if large {
+            a.width()
+        } else {
+            a.width().min(most)
+        };
         self.photo_of(ui, a, corner, &art, side, ArtworkQuality::Default, below)
     }
     /// [`Self::photo`] of the file in `art` that fits a longer side of `side` points. It has neither the
     /// shadow nor the frame of a cover, so it can be a part of a card with the same corners.
     #[allow(clippy::too_many_arguments)]
-    pub fn photo_of(&mut self, ui: &mut Ui, a: Rect, corner: f32, art: &ImageSet, side: f32, quality: ArtworkQuality, below: impl FnOnce(&mut Ui)) {
+    pub fn photo_of(
+        &mut self,
+        ui: &mut Ui,
+        a: Rect,
+        corner: f32,
+        art: &ImageSet,
+        side: f32,
+        quality: ArtworkQuality,
+        below: impl FnOnce(&mut Ui),
+    ) {
         if !ui.clip.intersects(&a) || a.width() < 1. {
             return;
         }
@@ -2250,7 +2916,9 @@ impl Desk {
         if t < 1. && under.is_none() {
             below(ui)
         }
-        let Some((id, born, aspect, _)) = loaded else { return };
+        let Some((id, born, aspect, _)) = loaded else {
+            return;
+        };
         if t < 1. || under.is_some() {
             ui.ctx.request_repaint()
         }
@@ -2283,7 +2951,13 @@ impl Desk {
             Corner::Radius(cover_radius(a.width()))
         };
         let big = a.width() > 90.;
-        let loaded = self.art.picture(ui.ctx, &self.jobs, art, a.width().max(a.height()), self.extra.artwork);
+        let loaded = self.art.picture(
+            ui.ctx,
+            &self.jobs,
+            art,
+            a.width().max(a.height()),
+            self.extra.artwork,
+        );
         let (mut born, mut under) = (loaded.map(|l| l.1), loaded.and_then(|l| l.3));
         // Until a page has its own picture, the one that flew there stays.
         let stand = stand.filter(|s| born.is_none_or(|b| ui.ctx.time - b.max(s.1) < COVER_SWAP));
@@ -2299,7 +2973,9 @@ impl Desk {
         let alpha = (if ui.ctx.theme.reduce_motion || instant {
             1.
         } else {
-            born.map_or(0., |b| ((ui.ctx.time - b) * COVER_FADE * motion::rate(Move::Covers)).clamp(0., 1.) as f32)
+            born.map_or(0., |b| {
+                ((ui.ctx.time - b) * COVER_FADE * motion::rate(Move::Covers)).clamp(0., 1.) as f32
+            })
         }) * alpha_mul;
         let old = born.map_or(1., |b| swap_fade(ui.ctx.time - b).0) * alpha_mul.min(1.);
         if loaded.is_some() && alpha_mul >= 1. && !instant && (alpha < 1. || under.is_some()) {
@@ -2309,9 +2985,20 @@ impl Desk {
         let light = ui.ctx.negative();
         let mut p = ui.painter();
         if big && shade < 0.05 {
-            p.shadow(a, corner, 19., Color::black(if light { 0.16 } else { 0.38 }))
+            p.shadow(
+                a,
+                corner,
+                19.,
+                Color::black(if light { 0.16 } else { 0.38 }),
+            )
         }
-        let uv = |aspect: f32| if full_uv { rect(0., 0., 1., 1.) } else { fill_uv(aspect, a) };
+        let uv = |aspect: f32| {
+            if full_uv {
+                rect(0., 0., 1., 1.)
+            } else {
+                fill_uv(aspect, a)
+            }
+        };
         if let Some((id, aspect)) = under {
             p.image(a, corner, id, uv(aspect), WHITE.fade(old))
         } else if loaded.is_none() || (!instant && alpha < 1.) {
@@ -2322,7 +3009,11 @@ impl Desk {
                 (a.width().min(a.height()) * 0.44).max(4.),
                 fallback,
                 // Without a picture it is all there is, also where nothing fades.
-                if fallback == Icon::Heart { lit } else { WHITE }.fade(if loaded.is_none() { 1. } else { (1. - alpha).max(0.) }),
+                if fallback == Icon::Heart { lit } else { WHITE }.fade(if loaded.is_none() {
+                    1.
+                } else {
+                    (1. - alpha).max(0.)
+                }),
             )
         }
         if let Some((id, _, aspect, _)) = loaded {
@@ -2338,11 +3029,25 @@ impl Desk {
 
     /// A cover turned by `angle` radians to the right, as far as it is on the `tile` with those corners.
     /// There is nothing while it loads.
-    pub fn cover_turned(&mut self, ui: &mut Ui, a: Rect, tile: (Rect, f32), art: &ImageSet, angle: f32) {
-        let Some((id, born, aspect, _)) = self.art.picture(ui.ctx, &self.jobs, art, a.width(), self.extra.artwork) else {
+    pub fn cover_turned(
+        &mut self,
+        ui: &mut Ui,
+        a: Rect,
+        tile: (Rect, f32),
+        art: &ImageSet,
+        angle: f32,
+    ) {
+        let Some((id, born, aspect, _)) =
+            self.art
+                .picture(ui.ctx, &self.jobs, art, a.width(), self.extra.artwork)
+        else {
             return;
         };
-        let shown = if ui.ctx.theme.reduce_motion || born == f64::NEG_INFINITY { 1. } else { ((ui.ctx.time - born) * 5.5 * motion::rate(Move::Covers)).clamp(0., 1.) as f32 };
+        let shown = if ui.ctx.theme.reduce_motion || born == f64::NEG_INFINITY {
+            1.
+        } else {
+            ((ui.ctx.time - born) * 5.5 * motion::rate(Move::Covers)).clamp(0., 1.) as f32
+        };
         if shown < 1. {
             ui.ctx.request_repaint()
         }
@@ -2354,7 +3059,13 @@ impl Desk {
         p.with_mask(mask, |p| {
             p.turned(angle, |p| {
                 p.shadow(a, corner, 8., Color::black(0.3 * shown));
-                p.image(a, corner, id, rect((1. - w) * 0.5, (1. - h) * 0.5, w, h), Color::WHITE.fade(shown))
+                p.image(
+                    a,
+                    corner,
+                    id,
+                    rect((1. - w) * 0.5, (1. - h) * 0.5, w, h),
+                    Color::WHITE.fade(shown),
+                )
             })
         })
     }
@@ -2363,14 +3074,28 @@ impl Desk {
     /// largest already loaded source so the card never flashes its fallback.
     /// `side` is how large it gets, and `round` goes from 0, a square cover, to 1, a circle.
     /// Returns the picture it shows.
-    pub fn morph_cover(&mut self, ui: &mut Ui, a: Rect, side: f32, art: &ImageSet, round: f32, fallback: Icon) -> Option<ImageId> {
+    pub fn morph_cover(
+        &mut self,
+        ui: &mut Ui,
+        a: Rect,
+        side: f32,
+        art: &ImageSet,
+        round: f32,
+        fallback: Icon,
+    ) -> Option<ImageId> {
         if !ui.clip.intersects(&a) || a.width() < 0.5 {
             return None;
         }
         let square = cover_radius(a.width());
         // A square one has the corners that covers have at rest.
-        let corner = if round < 0.001 { Corner::Radius(square) } else { Corner::Circular(square + (a.width() * 0.5 - square) * round) };
-        let loaded = self.art.picture(ui.ctx, &self.jobs, art, side, self.extra.artwork);
+        let corner = if round < 0.001 {
+            Corner::Radius(square)
+        } else {
+            Corner::Circular(square + (a.width() * 0.5 - square) * round)
+        };
+        let loaded = self
+            .art
+            .picture(ui.ctx, &self.jobs, art, side, self.extra.artwork);
         let now = ui.ctx.time;
         if loaded.is_some_and(|l| l.3.is_some()) {
             ui.ctx.request_repaint()
@@ -2410,8 +3135,14 @@ mod tests {
 
     #[test]
     fn chips_that_do_not_fit_go_to_the_next_line() {
-        assert_eq!(flow(&[60., 60., 60.], 4., 188.), [(0., 0), (64., 0), (128., 0)]);
-        assert_eq!(flow(&[60., 60., 60.], 4., 187.), [(0., 0), (64., 0), (0., 1)]);
+        assert_eq!(
+            flow(&[60., 60., 60.], 4., 188.),
+            [(0., 0), (64., 0), (128., 0)]
+        );
+        assert_eq!(
+            flow(&[60., 60., 60.], 4., 187.),
+            [(0., 0), (64., 0), (0., 1)]
+        );
         // One that never fits still gets a line and does not leave an empty one above it.
         assert_eq!(flow(&[300., 60.], 4., 188.), [(0., 0), (0., 1)]);
         assert_eq!(flow(&[], 4., 188.), []);
@@ -2430,14 +3161,27 @@ mod tests {
         assert!(!art.reserve("avatar", 0., false));
         assert!(!art.reserve("avatar", 0., true));
         let mut ctx = Context::new();
-        art.insert(&mut ctx, "avatar".into(), Ok((1, 1, vec![0; 4], 0, vec![0; 80 * 80 * 4])));
+        art.insert(
+            &mut ctx,
+            "avatar".into(),
+            Ok((1, 1, vec![0; 4], 0, vec![0; 80 * 80 * 4])),
+        );
         assert!(!art.reserve("avatar", 1., true));
     }
 
     const ALBUM: &str = "https://i.scdn.co/image/ab67616d0000";
     const HASH: &str = "2c5b24ecfa39523a75c993c4";
     fn listed(sizes: &[(&str, Option<u32>)]) -> ImageSet {
-        ImageSet { sources: sizes.iter().map(|(size, width)| ImageSource { url: format!("{ALBUM}{size}{HASH}"), width: *width, height: *width }).collect() }
+        ImageSet {
+            sources: sizes
+                .iter()
+                .map(|(size, width)| ImageSource {
+                    url: format!("{ALBUM}{size}{HASH}"),
+                    width: *width,
+                    height: *width,
+                })
+                .collect(),
+        }
     }
     fn album() -> ImageSet {
         listed(&[("1e02", Some(300)), ("4851", Some(64)), ("b273", Some(640))])
@@ -2450,7 +3194,9 @@ mod tests {
     fn artwork_source_follows_quality_and_scale() {
         use ArtworkQuality::*;
         let art = Art::default();
-        let pick = |set: &ImageSet, side, ppp, q| art.source(set, side, ppp, q, 0.).unwrap()[ALBUM.len()..][..4].to_owned();
+        let pick = |set: &ImageSet, side, ppp, q| {
+            art.source(set, side, ppp, q, 0.).unwrap()[ALBUM.len()..][..4].to_owned()
+        };
         for (side, ppp, low, default, highest) in [
             (38., 1., "4851", "1e02", "1e02"),
             (38., 2., "4851", "1e02", "1e02"),
@@ -2465,7 +3211,11 @@ mod tests {
             (460., 2., "b273", "b273", "82c1"),
         ] {
             for (q, want) in [(Low, low), (Default, default), (Highest, highest)] {
-                assert_eq!(pick(&album(), side, ppp, q), want, "{side} pt at {ppp}, {q:?}");
+                assert_eq!(
+                    pick(&album(), side, ppp, q),
+                    want,
+                    "{side} pt at {ppp}, {q:?}"
+                );
             }
         }
         // Without a width a source is only taken when there is no other.
@@ -2476,7 +3226,9 @@ mod tests {
             assert_eq!(pick(&some, 200., 1., q), "1e02");
             assert_eq!(pick(&none, 38., 1., q), "b273");
         }
-        assert!(art.source(&ImageSet::default(), 38., 1., Highest, 0.).is_none());
+        assert!(art
+            .source(&ImageSet::default(), 38., 1., Highest, 0.)
+            .is_none());
     }
 
     #[test]
@@ -2497,9 +3249,15 @@ mod tests {
     fn missing_best_artwork_is_not_asked_for_again() {
         let (mut ctx, mut art, set) = (Context::new(), Art::default(), album());
         let (best, listed) = (set.best_url().unwrap(), set.pick(640).unwrap());
-        let source = |art: &Art, now| art.source(&set, 460., 1., ArtworkQuality::Highest, now).unwrap();
+        let source = |art: &Art, now| {
+            art.source(&set, 460., 1., ArtworkQuality::Highest, now)
+                .unwrap()
+        };
         art.insert(&mut ctx, best.clone(), Err(false));
-        assert_eq!((source(&art, 1.), source(&art, 61.)), (listed.clone(), best.clone()));
+        assert_eq!(
+            (source(&art, 1.), source(&art, 61.)),
+            (listed.clone(), best.clone())
+        );
         art.insert(&mut ctx, best.clone(), Err(true));
         ctx.time = 1000.;
         art.insert(&mut ctx, "other".into(), Err(false));
@@ -2522,27 +3280,49 @@ mod tests {
             show_sort: Default::default(),
         };
         let (mut ctx, mut art, set) = (Context::new(), Art::default(), album());
-        let (small, large, best) = (set.pick(300).unwrap(), set.pick(640).unwrap(), set.best_url().unwrap());
+        let (small, large, best) = (
+            set.pick(300).unwrap(),
+            set.pick(640).unwrap(),
+            set.best_url().unwrap(),
+        );
         let highest = ArtworkQuality::Highest;
         assert!(art.picture(&ctx, &jobs, &set, 38., highest).is_none());
         assert_eq!(art.pending, HashSet::from([small.clone()]));
         assert!(art.picture(&ctx, &jobs, &set, 460., highest).is_none());
-        assert_eq!(art.pending, HashSet::from([small.clone(), large.clone(), best.clone()]));
+        assert_eq!(
+            art.pending,
+            HashSet::from([small.clone(), large.clone(), best.clone()])
+        );
         // The first one there fades in, the next comes in over it.
         art.insert(&mut ctx, large.clone(), Ok(pixels()));
-        assert_eq!(art.picture(&ctx, &jobs, &set, 460., highest).unwrap().0, art.images[&large].id);
+        assert_eq!(
+            art.picture(&ctx, &jobs, &set, 460., highest).unwrap().0,
+            art.images[&large].id
+        );
         art.insert(&mut ctx, best.clone(), Ok(pixels()));
         let (id, born, _, under) = art.picture(&ctx, &jobs, &set, 460., highest).unwrap();
-        assert_eq!((id, born, under), (art.images[&best].id, ctx.time, Some((art.images[&large].id, 1.))));
+        assert_eq!(
+            (id, born, under),
+            (
+                art.images[&best].id,
+                ctx.time,
+                Some((art.images[&large].id, 1.))
+            )
+        );
         ctx.time += 1.;
         let (id, born, _, under) = art.picture(&ctx, &jobs, &set, 460., highest).unwrap();
-        assert_eq!((id, born, under), (art.images[&best].id, f64::NEG_INFINITY, None));
+        assert_eq!(
+            (id, born, under),
+            (art.images[&best].id, f64::NEG_INFINITY, None)
+        );
         // After a change to Low the old picture stays until the small one is there.
         art.images.values_mut().for_each(|e| e.old = true);
         for _ in 0..3 {
             ctx.frame += 1;
             art.trim(&mut ctx);
-            assert!(art.picture(&ctx, &jobs, &set, 38., ArtworkQuality::Low).is_some());
+            assert!(art
+                .picture(&ctx, &jobs, &set, 38., ArtworkQuality::Low)
+                .is_some());
         }
         let low = set.pick(1).unwrap();
         art.insert(&mut ctx, low.clone(), Ok(pixels()));
@@ -2550,7 +3330,12 @@ mod tests {
         for _ in 0..3 {
             ctx.frame += 1;
             art.trim(&mut ctx);
-            assert_eq!(art.picture(&ctx, &jobs, &set, 38., ArtworkQuality::Low).unwrap().0, art.images[&low].id);
+            assert_eq!(
+                art.picture(&ctx, &jobs, &set, 38., ArtworkQuality::Low)
+                    .unwrap()
+                    .0,
+                art.images[&low].id
+            );
         }
         assert_eq!(art.images.len(), 1);
     }
@@ -2573,28 +3358,67 @@ mod tests {
 
     #[tokio::test]
     async fn a_cover_is_loaded_in_full_once_it_is_shown_large() {
-        let jobs = Jobs { api: ApiClient::new(""), user: String::new(), tx: mpsc::channel().0, limit: Arc::new(tokio::sync::Semaphore::new(0)), tracks: Default::default(), show_sort: Default::default() };
-        let (mut ctx, mut art, set) = (Context::new(), Art::default(), listed(&[("b273", Some(640))]));
+        let jobs = Jobs {
+            api: ApiClient::new(""),
+            user: String::new(),
+            tx: mpsc::channel().0,
+            limit: Arc::new(tokio::sync::Semaphore::new(0)),
+            tracks: Default::default(),
+            show_sort: Default::default(),
+        };
+        let (mut ctx, mut art, set) = (
+            Context::new(),
+            Art::default(),
+            listed(&[("b273", Some(640))]),
+        );
         let url = set.pick(640).unwrap();
         let (quality, side) = (ArtworkQuality::Default, COVER_PX as f32);
-        let picture = |px: usize| (px as u32, px as u32, vec![0; px * px * 4], 7, vec![0; 80 * 80 * 4]);
+        let picture = |px: usize| {
+            (
+                px as u32,
+                px as u32,
+                vec![0; px * px * 4],
+                7,
+                vec![0; 80 * 80 * 4],
+            )
+        };
         assert!(art.picture(&ctx, &jobs, &set, 200., quality).is_none());
         art.insert(&mut ctx, url.clone(), Ok(picture(8)));
         assert!(art.picture(&ctx, &jobs, &set, 200., quality).is_some() && art.pending.is_empty());
         let small = art.picture(&ctx, &jobs, &set, side, quality).unwrap().0;
-        assert_eq!(art.pending, HashSet::from([url.clone()]), "the small one is shown while the large one loads");
+        assert_eq!(
+            art.pending,
+            HashSet::from([url.clone()]),
+            "the small one is shown while the large one loads"
+        );
         art.insert(&mut ctx, url.clone(), Ok(picture(16)));
         let (large, born, _, under) = art.picture(&ctx, &jobs, &set, side, quality).unwrap();
-        assert!(large != small && art.pending.is_empty(), "asked for only once");
-        assert_eq!((born, under), (ctx.time, Some((small, 1.))), "it comes in over the small one");
+        assert!(
+            large != small && art.pending.is_empty(),
+            "asked for only once"
+        );
+        assert_eq!(
+            (born, under),
+            (ctx.time, Some((small, 1.))),
+            "it comes in over the small one"
+        );
         ctx.time += 1.;
         art.trim(&mut ctx);
         let (id, born, _, under) = art.picture(&ctx, &jobs, &set, side, quality).unwrap();
-        assert_eq!((id, born, under, art.images[&url].before), (large, f64::NEG_INFINITY, None, None));
-        assert_eq!((art.images.len(), art.bytes), (1, 16 * 16 * 4 + 80 * 80 * 4));
+        assert_eq!(
+            (id, born, under, art.images[&url].before),
+            (large, f64::NEG_INFINITY, None, None)
+        );
+        assert_eq!(
+            (art.images.len(), art.bytes),
+            (1, 16 * 16 * 4 + 80 * 80 * 4)
+        );
         // Shown large while the small one was still on its way: asked for again once that is there.
         let mut art = Art::default();
-        assert!(art.picture(&ctx, &jobs, &set, 200., quality).is_none() && art.picture(&ctx, &jobs, &set, side, quality).is_none());
+        assert!(
+            art.picture(&ctx, &jobs, &set, 200., quality).is_none()
+                && art.picture(&ctx, &jobs, &set, side, quality).is_none()
+        );
         art.insert(&mut ctx, url.clone(), Ok(picture(8)));
         art.picture(&ctx, &jobs, &set, side, quality);
         assert_eq!(art.pending, HashSet::from([url.clone()]));
@@ -2618,20 +3442,48 @@ mod tests {
         art.images.get_mut("seen").unwrap().seen = ctx.frame;
         art.rest(&mut ctx);
         assert!(art.images.len() == 2 && !art.images.contains_key("gone"));
-        assert!(art.full.is_empty(), "it comes back in the size it is needed in");
+        assert!(
+            art.full.is_empty(),
+            "it comes back in the size it is needed in"
+        );
     }
 
     #[tokio::test]
     async fn a_closed_window_does_not_wait_for_what_it_no_longer_shows() {
         let (mut ctx, mut art) = (Context::new(), Art::default());
-        let jobs = Jobs { api: ApiClient::new(""), user: String::new(), tx: mpsc::channel().0, limit: Arc::new(tokio::sync::Semaphore::new(0)), tracks: Default::default(), show_sort: Default::default() };
-        let set = |url: &str| ImageSet { sources: vec![ImageSource { url: url.into(), width: None, height: None }] };
-        let ask = |art: &mut Art, ctx: &Context, url| art.picture(ctx, &jobs, &set(url), 700., ArtworkQuality::Default).is_none();
+        let jobs = Jobs {
+            api: ApiClient::new(""),
+            user: String::new(),
+            tx: mpsc::channel().0,
+            limit: Arc::new(tokio::sync::Semaphore::new(0)),
+            tracks: Default::default(),
+            show_sort: Default::default(),
+        };
+        let set = |url: &str| ImageSet {
+            sources: vec![ImageSource {
+                url: url.into(),
+                width: None,
+                height: None,
+            }],
+        };
+        let ask = |art: &mut Art, ctx: &Context, url| {
+            art.picture(ctx, &jobs, &set(url), 700., ArtworkQuality::Default)
+                .is_none()
+        };
         assert!(ask(&mut art, &ctx, "large") && ask(&mut art, &ctx, "other") && !art.settled());
         art.sleep();
-        assert!(art.away && art.settled() && !art.idle(), "nobody asked for them again");
-        assert!(ask(&mut art, &ctx, "large") && !art.settled(), "this one is shown again");
-        assert!(art.full.contains("large"), "it is on its way in full already");
+        assert!(
+            art.away && art.settled() && !art.idle(),
+            "nobody asked for them again"
+        );
+        assert!(
+            ask(&mut art, &ctx, "large") && !art.settled(),
+            "this one is shown again"
+        );
+        assert!(
+            art.full.contains("large"),
+            "it is on its way in full already"
+        );
         art.insert(&mut ctx, "large".into(), Ok(pixels()));
         assert!(art.settled());
         art.forget("other");
@@ -2722,13 +3574,30 @@ fn a_title_breaks_between_words_and_only_where_they_fit() {
     ctx.begin_frame(vec2(400., 200.), 1., 0., &[]);
     region(&mut ctx, "page", rect(0., 0., 400., 200.), |ui| {
         let title = "Реальные криминальные истории";
-        let words = |l: Vec<usize>| l.into_iter().map(|i| title[i..].split(' ').next().unwrap()).collect::<Vec<_>>();
-        assert_eq!(fold(ui, title, 15., |_| 400.).map(words), Some(vec!["Реальные"]));
+        let words = |l: Vec<usize>| {
+            l.into_iter()
+                .map(|i| title[i..].split(' ').next().unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            fold(ui, title, 15., |_| 400.).map(words),
+            Some(vec!["Реальные"])
+        );
         let long = ui.ctx.measure("криминальные", 15., Weight::Bold).x + 1.;
-        assert_eq!(fold(ui, title, 15., |_| long).map(words), Some(vec!["Реальные", "криминальные", "истории"]));
+        assert_eq!(
+            fold(ui, title, 15., |_| long).map(words),
+            Some(vec!["Реальные", "криминальные", "истории"])
+        );
         assert_eq!(fold(ui, title, 15., |_| long - 10.), None);
         // The cover takes more from the lower lines.
-        assert_eq!(fold(ui, title, 15., |low| if low < 25. { long } else { long - 10. }), None);
+        assert_eq!(
+            fold(ui, title, 15., |low| if low < 25. {
+                long
+            } else {
+                long - 10.
+            }),
+            None
+        );
     });
     ctx.end_frame();
 }
@@ -2738,13 +3607,19 @@ fn the_bars_ask_for_fewer_frames_while_nobody_watches() {
     let mut ctx = Context::new();
     let mut next = |time: f64, focused: bool, playing: bool| {
         ctx.begin_frame(vec2(100., 100.), 1., time, &[Event::Focus(focused)]);
-        region(&mut ctx, "page", rect(0., 0., 100., 100.), |ui| bars(ui, vec2(50., 50.), 15., playing));
+        region(&mut ctx, "page", rect(0., 0., 100., 100.), |ui| {
+            bars(ui, vec2(50., 50.), 15., playing)
+        });
         let at = ctx.repaint_deadline();
         ctx.end_frame();
         at.map(|at| ((at - time) * 1000.).round())
     };
     assert_eq!(next(1., true, true), Some(66.));
-    assert_eq!(next(2., false, true), Some(125.), "no more often than the app draws while it plays");
+    assert_eq!(
+        next(2., false, true),
+        Some(125.),
+        "no more often than the app draws while it plays"
+    );
     assert_eq!(next(3., true, true), Some(66.), "back again");
     assert_eq!(next(4., true, false), None, "paused");
 }

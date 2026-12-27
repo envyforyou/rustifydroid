@@ -27,7 +27,15 @@ pub struct Segmented<'a> {
 impl<'a> Segmented<'a> {
     /// Creates a control that sets `selected` to the index of the chosen label.
     pub fn new(selected: &'a mut usize, labels: &'a [&'a str]) -> Self {
-        Self { selected, labels, width: None, scale: 1.0, knob: None, track: None, fit: false }
+        Self {
+            selected,
+            labels,
+            width: None,
+            scale: 1.0,
+            knob: None,
+            track: None,
+            fit: false,
+        }
     }
     /// Sets the width. The default fits the labels.
     pub fn width(mut self, width: f32) -> Self {
@@ -64,26 +72,43 @@ impl Widget for Segmented<'_> {
         let n = self.labels.len().max(1);
         let mut quiet = TextStyle::new(font).weight(Weight::Medium);
         let mut loud = TextStyle::new(font).weight(Weight::Semibold);
-        let mut texts: Vec<_> =
-            self.labels.iter().map(|l| (ui.layout_text(l, &quiet), ui.layout_text(l, &loud))).collect();
+        let mut texts: Vec<_> = self
+            .labels
+            .iter()
+            .map(|l| (ui.layout_text(l, &quiet), ui.layout_text(l, &loud)))
+            .collect();
         let natural: Vec<f32> = texts.iter().map(|t| t.1.size.x + 36.0 * k).collect();
         let total: f32 = if self.fit {
             natural.iter().sum()
         } else {
             natural.iter().cloned().fold(0.0, f32::max) * n as f32
         };
-        let w = self.width.unwrap_or(total).min(ui.available_width().max(60.0));
-        let mut widths: Vec<f32> =
-            if self.fit { natural.iter().map(|x| x * w / total).collect() } else { vec![w / n as f32; n] };
+        let w = self
+            .width
+            .unwrap_or(total)
+            .min(ui.available_width().max(60.0));
+        let mut widths: Vec<f32> = if self.fit {
+            natural.iter().map(|x| x * w / total).collect()
+        } else {
+            vec![w / n as f32; n]
+        };
         // Long labels take room from the short ones, and get smaller only after that.
         let edge = 14.0 * k;
-        if texts.iter().zip(&widths).any(|(t, cell)| t.1.size.x + edge > *cell) {
+        if texts
+            .iter()
+            .zip(&widths)
+            .any(|(t, cell)| t.1.size.x + edge > *cell)
+        {
             let words: f32 = texts.iter().map(|t| t.1.size.x).sum();
             let room = (w - edge * n as f32).max(1.0);
             let small = (room / words * 0.995).clamp(0.6, 1.0);
             if small < 1.0 {
                 (quiet.size, loud.size) = (quiet.size * small, loud.size * small);
-                texts = self.labels.iter().map(|l| (ui.layout_text(l, &quiet), ui.layout_text(l, &loud))).collect();
+                texts = self
+                    .labels
+                    .iter()
+                    .map(|l| (ui.layout_text(l, &quiet), ui.layout_text(l, &loud)))
+                    .collect();
             }
             let words: f32 = texts.iter().map(|t| t.1.size.x).sum();
             let rest = (w - words) / n as f32;
@@ -126,7 +151,10 @@ impl Widget for Segmented<'_> {
             *self.selected = if let Some(x) = drag.drop_x {
                 nearest(x)
             } else {
-                cells.iter().position(|c| p >= c.min.x && p < c.max.x).unwrap_or(nearest(p - ox))
+                cells
+                    .iter()
+                    .position(|c| p >= c.min.x && p < c.max.x)
+                    .unwrap_or(nearest(p - ox))
             };
         }
         if r.focused {
@@ -147,7 +175,8 @@ impl Widget for Segmented<'_> {
             }
             let sel = *self.selected == i;
             if let Some(node) = ui.access(sid, Role::Tab, *cell) {
-                node.label(self.labels.get(i).copied().unwrap_or_default()).selected(sel);
+                node.label(self.labels.get(i).copied().unwrap_or_default())
+                    .selected(sel);
             }
         }
         r.changed = before != *self.selected;
@@ -164,7 +193,11 @@ impl Widget for Segmented<'_> {
         let inset = (0.5 * k * ppp).round().max(1.0) / ppp;
         let rest = vec2(cell_w, h - 2.0 * inset);
         let lifted = vec2(cell_w * 1.07 + 4.0 * k, h * 1.34);
-        let follow = if drag.held.is_some() && drag.moving { FOLLOW } else { Tuning::new(0.36, 0.80) };
+        let follow = if drag.held.is_some() && drag.moving {
+            FOLLOW
+        } else {
+            Tuning::new(0.36, 0.80)
+        };
         if r.changed && d.lift.value < 0.3 {
             // A tap: hop into the lens for the trip.
             d.lift.value = 0.31;
@@ -174,8 +207,9 @@ impl Widget for Segmented<'_> {
 
         let thumb = thumb_rect(ui.ctx, vec2(ox + d.pos.value, rect.center().y), &f);
         let lift = f.lift.clamp(0.0, 1.0);
-        let knob =
-            self.knob.unwrap_or_else(|| Color::WHITE.lerp(Color::gray(0.42), ui.surface.darkness()));
+        let knob = self
+            .knob
+            .unwrap_or_else(|| Color::WHITE.lerp(Color::gray(0.42), ui.surface.darkness()));
         let track_c = self.track.unwrap_or(ui.surface.fill_color());
         let text_c = Color::BLACK.lerp(Color::WHITE, ui.surface.darkness());
         let quiet_c = ui.surface.secondary_color().fade(0.78);

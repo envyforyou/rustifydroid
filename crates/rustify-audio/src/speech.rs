@@ -18,7 +18,15 @@ pub(crate) struct Stretch {
 impl Stretch {
     pub(crate) fn new(rate: u32, channels: usize, speed: f64) -> Self {
         let frames = |ms: usize| (rate as usize * ms / 1000).max(8);
-        Self { channels, speed, piece: frames(18), reach: frames(9), held: Vec::new(), at: 0., next: Vec::new() }
+        Self {
+            channels,
+            speed,
+            piece: frames(18),
+            reach: frames(9),
+            held: Vec::new(),
+            at: 0.,
+            next: Vec::new(),
+        }
     }
 
     /// Takes `samples` and adds what they become to `out`.
@@ -44,7 +52,11 @@ impl Stretch {
             if (wanted + self.reach + 2 * n) * ch > self.held.len() {
                 break;
             }
-            let from = if self.next.is_empty() { wanted } else { self.best(wanted) } * ch;
+            let from = if self.next.is_empty() {
+                wanted
+            } else {
+                self.best(wanted)
+            } * ch;
             let piece = &self.held[from..from + n * ch];
             if self.next.is_empty() {
                 out.extend_from_slice(piece)
@@ -55,10 +67,13 @@ impl Stretch {
                 }
             }
             self.next.clear();
-            self.next.extend_from_slice(&self.held[from + n * ch..from + 2 * n * ch]);
+            self.next
+                .extend_from_slice(&self.held[from + n * ch..from + 2 * n * ch]);
             self.at += n as f64 * self.speed;
             // What lies too far back to be looked at again.
-            let done = (self.at as usize).saturating_sub(self.reach).min(self.held.len() / ch);
+            let done = (self.at as usize)
+                .saturating_sub(self.reach)
+                .min(self.held.len() / ch);
             self.held.drain(..done * ch);
             self.at -= done as f64
         }
@@ -77,10 +92,21 @@ impl Stretch {
             }
             both / f32::sqrt(size)
         };
-        let find = |places: &mut dyn Iterator<Item = usize>| places.map(|p| (p, alike(p))).fold((wanted, f32::MIN), |best, p| if p.1 > best.1 { p } else { best }).0;
+        let find = |places: &mut dyn Iterator<Item = usize>| {
+            places
+                .map(|p| (p, alike(p)))
+                .fold(
+                    (wanted, f32::MIN),
+                    |best, p| if p.1 > best.1 { p } else { best },
+                )
+                .0
+        };
         let low = wanted.saturating_sub(self.reach);
         let near = find(&mut (low..=wanted + self.reach).step_by(STEP));
-        find(&mut (near.saturating_sub(STEP - 1).max(low)..=(near + STEP - 1).min(wanted + self.reach)))
+        find(
+            &mut (near.saturating_sub(STEP - 1).max(low)
+                ..=(near + STEP - 1).min(wanted + self.reach)),
+        )
     }
 }
 
@@ -92,7 +118,9 @@ mod tests {
 
     #[test]
     fn speech_keeps_its_pitch_at_any_speed() {
-        let tone: Vec<f32> = (0..RATE as usize * 4).flat_map(|n| [(n as f32 * std::f32::consts::TAU * 200. / RATE as f32).sin() * 0.5; 2]).collect();
+        let tone: Vec<f32> = (0..RATE as usize * 4)
+            .flat_map(|n| [(n as f32 * std::f32::consts::TAU * 200. / RATE as f32).sin() * 0.5; 2])
+            .collect();
         for speed in [0.5, 0.8, 1.2, 1.5, 2., 3.] {
             let mut s = Stretch::new(RATE, 2, speed);
             let mut out = Vec::new();
@@ -102,16 +130,25 @@ mod tests {
             s.finish(&mut out);
             let frames = out.len() / 2;
             let wanted = RATE as f64 * 4. / speed;
-            assert!((frames as f64 - wanted).abs() < RATE as f64 * 0.08, "{speed}: {frames} frames instead of {wanted}");
+            assert!(
+                (frames as f64 - wanted).abs() < RATE as f64 * 0.08,
+                "{speed}: {frames} frames instead of {wanted}"
+            );
             let left: Vec<f32> = out.chunks_exact(2).map(|f| f[0]).collect();
             let inner = &left[4000..frames - 6000];
             let ups = inner.windows(2).filter(|w| w[0] < 0. && w[1] >= 0.).count();
             let pitch = ups as f32 * RATE as f32 / inner.len() as f32;
             assert!((pitch - 200.).abs() < 4., "{speed}: {pitch} Hz");
             // A tone of this size moves by 0.0143 at most from one sample to the next.
-            let jump = inner.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0., f32::max);
+            let jump = inner
+                .windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0., f32::max);
             assert!(jump < 0.03, "{speed}: a jump of {jump}");
-            let loud = inner.chunks(441).map(|c| c.iter().fold(0f32, |m, x| m.max(x.abs()))).fold(f32::MAX, f32::min);
+            let loud = inner
+                .chunks(441)
+                .map(|c| c.iter().fold(0f32, |m, x| m.max(x.abs())))
+                .fold(f32::MAX, f32::min);
             assert!(loud > 0.4, "{speed}: it gets as quiet as {loud}");
         }
     }

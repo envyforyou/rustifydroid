@@ -21,7 +21,12 @@ pub struct Toggle<'a> {
 impl<'a> Toggle<'a> {
     /// Creates a switch for `on`.
     pub fn new(on: &'a mut bool) -> Self {
-        Self { on, label: "", tint: Color::GREEN, scale: 1.0 }
+        Self {
+            on,
+            label: "",
+            tint: Color::GREEN,
+            scale: 1.0,
+        }
     }
     /// Shows `label` before the switch. In a vertical layout the row then
     /// takes the full width, with the switch at the end.
@@ -45,18 +50,33 @@ impl Widget for Toggle<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let k = self.scale;
         let flat = ui.ctx.theme.flat.is_some();
-        let size = if flat { vec2(42.0, 24.0) } else { vec2(60.0, 27.0) } * k;
-        let rest = if flat { vec2(20.0, 20.0) } else { vec2(36.0, 23.0) } * k;
+        let size = if flat {
+            vec2(42.0, 24.0)
+        } else {
+            vec2(60.0, 27.0)
+        } * k;
+        let rest = if flat {
+            vec2(20.0, 20.0)
+        } else {
+            vec2(36.0, 23.0)
+        } * k;
         let lifted = vec2(52.0, 35.0) * k;
         let st = TextStyle::new(ui.ctx.theme.body_size);
         let text = (!self.label.is_empty()).then(|| ui.layout_text(self.label, &st));
         let fill_row = text.is_some() && !ui.is_horizontal();
         let tw = text.as_ref().map_or(0.0, |t| t.size.x + 12.0);
-        let total = if fill_row { ui.available_width() } else { size.x + tw };
+        let total = if fill_row {
+            ui.available_width()
+        } else {
+            size.x + tw
+        };
         let rect = ui.allocate(vec2(total, size.y + 4.0));
         let id = ui.next_id();
-        let track = Rect::from_min_size(vec2(rect.max.x - size.x, rect.center().y - size.y * 0.5), size)
-            .snap(ui.ctx.pixels_per_point);
+        let track = Rect::from_min_size(
+            vec2(rect.max.x - size.x, rect.center().y - size.y * 0.5),
+            size,
+        )
+        .snap(ui.ctx.pixels_per_point);
         let mut r = ui.interact(id, rect, Sense::Drag);
         ui.focusable(id);
         if r.hovered {
@@ -87,7 +107,11 @@ impl Widget for Toggle<'_> {
         if r.changed && d.lift.value < 0.3 {
             d.lift.value = 0.31;
         }
-        let follow = if drag.held.is_some() && drag.moving { FOLLOW } else { TRAVEL };
+        let follow = if drag.held.is_some() && drag.moving {
+            FOLLOW
+        } else {
+            TRAVEL
+        };
         let f = d.step(ui.ctx, target, follow, r.held, rest, lifted);
         store_thumb(ui.ctx, id, d);
 
@@ -95,7 +119,11 @@ impl Widget for Toggle<'_> {
         let off = ui.surface.strong_fill_color();
         // A white knob would be lost on white.
         let knob = ui.surface.thumb_color();
-        let knob = if self.tint.luma() > 0.9 { knob.lerp(Color::hex(0x1c1c1e), t) } else { knob };
+        let knob = if self.tint.luma() > 0.9 {
+            knob.lerp(Color::hex(0x1c1c1e), t)
+        } else {
+            knob
+        };
         let thumb = thumb_rect(ui.ctx, vec2(ox + d.pos.value, track.center().y), &f);
         let glass = thumb_glass(ui.ctx, thumb, &f, knob, k);
         let tc = ui.surface.text_color();

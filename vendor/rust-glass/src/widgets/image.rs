@@ -17,7 +17,11 @@ pub struct Image {
 impl Image {
     /// Creates an image widget of `size` points.
     pub fn new(id: ImageId, size: Vec2) -> Self {
-        Self { id, size, corner: Corner::Radius(0.0) }
+        Self {
+            id,
+            size,
+            corner: Corner::Radius(0.0),
+        }
     }
     /// Rounds the corners.
     pub fn corner(mut self, corner: impl Into<Corner>) -> Self {
@@ -29,7 +33,13 @@ impl Image {
 impl Widget for Image {
     fn ui(self, ui: &mut Ui) -> Response {
         let r = ui.allocate_response(self.size, Sense::Hover);
-        ui.painter().image(r.rect, self.corner, self.id, rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+        ui.painter().image(
+            r.rect,
+            self.corner,
+            self.id,
+            rect(0.0, 0.0, 1.0, 1.0),
+            Color::WHITE,
+        );
         r
     }
 }

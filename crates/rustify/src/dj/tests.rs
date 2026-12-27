@@ -3,7 +3,11 @@ use super::*;
 
 #[test]
 fn cancel_ends_the_thinking_and_keeps_the_draft() {
-    let mut panel = PanelState { draft: "Next request".into(), applying: Some((1, None)), ..Default::default() };
+    let mut panel = PanelState {
+        draft: "Next request".into(),
+        applying: Some((1, None)),
+        ..Default::default()
+    };
     panel.thread.ask(1., "Morning jazz", None, Some(false));
     panel.last_tick = 2.5;
     assert!(panel.waiting());
@@ -13,7 +17,11 @@ fn cancel_ends_the_thinking_and_keeps_the_draft() {
     let last = panel.thread.list.last().unwrap();
     assert!(last.who == Who::Note && last.at == 2.5);
     panel.cancel();
-    assert_eq!(panel.thread.list.len(), 2, "with nothing to cancel nothing is said");
+    assert_eq!(
+        panel.thread.list.len(),
+        2,
+        "with nothing to cancel nothing is said"
+    );
 }
 
 #[cfg(feature = "lab")]
@@ -31,9 +39,11 @@ mod frames {
                 ui.painter().fill(bar, 20., Color::white(0.06));
                 for n in 0..9 {
                     let a = rect(20. + 58. * n as f32, 40., 46., 300.);
-                    ui.painter().fill(a, 6., Color::from_hsv(n as f32 / 9., 0.6, 0.55))
+                    ui.painter()
+                        .fill(a, 6., Color::from_hsv(n as f32 / 9., 0.6, 0.55))
                 }
-                self.0.dj_button(ui, Rect::from_center_size(bar.center(), Vec2::splat(36.)))
+                self.0
+                    .dj_button(ui, Rect::from_center_size(bar.center(), Vec2::splat(36.)))
             });
             self.0.dj_panel(ctx);
         }
@@ -62,7 +72,13 @@ mod frames {
             let glow = glow(&mut host.ctx);
             let bar = rect(12., h as f32 - 76., w as f32 - 24., 64.);
             desk.v.floating[0] = bar;
-            Self { host, app: Demo(desk, glow, bar), size, tag: tag.into(), out }
+            Self {
+                host,
+                app: Demo(desk, glow, bar),
+                size,
+                tag: tag.into(),
+                out,
+            }
         }
         fn frames(&mut self, n: usize) {
             for _ in 0..n {
@@ -70,12 +86,19 @@ mod frames {
             }
         }
         fn save(&mut self, name: &str) {
-            let frame = image::RgbaImage::from_raw(self.size.0, self.size.1, self.host.pixels()).unwrap();
-            frame.save(self.out.join(format!("dj-{}-{name}.png", self.tag))).unwrap()
+            let frame =
+                image::RgbaImage::from_raw(self.size.0, self.size.1, self.host.pixels()).unwrap();
+            frame
+                .save(self.out.join(format!("dj-{}-{name}.png", self.tag)))
+                .unwrap()
         }
         fn node(&self, label: &str) -> Rect {
             let nodes = self.host.ctx.access_nodes();
-            nodes.iter().find(|n| n.label == label).unwrap_or_else(|| panic!("no {label:?}")).rect
+            nodes
+                .iter()
+                .find(|n| n.label == label)
+                .unwrap_or_else(|| panic!("no {label:?}"))
+                .rect
         }
         fn press(&mut self, p: Vec2) {
             for e in [E::PointerMoved(p), E::PointerDown, E::PointerUp] {
@@ -87,7 +110,12 @@ mod frames {
             let (_tx, rx) = mpsc::channel();
             std::mem::forget(_tx);
             let revision = self.app.0.audio.context_revision;
-            self.app.0.dj.job = Some(Job { rx, append: false, revision, task: tokio::spawn(std::future::pending()) })
+            self.app.0.dj.job = Some(Job {
+                rx,
+                append: false,
+                revision,
+                task: tokio::spawn(std::future::pending()),
+            })
         }
         fn answer(&mut self, text: &str) {
             self.app.0.dj.job = None;
@@ -118,13 +146,20 @@ mod frames {
             s.frames(60);
             s.save("hello");
             let before = s.app.0.dj.bounds;
-            assert!(before.bottom() <= s.app.2.top() && before.top() >= 13., "{tag}: {before:?}");
+            assert!(
+                before.bottom() <= s.app.2.top() && before.top() >= 13.,
+                "{tag}: {before:?}"
+            );
 
             // Written, sent, and on its way from the field to the talk.
             let field = s.node("Ask DJ for music…").center();
             s.press(field);
             s.frames(20);
-            s.host.step(&mut s.app, 1. / 60., &[E::Text("Late night synthwave".into())]);
+            s.host.step(
+                &mut s.app,
+                1. / 60.,
+                &[E::Text("Late night synthwave".into())],
+            );
             for n in 0..3 {
                 s.frames(4);
                 s.save(&format!("typed-{n}"));
@@ -134,17 +169,26 @@ mod frames {
             s.press(send);
             assert!(s.app.0.dj.waiting() && s.app.0.dj.draft.is_empty());
             s.wait();
-            s.host.step(&mut s.app, 0., &[E::PointerMoved(vec2(4., 4.))]);
+            s.host
+                .step(&mut s.app, 0., &[E::PointerMoved(vec2(4., 4.))]);
             for n in 0..10 {
                 s.frames(3);
                 s.save(&format!("sent-{n}"));
             }
-            assert!(s.host.ctx.access_nodes().iter().any(|n| n.label == "Cancel request"));
+            assert!(s
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .any(|n| n.label == "Cancel request"));
             for n in 0..16 {
                 s.frames(9);
                 s.save(&format!("thinks-{n:02}"));
             }
-            assert!(s.app.0.dj.editing, "{tag}: the next request can be written at once");
+            assert!(
+                s.app.0.dj.editing,
+                "{tag}: the next request can be written at once"
+            );
             s.answer("Your set is ready.");
             for n in 0..6 {
                 s.frames(7);
@@ -158,7 +202,10 @@ mod frames {
             s.frames(120);
             s.save("song");
             let after = s.app.0.dj.bounds;
-            assert!(after.bottom() == before.bottom() && after.top() >= 13., "{tag}: {after:?}");
+            assert!(
+                after.bottom() == before.bottom() && after.top() >= 13.,
+                "{tag}: {after:?}"
+            );
 
             // An idea goes the same way, and is stopped on the way.
             let idea = s.node("Let DJ pick").center();
@@ -178,7 +225,12 @@ mod frames {
                 s.save(&format!("stop-{n}"));
             }
             s.frames(60);
-            assert!(s.host.ctx.access_nodes().iter().any(|n| n.label == "Request canceled."));
+            assert!(s
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .any(|n| n.label == "Request canceled."));
 
             // The line of ideas unfolds, and is a line again after a second press at the same place.
             let more = s.node("More requests").center();
@@ -190,14 +242,25 @@ mod frames {
                     s.frames(4);
                 }
                 s.frames(60);
-                s.host.step(&mut s.app, 1. / 60., &[E::PointerMoved(vec2(4., 4.))]);
+                s.host
+                    .step(&mut s.app, 1. / 60., &[E::PointerMoved(vec2(4., 4.))]);
                 s.frames(20);
                 s.save(&format!("ideas-{way}-9"));
                 assert!((s.node(label).center() - more).length() < 0.6, "{tag}");
                 let grown = s.app.0.dj.bounds.height() - tall;
-                assert!(if way == "open" { grown > 40. } else { grown.abs() < 0.6 }, "{tag} {way}: {grown}");
+                assert!(
+                    if way == "open" {
+                        grown > 40.
+                    } else {
+                        grown.abs() < 0.6
+                    },
+                    "{tag} {way}: {grown}"
+                );
             }
-            assert!((s.node("Let DJ pick").min - line.min).length() < 0.6, "{tag}");
+            assert!(
+                (s.node("Let DJ pick").min - line.min).length() < 0.6,
+                "{tag}"
+            );
             // One of those the line does not show is asked for like any other.
             s.press(more);
             s.frames(60);
@@ -233,9 +296,17 @@ mod frames {
                 for _ in 0..rate {
                     s.host.step(&mut s.app, 1. / rate as f64, &[]);
                 }
-                let split = |s: &mut Shot| s.host.ctx.get::<Spring>(Id::new("dj-chat").with("split")).value;
+                let split = |s: &mut Shot| {
+                    s.host
+                        .ctx
+                        .get::<Spring>(Id::new("dj-chat").with("split"))
+                        .value
+                };
                 let (t, bounds) = (split(&mut s), s.app.0.dj.bounds);
-                assert!(t > 0.99 && bounds.width() > 380., "{skin:?} {rate} Hz: {t} {bounds:?}");
+                assert!(
+                    t > 0.99 && bounds.width() > 380.,
+                    "{skin:?} {rate} Hz: {t} {bounds:?}"
+                );
                 s.app.0.dj_close();
                 for _ in 0..rate {
                     s.host.step(&mut s.app, 1. / rate as f64, &[]);
@@ -250,8 +321,24 @@ mod frames {
     #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
     async fn the_keyboard_stays_with_ideas_that_can_be_seen() {
         let mut s = Shot::new("keys", Skin::Glass, (520, 640), 1.).await;
-        let ideas = |s: &Shot| s.host.ctx.access_nodes().iter().filter(|n| SUGGESTIONS.contains(&n.label.as_str())).cloned().collect::<Vec<_>>();
-        let on = |s: &Shot| s.host.ctx.access_nodes().iter().find(|n| s.host.ctx.shows_focus(n.id)).map(|n| n.label.clone()).unwrap_or_default();
+        let ideas = |s: &Shot| {
+            s.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| SUGGESTIONS.contains(&n.label.as_str()))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let on = |s: &Shot| {
+            s.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| s.host.ctx.shows_focus(n.id))
+                .map(|n| n.label.clone())
+                .unwrap_or_default()
+        };
         s.app.0.open_dj();
         s.frames(90);
         let free = s.app.2;
@@ -265,7 +352,17 @@ mod frames {
                 let bounds = s.app.0.dj.bounds;
                 for n in ideas(&s).iter().filter(|n| !n.disabled) {
                     let y = n.rect.center().y;
-                    assert!(up == 0. || s.host.ctx.get::<Spring>(Id::new("dj-chat").with("more")).value > 0.98 || y > bounds.top() && y < bounds.bottom() - 60., "{}: {y} in {bounds:?}", n.label)
+                    assert!(
+                        up == 0.
+                            || s.host
+                                .ctx
+                                .get::<Spring>(Id::new("dj-chat").with("more"))
+                                .value
+                                > 0.98
+                            || y > bounds.top() && y < bounds.bottom() - 60.,
+                        "{}: {y} in {bounds:?}",
+                        n.label
+                    )
                 }
                 s.frames(1)
             }
@@ -289,7 +386,10 @@ mod frames {
             s.frames(60);
             assert_eq!(on(&s), SUGGESTIONS[4], "{up}");
             let (there, bounds) = (s.node(SUGGESTIONS[4]).center().x, s.app.0.dj.bounds);
-            assert!(there > bounds.left() && there < bounds.right() - 50., "{up}: {there} in {bounds:?}");
+            assert!(
+                there > bounds.left() && there < bounds.right() - 50.,
+                "{up}: {there} in {bounds:?}"
+            );
             s.host.ctx.set_focus(None);
         }
         css::set_skin(Skin::Glass);
@@ -304,7 +404,11 @@ mod frames {
         s.app.0.open_dj();
         s.frames(2);
         assert!(s.app.0.dj.bounds.width() >= 400., "it is there at once");
-        s.app.0.dj.thread.ask(s.host.ctx.time, "Late night synthwave", None, Some(false));
+        s.app
+            .0
+            .dj
+            .thread
+            .ask(s.host.ctx.time, "Late night synthwave", None, Some(false));
         s.wait();
         s.frames(40);
         s.save("thinks");
@@ -315,12 +419,21 @@ mod frames {
         for y in row.top() as u32..row.bottom() as u32 {
             let line = |x: f32| ((y * s.size.0 + x as u32) * 4) as usize;
             let range = line(row.left())..line(row.right());
-            assert!(still[range.clone()] == later[range], "the ring and the words stand still");
+            assert!(
+                still[range.clone()] == later[range],
+                "the ring and the words stand still"
+            );
         }
         s.app.0.dj.job = None;
         s.press(s.app.0.dj.anchor.center());
         s.frames(1);
-        assert_eq!(s.host.ctx.get::<Spring>(Id::new("dj-chat").with("split")).value, 0.);
+        assert_eq!(
+            s.host
+                .ctx
+                .get::<Spring>(Id::new("dj-chat").with("split"))
+                .value,
+            0.
+        );
 
         for language in i18n::Language::ALL {
             let mut s = Shot::new(&format!("{language:?}"), Skin::Glass, (440, 600), 1.).await;
@@ -334,7 +447,11 @@ mod frames {
             s.frames(90);
             s.save("hello");
             let now = s.host.ctx.time;
-            s.app.0.dj.thread.ask(now, tr(SUGGESTIONS[0]), None, Some(false));
+            s.app
+                .0
+                .dj
+                .thread
+                .ask(now, tr(SUGGESTIONS[0]), None, Some(false));
             s.wait();
             s.frames(200);
             s.save("thinks");

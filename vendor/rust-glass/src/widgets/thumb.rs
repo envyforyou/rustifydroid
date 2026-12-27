@@ -42,7 +42,10 @@ impl Thumb {
         if r.pressed {
             let dx = start - ox - self.pos.value;
             let hit = dx.abs() <= self.half_width;
-            self.grab = Some(Grab { offset: if hit { dx } else { 0.0 }, moved: false });
+            self.grab = Some(Grab {
+                offset: if hit { dx } else { 0.0 },
+                moved: false,
+            });
             self.tap = (!hit && !ctx.theme.reduce_motion).then_some((ctx.time, tap_rate));
         }
         if !r.held && !r.released {
@@ -66,13 +69,19 @@ impl Thumb {
     }
 
     fn elapsed(&mut self, ctx: &Context) -> f32 {
-        let Some((start, rate)) = self.tap else { return ctx.dt };
+        let Some((start, rate)) = self.tap else {
+            return ctx.dt;
+        };
         let age = (ctx.time - start) as f32;
         if age >= 0.48 || ctx.theme.reduce_motion {
             self.tap = None;
             return ctx.dt;
         }
-        let dt = if age == 0.0 { ctx.dt.min(1.0 / 60.0) } else { ctx.dt };
+        let dt = if age == 0.0 {
+            ctx.dt.min(1.0 / 60.0)
+        } else {
+            ctx.dt
+        };
         dt * lerp(rate, 1.0, crate::geometry::smoothstep(0.26, 0.48, age))
     }
 }
@@ -154,7 +163,11 @@ impl ThumbFlex {
         let l = liquidity.clamp(0.0, 1.0);
         let (amount, response, damping) = if l <= 0.5 {
             let t = l / 0.5;
-            (self.amount * t, lerp(0.25, self.chase.response, t), lerp(1.0, self.chase.damping, t))
+            (
+                self.amount * t,
+                lerp(0.25, self.chase.response, t),
+                lerp(1.0, self.chase.damping, t),
+            )
         } else {
             let t = (l - 0.5) / 0.5;
             (
@@ -163,7 +176,11 @@ impl ThumbFlex {
                 self.chase.damping * (1.0 - 0.35 * t),
             )
         };
-        ThumbFlex { chase: Tuning::new(response, damping), amount, ..self }
+        ThumbFlex {
+            chase: Tuning::new(response, damping),
+            amount,
+            ..self
+        }
     }
 }
 
@@ -180,8 +197,11 @@ impl Thumb {
     ) -> ThumbFrame {
         // Larger controls travel further for the same feel.
         let k = (rest.y / 24.0).clamp(1.0, 3.0);
-        let flex =
-            ThumbFlex { at: ThumbFlex::THUMB.at * k, ..ThumbFlex::THUMB }.liquid(ctx.theme.lens.liquidity);
+        let flex = ThumbFlex {
+            at: ThumbFlex::THUMB.at * k,
+            ..ThumbFlex::THUMB
+        }
+        .liquid(ctx.theme.lens.liquidity);
         self.step_flex(ctx, target, follow, raised, rest, lifted, flex)
     }
 
@@ -202,14 +222,24 @@ impl Thumb {
         // Stay up until nearly home.
         let far = (self.pos.value - target).abs() > rest.x * 0.18;
         let up = raised || (far && self.lift.value > 0.3);
-        let t = if up { Tuning::new(0.27, 0.72) } else { flex.settle };
+        let t = if up {
+            Tuning::new(0.27, 0.72)
+        } else {
+            flex.settle
+        };
         moving |= self.lift.step(up as u32 as f32, ctx.tuning(t), dt);
         let lift = self.lift.value.max(0.0);
         // A tap lifts less than a sustained press. Blend back to the full
         // lens on a hold, without discontinuities when the tap clock expires.
-        let lifted = if ctx.theme.flat.is_some() { rest } else { lifted };
+        let lifted = if ctx.theme.flat.is_some() {
+            rest
+        } else {
+            lifted
+        };
         let mut base = rest.lerp(lifted, lift);
-        if flex.blob && let Some((start, _)) = self.tap {
+        if flex.blob
+            && let Some((start, _)) = self.tap
+        {
             let hold = crate::geometry::smoothstep(0.13, 0.32, (ctx.time - start) as f32);
             base = rest.lerp(base, lerp(0.68, 1.0, hold));
         }
@@ -218,15 +248,22 @@ impl Thumb {
         // slowing down squeezes it, as if it ran into a wall. It stops once
         // what is left of it changes the size by less than its precision in
         // points.
-        let stretch = base.x.max(base.y) * flex.amount / (flex.at * 1000.0) * (0.2 + 0.8 * lift.min(1.0));
+        let stretch =
+            base.x.max(base.y) * flex.amount / (flex.at * 1000.0) * (0.2 + 0.8 * lift.min(1.0));
         let rate = std::f32::consts::TAU / flex.chase.response.max(0.01);
         let precision = POINTS / (stretch * rate).max(1e-6);
-        moving |= self.chase.step_within(self.pos.velocity.abs(), flex.chase, dt, precision);
+        moving |= self
+            .chase
+            .step_within(self.pos.velocity.abs(), flex.chase, dt, precision);
         if moving {
             ctx.request_repaint();
         }
         let u = self.chase.velocity / 1000.0;
-        let s = if ctx.theme.reduce_motion { 0.0 } else { flex.amount * (u / flex.at).tanh() };
+        let s = if ctx.theme.reduce_motion {
+            0.0
+        } else {
+            flex.amount * (u / flex.at).tanh()
+        };
         // Ease out of the stretch without a vertical kick on arrival.
         let s = if flex.blob && s < 0.0 { s * 0.28 } else { s };
         let w = 1.0 + s * (0.2 + 0.8 * lift.min(1.0));
@@ -245,7 +282,11 @@ impl Thumb {
 /// Where the thumb is drawn.
 pub fn thumb_rect(ctx: &Context, center: Vec2, f: &ThumbFrame) -> Rect {
     let r = Rect::from_center_size(center, f.size);
-    if f.at_rest { r.snap(ctx.pixels_per_point) } else { r }
+    if f.at_rest {
+        r.snap(ctx.pixels_per_point)
+    } else {
+        r
+    }
 }
 
 /// Glass of a droplet: solid knob at rest, clear lens when lifted. `k` is the
@@ -362,8 +403,11 @@ mod tests {
             let t = i as f32 / 60.0;
             ctx.begin_frame(vec2(800.0, 200.0), 1.0, t as f64, &[] as &[Event]);
             // Two quick sweeps, then a stop at frame 120.
-            let x =
-                if i < 120 { 200.0 + 150.0 * (t * 6.0).sin() } else { 200.0 + 150.0 * (2.0f32 * 6.0).sin() };
+            let x = if i < 120 {
+                200.0 + 150.0 * (t * 6.0).sin()
+            } else {
+                200.0 + 150.0 * (2.0f32 * 6.0).sin()
+            };
             let f = d.step_flex(
                 &mut ctx,
                 x,
@@ -377,7 +421,11 @@ mod tests {
             if (30..120).contains(&i) {
                 lo = lo.min(f.size);
                 hi = hi.max(f.size);
-                assert!((f.size.x * f.size.y / (lifted.x * lifted.y) - 1.0).abs() < 0.02, "{:?}", f.size);
+                assert!(
+                    (f.size.x * f.size.y / (lifted.x * lifted.y) - 1.0).abs() < 0.02,
+                    "{:?}",
+                    f.size
+                );
             }
             // The last frame it is still out of shape.
             if i >= 120 && (f.size - lifted).length() >= 1.0 {
@@ -385,7 +433,10 @@ mod tests {
             }
         }
         assert!(hi.x - lo.x > 10.0, "{lo:?} {hi:?}");
-        assert!(hi.x < lifted.x * 1.25 && lo.y > lifted.y * 0.8, "{lo:?} {hi:?}");
+        assert!(
+            hi.x < lifted.x * 1.25 && lo.y > lifted.y * 0.8,
+            "{lo:?} {hi:?}"
+        );
         let settled = settled_at.unwrap_or(0);
         assert!(settled < 24, "settled after {settled} frames");
     }
@@ -406,12 +457,24 @@ mod tests {
         // Thrown at a wall on the right, then at a wall on the left: each stop
         // makes the drop narrower and taller, never wider.
         for to in [600.0, -200.0] {
-            let sizes = run(|t| if t < 0.25 { 200.0 + (to - 200.0) * t / 0.25 } else { to }, 90);
+            let sizes = run(
+                |t| {
+                    if t < 0.25 {
+                        200.0 + (to - 200.0) * t / 0.25
+                    } else {
+                        to
+                    }
+                },
+                90,
+            );
             let after: Vec<Vec2> = sizes[16..40].to_vec();
             let narrowest = after.iter().map(|s| s.x).fold(1e9, f32::min);
             let widest = after.iter().map(|s| s.x).fold(0.0, f32::max);
             assert!(narrowest < 50.0 * 0.95, "to {to}: {narrowest}");
-            assert!(widest - 50.0 < 50.0 - narrowest, "to {to}: {narrowest} {widest}");
+            assert!(
+                widest - 50.0 < 50.0 - narrowest,
+                "to {to}: {narrowest} {widest}"
+            );
         }
     }
 
@@ -422,10 +485,21 @@ mod tests {
             ctx.begin_frame(vec2(800.0, 200.0), 1.0, n as f64 / 60.0, &[] as &[Event]);
             let target = end * 0.25;
             let mut d = load_thumb(&mut ctx, id, (0.0, end), 0);
-            let f = d.step(&mut ctx, target, TRAVEL, false, vec2(37.0, 24.0), vec2(50.0, 34.0));
+            let f = d.step(
+                &mut ctx,
+                target,
+                TRAVEL,
+                false,
+                vec2(37.0, 24.0),
+                vec2(50.0, 34.0),
+            );
             store_thumb(&mut ctx, id, d);
             ctx.end_frame();
-            assert!((d.pos.value - target).abs() < 1e-3 && f.at_rest, "{end}: {}", d.pos.value);
+            assert!(
+                (d.pos.value - target).abs() < 1e-3 && f.at_rest,
+                "{end}: {}",
+                d.pos.value
+            );
         }
     }
 

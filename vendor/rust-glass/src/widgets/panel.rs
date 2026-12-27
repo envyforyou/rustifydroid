@@ -68,7 +68,13 @@ impl Panel {
     pub fn show<R>(mut self, ctx: &mut Context, f: impl FnOnce(&mut Ui) -> R) -> R {
         self.rect = self.rect.snap(ctx.pixels_per_point);
         let layer = ctx.layer(self.id, self.order);
-        ctx.interact(self.id.with("block"), self.rect, Rect::EVERYTHING, layer, Sense::Hover);
+        ctx.interact(
+            self.id.with("block"),
+            self.rect,
+            Rect::EVERYTHING,
+            layer,
+            Sense::Hover,
+        );
         let m = self.material.unwrap_or(ctx.theme.thick);
         let mut g = Glass::new(self.rect, self.corner, m).presence(self.presence);
         let a = ctx.prepare_glass(self.id, &mut g, self.adaptive);
@@ -81,7 +87,12 @@ impl Panel {
 }
 
 /// Plain region of the window, without a surface of its own.
-pub fn region<R>(ctx: &mut Context, id: impl std::hash::Hash, rect: Rect, f: impl FnOnce(&mut Ui) -> R) -> R {
+pub fn region<R>(
+    ctx: &mut Context,
+    id: impl std::hash::Hash,
+    rect: Rect,
+    f: impl FnOnce(&mut Ui) -> R,
+) -> R {
     let id = Id::new(("region", Id::new(id).0));
     let layer = ctx.layer(id, Order::Content);
     let mut ui = Ui::new(ctx, layer, id, rect);

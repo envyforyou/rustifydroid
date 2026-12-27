@@ -36,6 +36,8 @@
 #![warn(missing_docs)]
 
 pub mod accessibility;
+#[cfg(target_os = "android")]
+pub mod android;
 pub mod animation;
 pub mod app;
 mod clipboard;
@@ -43,12 +45,12 @@ pub mod color;
 pub mod context;
 pub mod geometry;
 pub(crate) mod gpu;
-mod raster;
 pub mod headless;
 pub mod icon;
 pub mod input;
 pub mod material;
 pub mod paint;
+mod raster;
 pub mod text;
 pub mod theme;
 pub mod ui;
@@ -95,7 +97,8 @@ pub mod prelude {
     pub use crate::widgets::toggle::Toggle;
     pub use crate::widgets::window::Window;
     pub use crate::{
-        App, Color, Context, Corner, FrameInfo, Glass, GlassShape, Icon, Id, ImageId, Material, Options,
-        Order, Quality, Rect, Response, Sense, Surface, Theme, Ui, Vec2, Widget, rect, run, vec2,
+        App, Color, Context, Corner, FrameInfo, Glass, GlassShape, Icon, Id, ImageId, Material,
+        Options, Order, Quality, Rect, Response, Sense, Surface, Theme, Ui, Vec2, Widget, rect,
+        run, vec2,
     };
 }

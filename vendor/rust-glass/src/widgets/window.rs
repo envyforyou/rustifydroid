@@ -21,7 +21,12 @@ pub struct Window<'a> {
 impl<'a> Window<'a> {
     /// Creates a window. The title also identifies it, so keep it unique.
     pub fn new(title: &'a str) -> Self {
-        Self { title, pos: vec2(80.0, 80.0), width: 280.0, open: None }
+        Self {
+            title,
+            pos: vec2(80.0, 80.0),
+            width: 280.0,
+            open: None,
+        }
     }
     /// Sets where the window first appears.
     pub fn pos(mut self, position: Vec2) -> Self {
@@ -61,7 +66,11 @@ impl<'a> Window<'a> {
             folded: false,
         });
         let open = self.open.as_deref().copied().unwrap_or(true);
-        let tune = if open { Tuning::new(0.44, 0.70) } else { Tuning::new(0.26, 1.0) };
+        let tune = if open {
+            Tuning::new(0.44, 0.70)
+        } else {
+            Tuning::new(0.26, 1.0)
+        };
         if s.t.step(open as u32 as f32, ctx.tuning(tune), ctx.dt) {
             ctx.request_repaint();
         }
@@ -71,7 +80,11 @@ impl<'a> Window<'a> {
         }
         let layer = ctx.layer(id, Order::Window);
         let bar_h = 46.0;
-        if s.fold.step(s.folded as u32 as f32, ctx.tuning(Tuning::new(0.40, 0.80)), ctx.dt) {
+        if s.fold.step(
+            s.folded as u32 as f32,
+            ctx.tuning(Tuning::new(0.40, 0.80)),
+            ctx.dt,
+        ) {
             ctx.request_repaint();
         }
         let full_h = s.h.max(bar_h);
@@ -92,10 +105,14 @@ impl<'a> Window<'a> {
         if drag.double_clicked {
             s.folded = !s.folded;
         }
-        s.pos = Rect::from_min_size(s.pos, vec2(self.width, bar_h)).clamp_inside(ctx.screen).min;
+        s.pos = Rect::from_min_size(s.pos, vec2(self.width, bar_h))
+            .clamp_inside(ctx.screen)
+            .min;
         // The window is rigid, everything in it moves as one. Lifting it only
         // deepens its shadow.
-        let held = ctx.animate_bool(id.with("held"), drag.held, Tuning::SMOOTH).max(0.0);
+        let held = ctx
+            .animate_bool(id.with("held"), drag.held, Tuning::SMOOTH)
+            .max(0.0);
         r = Rect::from_min_size(s.pos, r.size()).snap(ctx.pixels_per_point);
         let body = if (k - 1.0).abs() < 0.001 {
             r
@@ -107,12 +124,19 @@ impl<'a> Window<'a> {
         g.material.shadow_y *= 1.0 + 0.3 * held;
         let a = ctx.prepare_glass(id, &mut g, false);
         let op = smoothstep(0.3, 0.9, k);
-        let title = ctx.text.layout(self.title, &TextStyle::new(14.0).weight(Weight::Semibold));
+        let title = ctx
+            .text
+            .layout(self.title, &TextStyle::new(14.0).weight(Weight::Semibold));
         let surf = a.surface();
         let mut p = ctx.painter(layer, Rect::EVERYTHING);
         p.glass(&g);
         p.opacity = op;
-        p.text_centered(Rect::from_min_size(r.min, vec2(self.width, bar_h)), &title, surf.text_color(), 1.0);
+        p.text_centered(
+            Rect::from_min_size(r.min, vec2(self.width, bar_h)),
+            &title,
+            surf.text_color(),
+            1.0,
+        );
 
         // Close and collapse buttons.
         let mk = |x: f32| Rect::from_center_size(vec2(x, r.min.y + bar_h * 0.5), Vec2::splat(24.0));
@@ -122,7 +146,13 @@ impl<'a> Window<'a> {
             spots.push((mk(r.min.x + 24.0), 0u8));
         }
         for (cr, what) in spots {
-            let res = ctx.interact(id.with(("btn", what)), cr, Rect::EVERYTHING, layer, Sense::Click);
+            let res = ctx.interact(
+                id.with(("btn", what)),
+                cr,
+                Rect::EVERYTHING,
+                layer,
+                Sense::Click,
+            );
             if open {
                 ctx.focusable(res.id);
                 if let Some(n) = ctx.access_node(res.id, Role::Button, cr, layer) {
@@ -134,18 +164,37 @@ impl<'a> Window<'a> {
                 }
             }
             let gel = PressEffect::update(ctx, &res, 1.0);
-            let ring = (ctx.theme.focus_ring && ctx.shows_focus(res.id)).then_some(ctx.theme.accent);
+            let ring =
+                (ctx.theme.focus_ring && ctx.shows_focus(res.id)).then_some(ctx.theme.accent);
             let mut p = ctx.painter(layer, Rect::EVERYTHING);
             p.opacity = op;
             if let Some(accent) = ring {
-                p.stroke(gel.rect.expand(3.5), Corner::Capsule, 2.5, accent.alpha(0.85));
+                p.stroke(
+                    gel.rect.expand(3.5),
+                    Corner::Capsule,
+                    2.5,
+                    accent.alpha(0.85),
+                );
             }
-            p.fill(gel.rect, Corner::Capsule, surf.fill_color().fade(1.0 + gel.hover));
+            p.fill(
+                gel.rect,
+                Corner::Capsule,
+                surf.fill_color().fade(1.0 + gel.hover),
+            );
             if what == 0 {
-                p.icon(gel.rect.center(), 13.0 * gel.scale, Icon::Close, surf.text_color());
+                p.icon(
+                    gel.rect.center(),
+                    13.0 * gel.scale,
+                    Icon::Close,
+                    surf.text_color(),
+                );
                 close |= res.clicked;
             } else {
-                let i = if s.folded { Icon::ChevronDown } else { Icon::ChevronUp };
+                let i = if s.folded {
+                    Icon::ChevronDown
+                } else {
+                    Icon::ChevronUp
+                };
                 p.icon(gel.rect.center(), 13.0 * gel.scale, i, surf.text_color());
                 if res.clicked {
                     s.folded = !s.folded;
@@ -153,9 +202,15 @@ impl<'a> Window<'a> {
             }
         }
         if s.fold.value < 0.995 {
-            let inner = Rect { min: vec2(r.min.x + 18.0, r.min.y + bar_h), max: vec2(r.max.x - 18.0, 1.0e5) };
+            let inner = Rect {
+                min: vec2(r.min.x + 18.0, r.min.y + bar_h),
+                max: vec2(r.max.x - 18.0, 1.0e5),
+            };
             let mut ui = Ui::new(ctx, layer, id, inner);
-            ui.clip = Rect { min: body.min, max: vec2(body.max.x, r.min.y + h) };
+            ui.clip = Rect {
+                min: body.min,
+                max: vec2(body.max.x, r.min.y + h),
+            };
             ui.surface = surf;
             ui.opacity = op * (1.0 - s.fold.value).clamp(0.0, 1.0);
             ui.enabled = open;
@@ -194,9 +249,19 @@ mod tests {
         for _ in 0..60 {
             frame(&mut ctx, &[]);
         }
-        let folded = |ctx: &Context| ctx.access_nodes().iter().find(|n| n.label == "Show content").unwrap().expanded;
+        let folded = |ctx: &Context| {
+            ctx.access_nodes()
+                .iter()
+                .find(|n| n.label == "Show content")
+                .unwrap()
+                .expanded
+        };
         assert_eq!(folded(&ctx), Some(true));
-        for ev in [Event::Key(Key::Tab), Event::Key(Key::Enter), Event::Key(Key::Tab)] {
+        for ev in [
+            Event::Key(Key::Tab),
+            Event::Key(Key::Enter),
+            Event::Key(Key::Tab),
+        ] {
             assert!(frame(&mut ctx, &[ev]));
         }
         assert_eq!(folded(&ctx), Some(false));
@@ -210,15 +275,20 @@ mod tests {
         let mut offsets: Vec<Vec<f32>> = Vec::new();
         let mut frame = |ctx: &mut Context, i: usize, ev: &[Event]| {
             ctx.begin_frame(vec2(900.0, 700.0), 1.0, i as f64 / 60.0, ev);
-            Window::new("W").pos(vec2(100.0, 100.0)).width(300.0).show(ctx, |ui| {
-                ui.slider(&mut value, 0.0..=1.0);
-                ui.toggle(&mut on, "Toggle");
-                ui.segmented(&mut seg, &["One", "Two", "Three"]);
-            });
+            Window::new("W")
+                .pos(vec2(100.0, 100.0))
+                .width(300.0)
+                .show(ctx, |ui| {
+                    ui.slider(&mut value, 0.0..=1.0);
+                    ui.toggle(&mut on, "Toggle");
+                    ui.segmented(&mut seg, &["One", "Two", "Three"]);
+                });
             ctx.end_frame();
             let d = &ctx.paint.data;
             let x = |g: usize| d.gshapes[d.glasses[g].shape_start as usize].center[0];
-            (0..d.glasses.len()).map(|g| x(g) - x(0)).collect::<Vec<f32>>()
+            (0..d.glasses.len())
+                .map(|g| x(g) - x(0))
+                .collect::<Vec<f32>>()
         };
         for i in 0..120 {
             frame(&mut ctx, i, &[]);
@@ -234,7 +304,11 @@ mod tests {
         assert_eq!(offsets[0].len(), 4, "window, slider, toggle and segmented");
         for o in &offsets {
             for (a, b) in o.iter().zip(&offsets[0]) {
-                assert!((a - b).abs() <= 1.01, "{o:?} moved against {:?}", offsets[0]);
+                assert!(
+                    (a - b).abs() <= 1.01,
+                    "{o:?} moved against {:?}",
+                    offsets[0]
+                );
             }
         }
     }

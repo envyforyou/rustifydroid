@@ -82,7 +82,10 @@ impl Color {
     }
     /// Returns the color with its opacity multiplied by `factor`.
     pub fn fade(self, factor: f32) -> Self {
-        Self { a: self.a * factor, ..self }
+        Self {
+            a: self.a * factor,
+            ..self
+        }
     }
     /// Mixes towards `other`: `t` = 0 gives `self`, 1 gives `other`.
     pub fn lerp(self, other: Color, t: f32) -> Color {
@@ -148,7 +151,13 @@ mod tests {
 
     #[test]
     fn hsv_round_trip() {
-        for c in [Color::BLUE, Color::ORANGE, Color::PINK, Color::GREEN, Color::gray(0.4)] {
+        for c in [
+            Color::BLUE,
+            Color::ORANGE,
+            Color::PINK,
+            Color::GREEN,
+            Color::gray(0.4),
+        ] {
             let (h, s, v) = c.to_hsv();
             assert_eq!(Color::from_hsv(h, s, v).to_hex(), c.to_hex());
         }

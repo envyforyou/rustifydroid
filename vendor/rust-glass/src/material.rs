@@ -52,12 +52,19 @@ impl Corner {
                 let mut r = half * 1.16;
                 r = r.min(size * 0.5);
                 // Nearly square shapes stay circles.
-                let k = ((size.x.max(size.y) / size.x.min(size.y).max(0.1)) - 1.0).clamp(0.0, 0.3) / 0.3;
+                let k = ((size.x.max(size.y) / size.x.min(size.y).max(0.1)) - 1.0).clamp(0.0, 0.3)
+                    / 0.3;
                 (half.lerp(r, k), lerp(2.0, 2.18, k))
             }
             Corner::Stretched { base, power } => {
                 let (r, _) = Corner::Capsule.resolve(base);
-                (vec2(r.x * size.x / base.x.max(0.1), r.y * size.y / base.y.max(0.1)), power)
+                (
+                    vec2(
+                        r.x * size.x / base.x.max(0.1),
+                        r.y * size.y / base.y.max(0.1),
+                    ),
+                    power,
+                )
             }
             Corner::Radius(r) => {
                 // A superellipse of extent 1.35r and exponent 2.83 touches a
@@ -65,10 +72,15 @@ impl Corner {
                 let want = r * 1.35;
                 let room = (half.x - r).max(0.0) / (want - r).max(0.01);
                 let k = room.clamp(0.0, 1.0);
-                (Vec2::splat(lerp(r.min(half.x), want, k).max(0.01)), lerp(2.0, 2.83, k))
+                (
+                    Vec2::splat(lerp(r.min(half.x), want, k).max(0.01)),
+                    lerp(2.0, 2.83, k),
+                )
             }
             Corner::Circular(r) => (Vec2::splat(r.min(half.x)), 2.0),
-            Corner::Exact { radius, power } => (radius.min(size * 0.5).max(Vec2::splat(0.0)), power),
+            Corner::Exact { radius, power } => {
+                (radius.min(size * 0.5).max(Vec2::splat(0.0)), power)
+            }
         }
     }
 
@@ -78,7 +90,10 @@ impl Corner {
     pub fn blend(self, other: Corner, t: f32, size: Vec2) -> Corner {
         let (ra, pa) = self.resolve(size);
         let (rb, pb) = other.resolve(size);
-        Corner::Exact { radius: ra.lerp(rb, t), power: lerp(pa, pb, t) }
+        Corner::Exact {
+            radius: ra.lerp(rb, t),
+            power: lerp(pa, pb, t),
+        }
     }
 }
 
@@ -428,7 +443,11 @@ pub struct GlassShape {
 impl GlassShape {
     /// Creates a shape.
     pub fn new(rect: Rect, corner: impl Into<Corner>) -> Self {
-        Self { rect, corner: corner.into(), tint: None }
+        Self {
+            rect,
+            corner: corner.into(),
+            tint: None,
+        }
     }
     /// Colors this shape only.
     pub fn tint(mut self, color: Option<Color>) -> Self {
@@ -520,6 +539,8 @@ impl Glass {
     }
     /// Returns the rectangle around all shapes.
     pub fn bounds(&self) -> Rect {
-        self.shapes.iter().fold(Rect::NOTHING, |a, s| a.union(s.rect))
+        self.shapes
+            .iter()
+            .fold(Rect::NOTHING, |a, s| a.union(s.rect))
     }
 }

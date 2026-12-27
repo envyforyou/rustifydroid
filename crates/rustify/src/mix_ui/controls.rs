@@ -91,7 +91,10 @@ pub(super) fn select(
     let mut picked = None;
     let width = (a.width().clamp(170., 380.)).min(ui.ctx.screen.width() - 20.);
     let height = (options.len() as f32 * 38. - 2.).min(ui.ctx.screen.height() - 60.);
-    let from = PopupFrom::Fill { rect: a, corner: Corner::Radius(corner(radius)) };
+    let from = PopupFrom::Fill {
+        rect: a,
+        corner: Corner::Radius(corner(radius)),
+    };
     popup(ui.ctx, id, from, width, |ui| {
         ScrollArea::new()
             .id("mix-choices")
@@ -141,7 +144,8 @@ fn control<T: Copy + PartialEq>(
     };
     let op = if enabled { 1. } else { 0.5 };
     let lifted = 1. - popup_cover(ui.ctx, id);
-    ui.painter().fill(a, corner(8.), field_color(hover).fade(op * lifted));
+    ui.painter()
+        .fill(a, corner(8.), field_color(hover).fade(op * lifted));
     ui.painter().fill(
         rect(a.left() + 16., a.center().y - 7., 3., 14.),
         1.5,
@@ -219,8 +223,7 @@ fn beatmatching(ui: &mut Ui, a: Rect, on: bool, possible: bool, enabled: bool) -
         }
         (r, 0.)
     };
-    ui.painter()
-        .fill(a, corner(8.), field_color(h));
+    ui.painter().fill(a, corner(8.), field_color(h));
     text_snug(
         ui,
         sub(a, 16., 0., a.width() - 80., a.height()),
@@ -239,9 +242,13 @@ fn beatmatching(ui: &mut Ui, a: Rect, on: bool, possible: bool, enabled: bool) -
     ui.painter().fill(
         sw,
         Corner::Capsule,
-        if css::spotify() { Color::hex(0x535353) } else { Color::white(0.2) }
-            .lerp(accent_color(), t)
-            .fade(opacity),
+        if css::spotify() {
+            Color::hex(0x535353)
+        } else {
+            Color::white(0.2)
+        }
+        .lerp(accent_color(), t)
+        .fade(opacity),
     );
     ui.painter().fill(
         Rect::from_center_size(vec2(x, sw.center().y), Vec2::splat(20.)),

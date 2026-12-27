@@ -166,7 +166,10 @@ pub fn playable_ogg(data: &[u8]) -> &[u8] {
         if off + header > data.len() {
             return None;
         }
-        let body: usize = data[off + 27..off + header].iter().map(|&b| b as usize).sum();
+        let body: usize = data[off + 27..off + header]
+            .iter()
+            .map(|&b| b as usize)
+            .sum();
         let payload = off + header;
         (payload + body <= data.len()).then_some((payload, off + header + body))
     };
@@ -174,7 +177,10 @@ pub fn playable_ogg(data: &[u8]) -> &[u8] {
     let mut start = 0;
     let mut end = 0;
     while let Some((payload, next)) = page_end(off) {
-        if data.get(payload..payload + 7).is_some_and(|p| p[0] == 1 && &p[1..7] == b"vorbis") {
+        if data
+            .get(payload..payload + 7)
+            .is_some_and(|p| p[0] == 1 && &p[1..7] == b"vorbis")
+        {
             start = off;
             end = next;
             off = next;
@@ -216,7 +222,9 @@ pub fn export_file_base(track: &Track) -> String {
     };
     let mut clean = String::with_capacity(raw.len());
     for ch in raw.chars() {
-        let ch = if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+        let ch = if ch.is_control()
+            || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+        {
             '_'
         } else {
             ch
@@ -227,7 +235,11 @@ pub fn export_file_base(track: &Track) -> String {
     let clean: String = clean.chars().take(120).collect();
     let clean = clean.trim_end_matches(['.', ' ']).trim();
     let clean = if clean.is_empty() { "Track" } else { clean };
-    let stem = clean.split('.').next().unwrap_or(clean).to_ascii_uppercase();
+    let stem = clean
+        .split('.')
+        .next()
+        .unwrap_or(clean)
+        .to_ascii_uppercase();
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || (stem.len() == 4
             && (stem.starts_with("COM") || stem.starts_with("LPT"))
@@ -315,18 +327,17 @@ impl OfflineManifest {
 
     pub fn get(&self, uri: &str) -> Option<&OfflinePlaylist> {
         let key = canonical_uri(uri);
-        self.playlists
-            .get(&key)
-            .or_else(|| self.playlists.get(uri))
+        self.playlists.get(&key).or_else(|| self.playlists.get(uri))
     }
 
     /// Whether a saved playlist, album or standalone download includes this track.
     pub fn has_track(&self, uri: &str) -> bool {
         self.downloaded_tracks.contains(uri)
-            || self
-                .playlists
-                .values()
-                .any(|p| p.tracks.iter().any(|t| t.uri == uri && can_download_track(t)))
+            || self.playlists.values().any(|p| {
+                p.tracks
+                    .iter()
+                    .any(|t| t.uri == uri && can_download_track(t))
+            })
     }
 
     /// Whether this track itself was pinned, not only through a saved list.
@@ -412,8 +423,12 @@ impl OfflineManifest {
         if !removed {
             return false;
         }
-        self.playlists.retain(|_, playlist| !playlist.tracks.is_empty());
-        if !self.referenced_pin_keys().contains(&AudioCache::pin_key(uri)) {
+        self.playlists
+            .retain(|_, playlist| !playlist.tracks.is_empty());
+        if !self
+            .referenced_pin_keys()
+            .contains(&AudioCache::pin_key(uri))
+        {
             cache.remove_pin(uri);
         }
         true
@@ -476,7 +491,8 @@ impl OfflineManifest {
             !uris.is_empty() && uris.iter().all(|u| cache.is_pinned(u))
         });
         self.downloaded_tracks.retain(|u| cache.is_pinned(u));
-        self.track_meta.retain(|u, _| self.downloaded_tracks.contains(u));
+        self.track_meta
+            .retain(|u, _| self.downloaded_tracks.contains(u));
         (self.playlists.len(), self.downloaded_tracks.len()) != before
     }
 
@@ -555,10 +571,8 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "rustify-downloads-{name}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("rustify-downloads-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
@@ -687,7 +701,10 @@ mod tests {
         let album = AlbumPage {
             uri: "spotify:album:strange".into(),
             title: "Strange".into(),
-            artists: vec![ArtistRef { uri: "spotify:artist:f".into(), name: "F!xmexed".into() }],
+            artists: vec![ArtistRef {
+                uri: "spotify:artist:f".into(),
+                name: "F!xmexed".into(),
+            }],
             artist_names: "F!xmexed, LeoTHM".into(),
             tracks: vec![track("s1", "Strange"), track("s2", "Strange - Slowed")],
             total_ms: 246_000,
@@ -704,7 +721,14 @@ mod tests {
         assert_eq!(got.kind, OfflineKind::Album);
         assert_eq!(got.download_uris().len(), 2);
         let back = got.to_album();
-        assert_eq!((back.title.as_str(), back.artist_names.as_str(), back.year.as_str()), ("Strange", "F!xmexed, LeoTHM", "2026"));
+        assert_eq!(
+            (
+                back.title.as_str(),
+                back.artist_names.as_str(),
+                back.year.as_str()
+            ),
+            ("Strange", "F!xmexed, LeoTHM", "2026")
+        );
         assert_eq!(back.tracks.len(), 2);
         let library = loaded.library();
         assert_eq!(library.items[0].kind, LibraryKind::Album);
@@ -723,10 +747,7 @@ mod tests {
         )));
         assert!(manifest.get(COLLECTION_TRACKS_URI).is_some());
         assert!(manifest.get(LIKED_SONGS_URI).is_some());
-        assert_eq!(
-            manifest.library().items[0].kind,
-            LibraryKind::LikedSongs
-        );
+        assert_eq!(manifest.library().items[0].kind, LibraryKind::LikedSongs);
         let path = dir.join("downloads.json");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&path, b"{not json").unwrap();

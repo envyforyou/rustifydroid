@@ -15,7 +15,11 @@ pub fn rubber_band(distance: f32, limit: f32) -> f32 {
 
 /// The light of a press as it rises and fades, measured on iOS 27 Weather.
 fn glow_tuning(held: bool) -> Tuning {
-    if held { Tuning::new(0.16, 1.0) } else { Tuning::new(0.34, 0.9) }
+    if held {
+        Tuning::new(0.16, 1.0)
+    } else {
+        Tuning::new(0.34, 0.9)
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -66,7 +70,11 @@ impl PressEffect {
         let dt = response.dt;
         let held = r.held;
         let rest = r.rect;
-        let motion = if response.theme.reduce_motion { 0.0 } else { strength };
+        let motion = if response.theme.reduce_motion {
+            0.0
+        } else {
+            strength
+        };
         let mut pull = Vec2::ZERO;
         if held && let Some(p) = r.pointer {
             let d = p - response.input.press_origin;
@@ -77,11 +85,23 @@ impl PressEffect {
         // The release settles with a single soft give rather than a wobble,
         // so labels that grow with the surface do not shake on the way down.
         let mut shaped = s.press.step(
-            if held { if inside { 1.0 } else { 0.55 } } else { 0.0 },
-            response.tuning(if held { Tuning::new(0.24, 0.78) } else { Tuning::new(0.40, 0.80) }),
+            if held {
+                if inside { 1.0 } else { 0.55 }
+            } else {
+                0.0
+            },
+            response.tuning(if held {
+                Tuning::new(0.24, 0.78)
+            } else {
+                Tuning::new(0.40, 0.80)
+            }),
             dt,
         );
-        shaped |= s.pull.step(pull, response.tuning(Tuning::new(if held { 0.16 } else { 0.42 }, 0.62)), dt);
+        shaped |= s.pull.step(
+            pull,
+            response.tuning(Tuning::new(if held { 0.16 } else { 0.42 }, 0.62)),
+            dt,
+        );
         if held && let Some(p) = r.pointer {
             if r.pressed || s.glow.value < 0.05 {
                 s.glow_at = p - rest.center();
@@ -103,7 +123,10 @@ impl PressEffect {
         // Grow by a fixed amount rather than a factor, so wide controls do not balloon.
         let grow = (size.y * 0.16).min(7.0) * s.press.value * motion;
         let p = s.pull.value() * motion;
-        let stretch = vec2(p.x.abs() * 0.55 - p.y.abs() * 0.22, p.y.abs() * 0.55 - p.x.abs() * 0.22);
+        let stretch = vec2(
+            p.x.abs() * 0.55 - p.y.abs() * 0.22,
+            p.y.abs() * 0.55 - p.x.abs() * 0.22,
+        );
         let rect = Rect::from_center_size(
             rest.center() + p * 0.5,
             (size + Vec2::splat(grow) + stretch).max(Vec2::splat(4.0)),

@@ -86,7 +86,10 @@ impl Role {
         )
     }
     fn text_input(self) -> bool {
-        matches!(self, Role::TextInput | Role::MultilineTextInput | Role::PasswordInput | Role::SearchInput)
+        matches!(
+            self,
+            Role::TextInput | Role::MultilineTextInput | Role::PasswordInput | Role::SearchInput
+        )
     }
 }
 
@@ -180,7 +183,10 @@ impl FieldText {
             // Up to the next line, so a line break and the space at a wrap are part of it.
             let end = l.lines.get(i + 1).map_or(value.len(), |n| n.start);
             let text = value.get(line.start..end).unwrap_or_default();
-            let words: HashSet<usize> = text.unicode_word_indices().map(|w| line.start + w.0).collect();
+            let words: HashSet<usize> = text
+                .unicode_word_indices()
+                .map(|w| line.start + w.0)
+                .collect();
             let mut chars: Vec<&str> = Vec::new();
             for g in text.graphemes(true) {
                 // The length has to fit a byte too.
@@ -201,7 +207,8 @@ impl FieldText {
                 last = match line.cells.get(cell) {
                     Some(x) if (x.start..x.end).contains(&at) => {
                         // Letters that are shaped together share what they take.
-                        let part = |i: usize| (i.min(x.end) - x.start) as f32 / (x.end - x.start) as f32;
+                        let part =
+                            |i: usize| (i.min(x.end) - x.start) as f32 / (x.end - x.start) as f32;
                         let (from, to, w) = (part(at), part(at + c.len()), x.right - x.left);
                         if x.rtl {
                             (x.right - w * to, x.right - w * from, true)
@@ -218,10 +225,22 @@ impl FieldText {
             let (mut at, mut from) = (line.start, 0);
             loop {
                 let rtl = places.get(from).map_or(line.rtl, |p| p.2);
-                let n = places[from..].iter().take(RUN).take_while(|p| p.2 == rtl).count();
+                let n = places[from..]
+                    .iter()
+                    .take(RUN)
+                    .take_while(|p| p.2 == rtl)
+                    .count();
                 let (chars, spots) = (&chars[from..from + n], &places[from..from + n]);
-                let left = spots.iter().map(|p| p.0).reduce(f32::min).unwrap_or_default();
-                let right = spots.iter().map(|p| p.1).reduce(f32::max).unwrap_or_default();
+                let left = spots
+                    .iter()
+                    .map(|p| p.0)
+                    .reduce(f32::min)
+                    .unwrap_or_default();
+                let right = spots
+                    .iter()
+                    .map(|p| p.1)
+                    .reduce(f32::max)
+                    .unwrap_or_default();
                 let mut run = Run {
                     start: at,
                     text: chars.concat(),
@@ -232,7 +251,10 @@ impl FieldText {
                     joined: from > 0,
                     lengths: chars.iter().map(|c| c.len() as u8).collect(),
                     words: Vec::new(),
-                    xs: spots.iter().map(|p| if rtl { right - p.1 } else { p.0 - left }).collect(),
+                    xs: spots
+                        .iter()
+                        .map(|p| if rtl { right - p.1 } else { p.0 - left })
+                        .collect(),
                     widths: spots.iter().map(|p| p.1 - p.0).collect(),
                     rtl,
                 };
@@ -260,7 +282,11 @@ impl FieldText {
     fn position(&self, field: Id, at: usize) -> accesskit::TextPosition {
         let last = self.runs.len().saturating_sub(1);
         // The end of a run is the start of the next one.
-        let i = self.runs.iter().position(|r| at < r.start + r.text.len()).unwrap_or(last);
+        let i = self
+            .runs
+            .iter()
+            .position(|r| at < r.start + r.text.len())
+            .unwrap_or(last);
         let run = &self.runs[i];
         let mut end = run.start;
         let character_index = run
@@ -271,18 +297,42 @@ impl FieldText {
                 end <= at
             })
             .count();
-        accesskit::TextPosition { node: Self::id(field, i), character_index }
+        accesskit::TextPosition {
+            node: Self::id(field, i),
+            character_index,
+        }
     }
 
     /// The byte of the value at a position.
     fn offset(&self, field: Id, p: accesskit::TextPosition) -> Option<usize> {
-        let (_, run) = self.runs.iter().enumerate().find(|(i, _)| Self::id(field, *i) == p.node)?;
-        Some(run.start + run.lengths.iter().take(p.character_index).map(|n| *n as usize).sum::<usize>())
+        let (_, run) = self
+            .runs
+            .iter()
+            .enumerate()
+            .find(|(i, _)| Self::id(field, *i) == p.node)?;
+        Some(
+            run.start
+                + run
+                    .lengths
+                    .iter()
+                    .take(p.character_index)
+                    .map(|n| *n as usize)
+                    .sum::<usize>(),
+        )
     }
 
     /// Hangs the lines and the selection below the node of the field.
-    fn describe(&self, field: Id, node: &mut accesskit::Node, out: &mut Vec<(accesskit::NodeId, accesskit::Node)>) {
-        node.set_children((0..self.runs.len()).map(|i| Self::id(field, i)).collect::<Vec<_>>());
+    fn describe(
+        &self,
+        field: Id,
+        node: &mut accesskit::Node,
+        out: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
+    ) {
+        node.set_children(
+            (0..self.runs.len())
+                .map(|i| Self::id(field, i))
+                .collect::<Vec<_>>(),
+        );
         node.set_text_selection(accesskit::TextSelection {
             anchor: self.position(field, self.selection.0),
             focus: self.position(field, self.selection.1),
@@ -312,7 +362,12 @@ impl FieldText {
 }
 
 fn bounds(r: Rect) -> accesskit::Rect {
-    accesskit::Rect { x0: r.min.x as f64, y0: r.min.y as f64, x1: r.max.x as f64, y1: r.max.y as f64 }
+    accesskit::Rect {
+        x0: r.min.x as f64,
+        y0: r.min.y as f64,
+        x1: r.max.x as f64,
+        y1: r.max.y as f64,
+    }
 }
 
 impl Node {
@@ -346,7 +401,12 @@ impl Node {
     }
     /// Sets the number of a slider, stepper or progress indicator.
     pub fn numeric(&mut self, value: f64, min: f64, max: f64, step: Option<f64>) -> &mut Self {
-        self.numeric = Some(Numeric { value, min, max, step });
+        self.numeric = Some(Numeric {
+            value,
+            min,
+            max,
+            step,
+        });
         self
     }
     /// Sets whether a checkbox or switch is on.
@@ -418,7 +478,9 @@ pub(crate) fn tree(
     screen: Rect,
     title: &str,
 ) -> accesskit::TreeUpdate {
-    use accesskit::{Action as A, Affine, Node as N, NodeId, Role as AR, Toggled, TreeInfo, TreeUpdate};
+    use accesskit::{
+        Action as A, Affine, Node as N, NodeId, Role as AR, Toggled, TreeInfo, TreeUpdate,
+    };
     let mut out: Vec<(NodeId, N)> = Vec::with_capacity(nodes.len() + layers.len() + 1);
     let mut seen = HashSet::new();
     seen.insert(ROOT);
@@ -554,7 +616,10 @@ pub(crate) fn tree(
 
 /// Translate a request from AccessKit about one of `nodes`. Returns `None`
 /// for actions no widget handles.
-pub(crate) fn from_accesskit(req: &accesskit::ActionRequest, nodes: &[Node]) -> Option<(Id, Action)> {
+pub(crate) fn from_accesskit(
+    req: &accesskit::ActionRequest,
+    nodes: &[Node],
+) -> Option<(Id, Action)> {
     use accesskit::{Action as A, ActionData as D};
     let id = Id(req.target_node.0);
     let action = match (req.action, &req.data) {

@@ -2,8 +2,8 @@ use crate::auth::AuthSession;
 use crate::error::SpotifyError;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, RANGE, USER_AGENT};
 use reqwest::Method;
-use serde_json::Value;
 use rustify_proto::USER_AGENT as SPOTIFY_UA;
+use serde_json::Value;
 
 pub const SPOTIFY_DESKTOP_VERSION: &str = rustify_proto::DESKTOP_VERSION;
 pub const SPOTIFY_USER_AGENT: &str = SPOTIFY_UA;
@@ -27,7 +27,14 @@ pub fn language_code() -> Option<String> {
     let full = accept_language()?;
     let first = full.split([',', ';']).next()?;
     let code = first.split('-').next().unwrap_or(first);
-    Some(if matches!(code, "pt" | "zh") { first } else { code }.to_string())
+    Some(
+        if matches!(code, "pt" | "zh") {
+            first
+        } else {
+            code
+        }
+        .to_string(),
+    )
 }
 
 /// Thin authenticated HTTP client for Spotify spclient / api-partner.
@@ -100,7 +107,8 @@ impl ApiClient {
     pub async fn get_json(&self, url: &str) -> Result<Value, SpotifyError> {
         let resp = self
             .send_auth(|token| {
-                let mut req = self.http
+                let mut req = self
+                    .http
                     .get(url)
                     .header(AUTHORIZATION, format!("Bearer {token}"))
                     .header(ACCEPT, "application/json")
@@ -120,10 +128,15 @@ impl ApiClient {
         self.get_with_headers(url, &[("Accept", accept)]).await
     }
 
-    pub async fn get_with_headers(&self, url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>, SpotifyError> {
+    pub async fn get_with_headers(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<Vec<u8>, SpotifyError> {
         let resp = self
             .send_auth(|token| {
-                let mut req = self.http
+                let mut req = self
+                    .http
                     .get(url)
                     .header(AUTHORIZATION, format!("Bearer {token}"))
                     .header(USER_AGENT, SPOTIFY_UA)
@@ -141,7 +154,8 @@ impl ApiClient {
     pub async fn post_json(&self, url: &str, body: &Value) -> Result<Value, SpotifyError> {
         let resp = self
             .send_auth(|token| {
-                let mut req = self.http
+                let mut req = self
+                    .http
                     .request(Method::POST, url)
                     .header(AUTHORIZATION, format!("Bearer {token}"))
                     .header(ACCEPT, "application/json")
@@ -159,10 +173,16 @@ impl ApiClient {
     }
 
     /// Any other method, with or without a body.
-    pub async fn send_json(&self, method: Method, url: &str, body: Option<&Value>) -> Result<Vec<u8>, SpotifyError> {
+    pub async fn send_json(
+        &self,
+        method: Method,
+        url: &str,
+        body: Option<&Value>,
+    ) -> Result<Vec<u8>, SpotifyError> {
         let resp = self
             .send_auth(|token| {
-                let req = self.http
+                let req = self
+                    .http
                     .request(method.clone(), url)
                     .header(AUTHORIZATION, format!("Bearer {token}"))
                     .header(USER_AGENT, SPOTIFY_UA)
@@ -290,12 +310,16 @@ mod tests {
             let (mut s, _) = listener.accept().unwrap();
             let mut buf = [0; 4096];
             let n = s.read(&mut buf).unwrap();
-            s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}").unwrap();
+            s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+                .unwrap();
             String::from_utf8_lossy(&buf[..n]).to_lowercase()
         });
         set_accept_language(Some("fr-FR,fr;q=0.9".into()));
         ApiClient::new("t").get_json(&url).await.unwrap();
         set_accept_language(None);
-        assert!(server.join().unwrap().contains("accept-language: fr-fr,fr;q=0.9\r\n"));
+        assert!(server
+            .join()
+            .unwrap()
+            .contains("accept-language: fr-fr,fr;q=0.9\r\n"));
     }
 }

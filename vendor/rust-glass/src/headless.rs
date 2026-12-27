@@ -51,14 +51,22 @@ impl Headless {
     fn with(width: u32, height: u32, ppp: f32, see_through: bool) -> Result<Self, String> {
         // The processor draws, which shows how much work a frame is on every computer alike.
         let software = std::env::var_os("RUST_GLASS_SOFTWARE").is_some_and(|v| v != "0");
-        let gpu = if software { Gpu::new_software(Gpu::instance(), None, true) } else { Gpu::new(Gpu::instance(), None, true) }?;
+        let gpu = if software {
+            Gpu::new_software(Gpu::instance(), None, true)
+        } else {
+            Gpu::new(Gpu::instance(), None, true)
+        }?;
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let renderer = Renderer::new(&gpu, format, see_through);
         let mut ctx = Context::new();
         ctx.quality = crate::Quality::Full;
         let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("headless"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -104,7 +112,8 @@ impl Headless {
         }
         let view = &self.view;
         let t1 = std::time::Instant::now();
-        self.renderer.render(&self.ctx.paint.data, view, self.size.0, self.size.1);
+        self.renderer
+            .render(&self.ctx.paint.data, view, self.size.0, self.size.1);
         self.info.encode_ms = t1.elapsed().as_secs_f32() * 1000.0;
         let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         let stats = self.renderer.poll_stats();
@@ -139,7 +148,11 @@ impl Headless {
         while self.time < end && quiet < 6 {
             self.step(app, 1.0 / 60.0, &[]);
             let waiting = self.ctx.repaint_deadline().is_some_and(|at| at <= end);
-            quiet = if self.ctx.wants_repaint() || waiting { 0 } else { quiet + 1 };
+            quiet = if self.ctx.wants_repaint() || waiting {
+                0
+            } else {
+                quiet + 1
+            };
         }
     }
 
@@ -159,7 +172,10 @@ impl Headless {
     /// Returns `true` if the last frame was drawn only in part, because the
     /// rest did not change.
     pub fn last_frame_partial(&self) -> bool {
-        let (w, h) = (self.size.0.next_multiple_of(32) as u64, self.size.1.next_multiple_of(32) as u64);
+        let (w, h) = (
+            self.size.0.next_multiple_of(32) as u64,
+            self.size.1.next_multiple_of(32) as u64,
+        );
         self.info.gpu.redrawn_px < w * h
     }
 
@@ -185,7 +201,11 @@ impl Headless {
                     rows_per_image: Some(h),
                 },
             },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
         self.gpu.queue.submit([enc.finish()]);
         buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
@@ -210,9 +230,20 @@ mod tests {
     impl App for Pane {
         fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
             for i in 0..20 {
-                ctx.background().fill(Rect::from_min_size(vec2(i as f32 * 20., 0.), vec2(9., 200.)), 0., Color::WHITE);
+                ctx.background().fill(
+                    Rect::from_min_size(vec2(i as f32 * 20., 0.), vec2(9., 200.)),
+                    0.,
+                    Color::WHITE,
+                );
             }
-            let mut g = Glass::new(Rect::from_min_size(vec2(60., 40.), vec2(260., 120.)), 20., Material { blur: self.0, ..ctx.theme.regular });
+            let mut g = Glass::new(
+                Rect::from_min_size(vec2(60., 40.), vec2(260., 120.)),
+                20.,
+                Material {
+                    blur: self.0,
+                    ..ctx.theme.regular
+                },
+            );
             ctx.prepare_glass(Id::new("pane"), &mut g, false);
             ctx.background().glass(&g)
         }
@@ -232,9 +263,21 @@ mod tests {
             let (clear, blurred) = (drawn(&mut new(), 0.5), drawn(&mut new(), 24.));
             assert_ne!(clear, blurred);
             let mut host = new();
-            for (blur, wanted) in [(24., &blurred), (0.5, &clear), (24., &blurred), (0.5, &clear)] {
-                let off = drawn(&mut host, blur).iter().zip(wanted).map(|(a, b)| a.abs_diff(*b)).max();
-                assert!(off <= Some(1), "blur {blur}, see through {see_through}: {off:?} off");
+            for (blur, wanted) in [
+                (24., &blurred),
+                (0.5, &clear),
+                (24., &blurred),
+                (0.5, &clear),
+            ] {
+                let off = drawn(&mut host, blur)
+                    .iter()
+                    .zip(wanted)
+                    .map(|(a, b)| a.abs_diff(*b))
+                    .max();
+                assert!(
+                    off <= Some(1),
+                    "blur {blur}, see through {see_through}: {off:?} off"
+                );
             }
         }
     }
@@ -248,17 +291,40 @@ mod tests {
             fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
                 self.1 += 1;
                 let (all, n) = (ctx.screen, self.1);
-                let top = if n < 60 { Color::hex(0x4a1fa8) } else { Color::hex(0x1f6ea8) };
+                let top = if n < 60 {
+                    Color::hex(0x4a1fa8)
+                } else {
+                    Color::hex(0x1f6ea8)
+                };
                 let mut p = ctx.background();
-                p.image(all, 0., self.0, Rect::from_min_size(Vec2::ZERO, vec2(1., 1.)), Color::WHITE);
+                p.image(
+                    all,
+                    0.,
+                    self.0,
+                    Rect::from_min_size(Vec2::ZERO, vec2(1., 1.)),
+                    Color::WHITE,
+                );
                 p.gradient(all, 0., top.fade(0.4), Color::black(0.6), vec2(0.3, 1.));
                 p.gradient(all, 0., Color::black(0.3), Color::black(0.), vec2(0., 1.));
                 for i in 0..12 {
                     let y = i as f32 * 40. - (n % 90) as f32 * 1.7;
-                    p.shadow(Rect::from_min_size(vec2(20., y), vec2(300., 30.)), 8., 6., Color::black(0.4));
-                    p.fill(Rect::from_min_size(vec2(20., y), vec2(300., 30.)), 8., Color::white(0.1 + 0.05 * i as f32));
+                    p.shadow(
+                        Rect::from_min_size(vec2(20., y), vec2(300., 30.)),
+                        8.,
+                        6.,
+                        Color::black(0.4),
+                    );
+                    p.fill(
+                        Rect::from_min_size(vec2(20., y), vec2(300., 30.)),
+                        8.,
+                        Color::white(0.1 + 0.05 * i as f32),
+                    );
                 }
-                let mut g = Glass::new(Rect::from_min_size(vec2(60., 40.), vec2(200., 110.)), 20., ctx.theme.regular);
+                let mut g = Glass::new(
+                    Rect::from_min_size(vec2(60., 40.), vec2(200., 110.)),
+                    20.,
+                    ctx.theme.regular,
+                );
                 ctx.prepare_glass(Id::new("pane"), &mut g, false);
                 ctx.background().glass(&g)
             }
@@ -267,18 +333,29 @@ mod tests {
             let run = |full: bool| {
                 let mut host = Headless::with(400, 200, 1., see_through).unwrap();
                 host.set_full_redraw(full);
-                let pixels = (0..16u32).flat_map(|i| [(i * 16) as u8, (255 - i * 9) as u8, 120, 255]).collect();
+                let pixels = (0..16u32)
+                    .flat_map(|i| [(i * 16) as u8, (255 - i * 9) as u8, 120, 255])
+                    .collect();
                 let mut page = Layers(host.ctx.add_image(4, 4, pixels), 0);
                 let mut out = Vec::new();
                 for n in 0..100 {
                     // The light of the glass follows the pointer.
-                    host.step(&mut page, 0.016, &[Event::PointerMoved(vec2(n as f32 * 4., 30.))]);
+                    host.step(
+                        &mut page,
+                        0.016,
+                        &[Event::PointerMoved(vec2(n as f32 * 4., 30.))],
+                    );
                     out.push((host.pixels(), host.info.gpu.kept));
                 }
                 out
             };
             let (kept, whole) = (run(false), run(true));
-            assert!(kept[40].1 == 3 && kept[90].1 == 3 && whole.iter().all(|f| f.1 == 0), "{} {}", kept[40].1, kept[90].1);
+            assert!(
+                kept[40].1 == 3 && kept[90].1 == 3 && whole.iter().all(|f| f.1 == 0),
+                "{} {}",
+                kept[40].1,
+                kept[90].1
+            );
             for (n, (a, b)) in kept.iter().zip(&whole).enumerate() {
                 assert!(a.0 == b.0, "frame {n}, see through {see_through}");
             }
@@ -292,7 +369,19 @@ mod tests {
         struct Page(Option<crate::ImageId>, u8);
         impl Page {
             fn load(&mut self, ctx: &mut Context) {
-                self.0 = Some(ctx.add_image(2, 2, [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255; 4]].concat()));
+                self.0 = Some(
+                    ctx.add_image(
+                        2,
+                        2,
+                        [
+                            [255, 0, 0, 255],
+                            [0, 255, 0, 255],
+                            [0, 0, 255, 255],
+                            [255; 4],
+                        ]
+                        .concat(),
+                    ),
+                );
             }
         }
         impl App for Page {
@@ -305,7 +394,13 @@ mod tests {
             }
             fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
                 let mut p = ctx.background();
-                p.image(Rect::from_min_size(vec2(4., 4.), vec2(60., 60.)), 8., self.0.unwrap(), Rect::from_min_size(Vec2::ZERO, vec2(1., 1.)), Color::WHITE);
+                p.image(
+                    Rect::from_min_size(vec2(4., 4.), vec2(60., 60.)),
+                    8.,
+                    self.0.unwrap(),
+                    Rect::from_min_size(Vec2::ZERO, vec2(1., 1.)),
+                    Color::WHITE,
+                );
                 p.icon(vec2(100., 30.), 24., Icon::Play, Color::WHITE);
                 let l = ctx.text.layout("After a while", &TextStyle::new(16.));
                 ctx.background().text(vec2(80., 60.), &l, Color::WHITE);

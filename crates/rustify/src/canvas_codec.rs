@@ -75,7 +75,10 @@ fn read_u64(data: &[u8], at: usize) -> Option<u64> {
 /// Entry count of a table, or `None` if they don't fit in the box.
 fn entries(data: &[u8], table: BoxRef, width: usize) -> Option<usize> {
     let count = read_u32(data, table.payload + 4)? as usize;
-    let end = table.payload.checked_add(8)?.checked_add(count.checked_mul(width)?)?;
+    let end = table
+        .payload
+        .checked_add(8)?
+        .checked_add(count.checked_mul(width)?)?;
     (end <= table.end).then_some(count)
 }
 
@@ -467,7 +470,10 @@ mod tests {
         let good = include_bytes!("../tests/fixtures/canvas_tiny.mp4");
         for tag in [b"stsc", b"stco"] {
             let mut mp4 = good.to_vec();
-            let at = mp4.windows(4).position(|w| w == tag).expect("table in the fixture");
+            let at = mp4
+                .windows(4)
+                .position(|w| w == tag)
+                .expect("table in the fixture");
             mp4[at + 8..at + 12].copy_from_slice(&u32::MAX.to_be_bytes());
             assert!(video_track(&mp4).is_none());
         }

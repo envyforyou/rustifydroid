@@ -48,11 +48,28 @@ pub fn tune(m: Move, base: Tuning) -> Tuning {
 fn only_music_has_a_pace_of_its_own() {
     for skin in [Skin::Glass, Skin::Spotify] {
         css::set_skin(skin);
-        for m in [Move::Page, Move::Panel, Move::Lyrics, Move::Menus, Move::Covers, Move::Shelves] {
-            assert_eq!((secs(m, 0.26), tune(m, Tuning::SMOOTH)), (0.26, Tuning::SMOOTH), "{m:?} in {skin:?}")
+        for m in [
+            Move::Page,
+            Move::Panel,
+            Move::Lyrics,
+            Move::Menus,
+            Move::Covers,
+            Move::Shelves,
+        ] {
+            assert_eq!(
+                (secs(m, 0.26), tune(m, Tuning::SMOOTH)),
+                (0.26, Tuning::SMOOTH),
+                "{m:?} in {skin:?}"
+            )
         }
     }
     css::set_skin(Skin::Apple);
-    assert_eq!((secs(Move::Shelves, 0.3), tune(Move::Shelves, Tuning::new(0.17, 1.))), (0.6, Tuning::new(0.34, 1.)));
+    assert_eq!(
+        (
+            secs(Move::Shelves, 0.3),
+            tune(Move::Shelves, Tuning::new(0.17, 1.))
+        ),
+        (0.6, Tuning::new(0.34, 1.))
+    );
     css::set_skin(Skin::Glass)
 }

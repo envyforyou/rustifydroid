@@ -192,7 +192,12 @@ impl<R: Read> ByteReader<R> {
             return Err("unexpected bytes in operation program".into());
         }
         let mut next = [0u8; 1];
-        if self.inner.read(&mut next).map_err(|e| format!("gzip: {e}"))? != 0 {
+        if self
+            .inner
+            .read(&mut next)
+            .map_err(|e| format!("gzip: {e}"))?
+            != 0
+        {
             return Err("unexpected bytes in operation program".into());
         }
         Ok(())
@@ -245,7 +250,11 @@ impl NodeIds {
                     return Err("invalid operand".into());
                 }
                 let next = u16::try_from(nodes.len()).map_err(|_| "too many distinct operands")?;
-                nodes.push(Varnode { space, size, offset });
+                nodes.push(Varnode {
+                    space,
+                    size,
+                    offset,
+                });
                 self.keys[slot] = *key;
                 self.ids[slot] = next;
                 return Ok(next);
@@ -288,7 +297,9 @@ fn parse_program(bytes: &[u8]) -> Result<Program, String> {
             ));
         }
         if previous.is_some_and(|last| address <= last) {
-            return Err(format!("unsorted or duplicate instruction address {address:#x}"));
+            return Err(format!(
+                "unsorted or duplicate instruction address {address:#x}"
+            ));
         }
         previous = Some(address);
         let ops_start = operations.len() as u32;
@@ -563,12 +574,16 @@ impl Memory {
             .ok_or_else(|| "address overflow".to_string())?;
         let idx = self.segments.partition_point(|s| s.start <= address);
         if idx == 0 {
-            return Err(format!("invalid memory access at {address:#x} ({size} bytes)"));
+            return Err(format!(
+                "invalid memory access at {address:#x} ({size} bytes)"
+            ));
         }
         let i = idx - 1;
         let seg = &self.segments[i];
         if end > seg.start + (seg.pages as u64) * K_PAGE {
-            return Err(format!("invalid memory access at {address:#x} ({size} bytes)"));
+            return Err(format!(
+                "invalid memory access at {address:#x} ({size} bytes)"
+            ));
         }
         Ok(i)
     }
@@ -838,10 +853,7 @@ impl PcodeRuntime {
 
     fn run_nested(&mut self) -> Result<bool, String> {
         let variant = self.pc.wrapping_sub(self.base);
-        if !matches!(
-            variant,
-            0x164e310 | 0x164e400 | 0x25ad720 | 0x25ad810
-        ) {
+        if !matches!(variant, 0x164e310 | 0x164e400 | 0x25ad720 | 0x25ad810) {
             return Ok(false);
         }
         let source = self.reg64(0x38);
@@ -1009,8 +1021,8 @@ impl PcodeRuntime {
                 10 => result = (a != b) as u128,
                 11 => result = (a < b) as u128,
                 12 => {
-                    result = (signed_value(a, inputs[0].size)
-                        < signed_value(b, inputs[1].size)) as u128
+                    result =
+                        (signed_value(a, inputs[0].size) < signed_value(b, inputs[1].size)) as u128
                 }
                 13 => result = a.wrapping_add(b),
                 14 => result = a.wrapping_sub(b),
@@ -1128,10 +1140,7 @@ impl PcodeRuntime {
                 }
                 42 => result = float_bits(signed_value(a, inputs[0].size) as f64, size),
                 43 => {
-                    result = float_bits(
-                        as_f64(a, inputs[0].size) / as_f64(b, inputs[1].size),
-                        size,
-                    )
+                    result = float_bits(as_f64(a, inputs[0].size) / as_f64(b, inputs[1].size), size)
                 }
                 44 => result = (as_f64(a, inputs[0].size) == as_f64(b, inputs[1].size)) as u128,
                 45 => result = (as_f64(a, inputs[0].size) < as_f64(b, inputs[1].size)) as u128,
@@ -1165,13 +1174,22 @@ impl PcodeRuntime {
                 if matches!(rva, 0x164e310 | 0x164e400 | 0x25ad720 | 0x25ad810) {
                     eprintln!(
                         "EVENT nested step={} rva={:x} rcx={:x} rdx={:x} r8={:x}",
-                        step, rva, self.reg64(0x38), self.reg64(0x30), self.reg64(0x10)
+                        step,
+                        rva,
+                        self.reg64(0x38),
+                        self.reg64(0x30),
+                        self.reg64(0x10)
                     );
                 }
                 if (K_STUB..K_STOP).contains(&self.pc) {
                     eprintln!(
                         "EVENT external step={} pc={:x} name={} rcx={:x} rdx={:x} r8={:x}",
-                        step, self.pc, self.external(self.pc).unwrap_or("?"), self.reg64(0x38), self.reg64(0x30), self.reg64(0x10)
+                        step,
+                        self.pc,
+                        self.external(self.pc).unwrap_or("?"),
+                        self.reg64(0x38),
+                        self.reg64(0x30),
+                        self.reg64(0x10)
                     );
                 }
             }

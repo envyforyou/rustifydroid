@@ -58,7 +58,13 @@ pub(super) fn logo(ui: &mut Ui, c: Vec2, size: f32, time: f32, level: f32) {
     } else {
         0.012 * (time * 1.65).sin() + 0.016 * level
     };
-    let warp = |p: Vec2, delay: f32| if reduce { p } else { wave(p, time, level, delay) };
+    let warp = |p: Vec2, delay: f32| {
+        if reduce {
+            p
+        } else {
+            wave(p, time, level, delay)
+        }
+    };
     let scale = size * (1. + pulse) / 670.;
     // At button sizes, leave a little more blue between the two strokes.
     let small = 1. - smoothstep(24., 92., px);
@@ -129,7 +135,8 @@ mod tests {
                 let mut ui = Ui::new(ctx, layer, id, area);
                 ui.painter().fill(area, 0., Color::hex(0x171728));
                 logo(&mut ui, vec2(96., 96.), 172., 0., 0.);
-                ui.painter().fill(sub(area, 192., 48., 240., 96.), 0., Color::hex(0x2860ba));
+                ui.painter()
+                    .fill(sub(area, 192., 48., 240., 96.), 0., Color::hex(0x2860ba));
                 for (i, size) in [23., 28., 31., 32., 34.].into_iter().enumerate() {
                     let x = 216. + 48. * i as f32;
                     let time = i as f32 * 0.4;
@@ -141,7 +148,13 @@ mod tests {
 
                 for (i, size) in [20., 30., 64.].into_iter().enumerate() {
                     for j in 0..6 {
-                        ring::ring(&mut ui, vec2(36. + j as f32 * 72., 216. + i as f32 * 66.), size, 0.9 + j as f32 * 0.45, 0.);
+                        ring::ring(
+                            &mut ui,
+                            vec2(36. + j as f32 * 72., 216. + i as f32 * 66.),
+                            size,
+                            0.9 + j as f32 * 0.45,
+                            0.,
+                        );
                     }
                 }
             }

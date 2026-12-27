@@ -56,7 +56,13 @@ impl AudioCache {
         let raw = uri.strip_prefix("spotify:track:").unwrap_or(uri);
         let clean: String = raw
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         clean
     }
@@ -150,7 +156,12 @@ impl AudioCache {
 
     /// Like [`Self::begin`], under the quality the stream was chosen for, so a
     /// change of setting while it downloads cannot file it under the new one.
-    pub fn begin_tagged(&self, uri: &str, format: u32, tag: &str) -> Result<CacheEntry, SpotifyError> {
+    pub fn begin_tagged(
+        &self,
+        uri: &str,
+        format: u32,
+        tag: &str,
+    ) -> Result<CacheEntry, SpotifyError> {
         static SERIAL: AtomicU64 = AtomicU64::new(0);
         fs::create_dir_all(&self.dir)?;
         let key = Self::key_for(uri, tag);
@@ -187,8 +198,7 @@ impl AudioCache {
     }
 
     pub fn is_pinned(&self, uri: &str) -> bool {
-        fs::metadata(self.pinned_data_path(uri))
-            .is_ok_and(|m| m.is_file() && m.len() >= 64)
+        fs::metadata(self.pinned_data_path(uri)).is_ok_and(|m| m.is_file() && m.len() >= 64)
     }
 
     /// Writes decrypted audio into the pinned store. Pinned files are never
@@ -342,10 +352,7 @@ mod tests {
 
     #[test]
     fn roundtrip_and_prune() {
-        let dir = std::env::temp_dir().join(format!(
-            "rustify-cache-test-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("rustify-cache-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let cache = AudioCache::new(&dir, 1024);
         let uri = "spotify:track:abc123";
@@ -364,10 +371,8 @@ mod tests {
 
     #[test]
     fn pinned_audio_survives_prune_and_unpin() {
-        let dir = std::env::temp_dir().join(format!(
-            "rustify-cache-pin-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("rustify-cache-pin-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let cache = AudioCache::new(&dir, 256);
         let uri = "spotify:track:pinned";
@@ -408,16 +413,16 @@ mod tests {
         assert_eq!(cache.remove_pins_not_in(&keep), 1);
         assert!(cache.is_pinned("spotify:track:keep"));
         assert!(!cache.is_pinned("spotify:track:drop"));
-        assert!(cache.put_pinned("spotify:track:short", 1, &[0u8; 8]).is_err());
+        assert!(cache
+            .put_pinned("spotify:track:short", 1, &[0u8; 8])
+            .is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn unfinished_entries_are_hidden_until_committed() {
-        let dir = std::env::temp_dir().join(format!(
-            "rustify-cache-begin-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("rustify-cache-begin-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let cache = AudioCache::new(&dir, 1000);
         let entry = cache.begin("spotify:track:streamed", 22).unwrap();
@@ -425,7 +430,10 @@ mod tests {
         let file = entry.file().unwrap();
         std::io::Write::write_all(&mut &file, &[5u8; 100]).unwrap();
         entry.commit().unwrap();
-        assert_eq!(cache.get("spotify:track:streamed"), Some((22, vec![5u8; 100])));
+        assert_eq!(
+            cache.get("spotify:track:streamed"),
+            Some((22, vec![5u8; 100]))
+        );
 
         drop(cache.begin("spotify:track:abandoned", 1).unwrap());
         assert!(cache.open("spotify:track:abandoned").is_none());

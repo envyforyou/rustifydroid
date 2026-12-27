@@ -12,7 +12,11 @@ use serde_json::Value;
 use std::time::Duration;
 
 /// LRCLIB asks clients to say who they are.
-const LRCLIB_AGENT: &str = concat!("Rustify/", env!("CARGO_PKG_VERSION"), " (https://github.com/Davidonchik/rustify)");
+const LRCLIB_AGENT: &str = concat!(
+    "Rustify/",
+    env!("CARGO_PKG_VERSION"),
+    " (https://github.com/Davidonchik/rustify)"
+);
 /// How long LRCLIB may still take once Spotify has answered, with lyrics and without.
 const LRCLIB_WAIT: [Duration; 2] = [Duration::from_millis(1500), Duration::from_secs(5)];
 /// How long its other records may still take once the best one is there.
@@ -139,8 +143,8 @@ pub fn parse_openlyrics(bytes: &[u8]) -> Option<Lyrics> {
                                     XmlVersion::Implicit1_0,
                                     reader.decoder(),
                                 )
-                                    .ok()
-                                    .map(|v| v.into_owned())
+                                .ok()
+                                .map(|v| v.into_owned())
                             });
                     }
                     b"lyrics" => in_lyrics = true,
@@ -245,14 +249,26 @@ pub fn parse_lyrics(v: &Value) -> Option<Lyrics> {
 fn parse_lrc_timestamp(s: &str) -> Option<u64> {
     let (m, seconds) = s.split_once(':')?;
     let (sec, frac) = seconds.split_once('.').unwrap_or((seconds, ""));
-    if m.is_empty() || sec.is_empty() || frac.len() > 3 || !m.bytes().chain(sec.bytes()).chain(frac.bytes()).all(|b| b.is_ascii_digit()) {
+    if m.is_empty()
+        || sec.is_empty()
+        || frac.len() > 3
+        || !m
+            .bytes()
+            .chain(sec.bytes())
+            .chain(frac.bytes())
+            .all(|b| b.is_ascii_digit())
+    {
         return None;
     }
     let (m, sec) = (m.parse::<u64>().ok()?, sec.parse::<u64>().ok()?);
     if m > 1440 || sec >= 60 {
         return None;
     }
-    let ms = if frac.is_empty() { 0 } else { frac.parse::<u64>().ok()? * 10u64.pow(3 - frac.len() as u32) };
+    let ms = if frac.is_empty() {
+        0
+    } else {
+        frac.parse::<u64>().ok()? * 10u64.pow(3 - frac.len() as u32)
+    };
     let t = m * 60_000 + sec * 1000 + ms;
     (t <= LONGEST_MS).then_some(t)
 }
@@ -260,14 +276,22 @@ fn parse_lrc_timestamp(s: &str) -> Option<u64> {
 /// Splits a line of an enhanced LRC at its word tags, `<00:12.34>`. `None` if it has none.
 fn split_word_tags(line: &str, line_ms: u64) -> Option<(String, Vec<LyricLine>)> {
     let joined = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut parts = vec![LyricLine { start_ms: line_ms, ..Default::default() }];
+    let mut parts = vec![LyricLine {
+        start_ms: line_ms,
+        ..Default::default()
+    }];
     let (mut text, mut rest) = (String::new(), line);
     while let Some((before, after)) = rest.split_once('<') {
         parts.last_mut()?.words.push_str(before);
         text.push_str(before);
-        let tag = after.split_once('>').and_then(|(tag, next)| Some((parse_lrc_timestamp(tag)?, next)));
+        let tag = after
+            .split_once('>')
+            .and_then(|(tag, next)| Some((parse_lrc_timestamp(tag)?, next)));
         if let Some((start_ms, next)) = tag {
-            parts.push(LyricLine { start_ms, ..Default::default() });
+            parts.push(LyricLine {
+                start_ms,
+                ..Default::default()
+            });
             rest = next;
         } else {
             // An ordinary `<`, as in "I <3 you".
@@ -299,7 +323,9 @@ pub fn parse_lrc(timed: bool, bytes: &[u8]) -> Option<Lyrics> {
     if bytes.windows(5).any(|w| w == b"<song") {
         return parse_openlyrics(bytes);
     }
-    let text = std::str::from_utf8(bytes).ok()?.trim_start_matches('\u{feff}');
+    let text = std::str::from_utf8(bytes)
+        .ok()?
+        .trim_start_matches('\u{feff}');
     let (mut lines, mut plain) = (Vec::new(), Vec::new());
     let mut offset = 0;
     for raw in text.lines().take(MOST_LINES) {
@@ -310,23 +336,48 @@ pub fn parse_lrc(timed: bool, bytes: &[u8]) -> Option<Lyrics> {
         // A line that repeats carries all of its times.
         let mut stamps = Vec::new();
         while timed && stamps.len() < 16 {
-            let Some((tag, next)) = rest.strip_prefix('[').and_then(|r| r.split_once(']')) else { break };
-            let Some(ms) = parse_lrc_timestamp(tag) else { break };
+            let Some((tag, next)) = rest.strip_prefix('[').and_then(|r| r.split_once(']')) else {
+                break;
+            };
+            let Some(ms) = parse_lrc_timestamp(tag) else {
+                break;
+            };
             stamps.push(ms);
             rest = next.trim_start();
         }
-        if let Some((_, ms)) = rest.strip_prefix('[').and_then(|r| r.strip_suffix(']')?.split_once(':')).filter(|(key, _)| timed && key.trim().eq_ignore_ascii_case("offset")) {
+        if let Some((_, ms)) = rest
+            .strip_prefix('[')
+            .and_then(|r| r.strip_suffix(']')?.split_once(':'))
+            .filter(|(key, _)| timed && key.trim().eq_ignore_ascii_case("offset"))
+        {
             offset = ms.trim().parse::<i32>().unwrap_or(0);
         }
         let tagged = stamps.first().and_then(|&ms| split_word_tags(rest, ms));
-        let words: String = tagged.as_ref().map_or(rest, |(text, _)| text).chars().take(MOST_LETTERS).collect();
+        let words: String = tagged
+            .as_ref()
+            .map_or(rest, |(text, _)| text)
+            .chars()
+            .take(MOST_LETTERS)
+            .collect();
         // Word times belong to one moment of the song, so a line that repeats goes without them.
-        let syllables = tagged.filter(|_| stamps.len() == 1).and_then(|(_, parts)| cues(&words, &parts)).filter(|c| c.first().is_some_and(|c| c.start_ms >= stamps[0])).unwrap_or_default();
+        let syllables = tagged
+            .filter(|_| stamps.len() == 1)
+            .and_then(|(_, parts)| cues(&words, &parts))
+            .filter(|c| c.first().is_some_and(|c| c.start_ms >= stamps[0]))
+            .unwrap_or_default();
         if !stamps.is_empty() {
             let room = MOST_LINES - lines.len();
-            lines.extend(stamps.into_iter().take(room).map(|start_ms| LyricLine { start_ms, words: words.clone(), syllables: syllables.clone(), ..Default::default() }));
+            lines.extend(stamps.into_iter().take(room).map(|start_ms| LyricLine {
+                start_ms,
+                words: words.clone(),
+                syllables: syllables.clone(),
+                ..Default::default()
+            }));
         } else if (!timed || !raw.trim_start().starts_with('[')) && !words.is_empty() {
-            plain.push(LyricLine { words, ..Default::default() });
+            plain.push(LyricLine {
+                words,
+                ..Default::default()
+            });
         }
     }
     let synced = !lines.is_empty();
@@ -346,7 +397,11 @@ pub fn parse_lrc(timed: bool, bytes: &[u8]) -> Option<Lyrics> {
         lines = plain
     }
     let sync_type = if synced { "LINE_SYNCED" } else { "UNSYNCED" }.into();
-    (!lines.is_empty()).then(|| Lyrics { sync_type, lines, ..Default::default() })
+    (!lines.is_empty()).then(|| Lyrics {
+        sync_type,
+        lines,
+        ..Default::default()
+    })
 }
 
 /// A YAML string on one line.
@@ -373,10 +428,17 @@ fn cues(text: &str, words: &[LyricLine]) -> Option<Vec<Syllable>> {
         if !text[at..].starts_with(word) || out.last().is_some_and(|c| c.start_ms > w.start_ms) {
             return None;
         }
-        out.push(Syllable { start: at, start_ms: w.start_ms, end_ms: w.end_ms.filter(|t| *t > w.start_ms) });
+        out.push(Syllable {
+            start: at,
+            start_ms: w.start_ms,
+            end_ms: w.end_ms.filter(|t| *t > w.start_ms),
+        });
         at += word.len();
     }
-    let rushed = out.windows(2).filter(|w| w[1].start_ms - w[0].start_ms < RUSHED_MS).count();
+    let rushed = out
+        .windows(2)
+        .filter(|w| w[1].start_ms - w[0].start_ms < RUSHED_MS)
+        .count();
     (text[at..].trim().is_empty() && rushed * 2 <= out.len()).then_some(out)
 }
 
@@ -391,7 +453,11 @@ fn parse_lyricsfile(file: &str) -> Option<Vec<LyricLine>> {
     let time = |value: &str| value.parse().ok().filter(|t| *t <= LONGEST_MS);
     let mut lines: Vec<(LyricLine, Vec<LyricLine>)> = Vec::new();
     let mut margin = None;
-    for raw in file.lines().skip_while(|l| l.trim_end() != "lines:").skip(1) {
+    for raw in file
+        .lines()
+        .skip_while(|l| l.trim_end() != "lines:")
+        .skip(1)
+    {
         let body = raw.trim_start();
         if body.is_empty() {
             continue;
@@ -413,11 +479,17 @@ fn parse_lyricsfile(file: &str) -> Option<Vec<LyricLine>> {
         if item.is_some() && of_word {
             words.push(LyricLine::default())
         }
-        let target = if of_word { words.last_mut().unwrap_or(line) } else { line };
+        let target = if of_word {
+            words.last_mut().unwrap_or(line)
+        } else {
+            line
+        };
         let (key, value) = item.unwrap_or(body).split_once(':')?;
         let value = value.trim();
         match key.trim() {
-            "text" => target.words = scalar(value).filter(|t| t.chars().nth(MOST_LETTERS).is_none())?,
+            "text" => {
+                target.words = scalar(value).filter(|t| t.chars().nth(MOST_LETTERS).is_none())?
+            }
             "start_ms" => target.start_ms = time(value)?,
             "end_ms" => target.end_ms = time(value),
             _ => (),
@@ -427,7 +499,12 @@ fn parse_lyricsfile(file: &str) -> Option<Vec<LyricLine>> {
         .into_iter()
         .map(|(line, words)| {
             let text = line.words.trim();
-            LyricLine { start_ms: line.start_ms, end_ms: line.end_ms.filter(|t| *t > line.start_ms), syllables: cues(text, &words).unwrap_or_default(), words: text.to_owned() }
+            LyricLine {
+                start_ms: line.start_ms,
+                end_ms: line.end_ms.filter(|t| *t > line.start_ms),
+                syllables: cues(text, &words).unwrap_or_default(),
+                words: text.to_owned(),
+            }
         })
         .collect();
     (!lines.is_empty() && lines.is_sorted_by_key(|l| l.start_ms)).then_some(lines)
@@ -438,12 +515,21 @@ fn parse_lrclib(v: &Value) -> Option<Lyrics> {
     let mut l = if v["instrumental"] == true {
         Lyrics::default()
     } else if let Some(lines) = text("lyricsfile").and_then(parse_lyricsfile) {
-        Lyrics { sync_type: "LINE_SYNCED".into(), lines, ..Default::default() }
+        Lyrics {
+            sync_type: "LINE_SYNCED".into(),
+            lines,
+            ..Default::default()
+        }
     } else {
         let synced = text("syncedLyrics").and_then(|s| parse_lrc(true, s.as_bytes()));
         synced.or_else(|| parse_lrc(false, text("plainLyrics")?.as_bytes()))?
     };
-    l.is_rtl = l.lines.iter().flat_map(|l| l.words.chars()).find(|c| c.is_alphabetic()).is_some_and(|c| ('\u{590}'..='\u{8ff}').contains(&c));
+    l.is_rtl = l
+        .lines
+        .iter()
+        .flat_map(|l| l.words.chars())
+        .find(|c| c.is_alphabetic())
+        .is_some_and(|c| ('\u{590}'..='\u{8ff}').contains(&c));
     l.provider_display_name = Some("LRCLIB".into());
     Some(l)
 }
@@ -460,7 +546,9 @@ fn lrclib_duration_ms(v: &Value) -> Option<u64> {
 /// off their length is.
 fn timed_records(found: &[Value], duration_ms: u64) -> Vec<(u64, Lyrics)> {
     let fits = |v: &Value| {
-        let off = lrclib_duration_ms(v).filter(|_| v["instrumental"] != true)?.abs_diff(duration_ms);
+        let off = lrclib_duration_ms(v)
+            .filter(|_| v["instrumental"] != true)?
+            .abs_diff(duration_ms);
         let l = parse_lrclib(v).filter(|l| off <= 2000 && precision(l) >= 2)?;
         Some((std::cmp::Reverse(precision(&l)), off, l))
     };
@@ -471,20 +559,31 @@ fn timed_records(found: &[Value], duration_ms: u64) -> Vec<(u64, Lyrics)> {
 
 /// The record that is timed most closely, and all timed ones of the very same recording.
 async fn load_lrclib(api: &ApiClient, track_uri: &str) -> Option<(Lyrics, Vec<Lyrics>)> {
-    let t = load_track(&Pathfinder::new(api.clone()), track_uri).await.ok()?;
+    let t = load_track(&Pathfinder::new(api.clone()), track_uri)
+        .await
+        .ok()?;
     let artist = t.artists.first().map_or(&t.artist_names, |a| &a.name);
     let seconds = (t.duration_ms as f64 / 1000.).round().to_string();
     let album = t.album.as_ref().map_or("", |a| &a.name);
-    let query = [("track_name", t.title.as_str()), ("artist_name", artist), ("album_name", album), ("duration", &seconds)];
+    let query = [
+        ("track_name", t.title.as_str()),
+        ("artist_name", artist),
+        ("album_name", album),
+        ("duration", &seconds),
+    ];
     let ask = |url: reqwest::Url| async move {
-        let bytes = api.get_public_bytes(url.as_str(), &[("User-Agent", LRCLIB_AGENT)]).await.ok()?;
+        let bytes = api
+            .get_public_bytes(url.as_str(), &[("User-Agent", LRCLIB_AGENT)])
+            .await
+            .ok()?;
         serde_json::from_slice::<Value>(&bytes).ok()
     };
     let exact = ask(reqwest::Url::parse_with_params("https://lrclib.net/api/get", query).ok()?);
     // The exact record can be an instrumental or plain entry even when another release of the same
     // song, with the same length, has timed lyrics. The others also tell when one is wrong.
     let search = [("track_name", t.title.as_str()), ("artist_name", artist)];
-    let search = ask(reqwest::Url::parse_with_params("https://lrclib.net/api/search", search).ok()?);
+    let search =
+        ask(reqwest::Url::parse_with_params("https://lrclib.net/api/search", search).ok()?);
     tokio::pin!(exact, search);
     let read = |v: Option<Value>| v.and_then(|v| parse_lrclib(&v));
     let (first, found) = tokio::select! {
@@ -496,14 +595,24 @@ async fn load_lrclib(api: &ApiClient, track_uri: &str) -> Option<(Lyrics, Vec<Ly
         }
         found = &mut search => (read(exact.await), found),
     };
-    let records = found.as_ref().and_then(Value::as_array).map_or(Vec::new(), |f| timed_records(f, t.duration_ms));
+    let records = found
+        .as_ref()
+        .and_then(Value::as_array)
+        .map_or(Vec::new(), |f| timed_records(f, t.duration_ms));
     let best = match (records.first(), first) {
         (Some((_, best)), Some(first)) if precision(best) > precision(&first) => best.clone(),
         (Some((_, best)), None) => best.clone(),
         (_, first) => first?,
     };
     // They are in whole seconds. What is off by more may have another beginning or a longer solo.
-    Some((best, records.into_iter().filter(|(off, _)| *off <= 1000).map(|(_, l)| l).collect()))
+    Some((
+        best,
+        records
+            .into_iter()
+            .filter(|(off, _)| *off <= 1000)
+            .map(|(_, l)| l)
+            .collect(),
+    ))
 }
 
 /// How closely lyrics follow the song: not at all, by line, or by word.
@@ -529,7 +638,10 @@ pub async fn load_lyrics(api: &ApiClient, track_uri: &str) -> Result<Lyrics, Spo
     let lrclib = match early {
         Some(lrclib) => lrclib,
         None if best => None,
-        None => tokio::time::timeout(LRCLIB_WAIT[spotify.is_err() as usize], lrclib).await.ok().flatten(),
+        None => tokio::time::timeout(LRCLIB_WAIT[spotify.is_err() as usize], lrclib)
+            .await
+            .ok()
+            .flatten(),
     };
     let (mut best, records) = match (spotify, lrclib) {
         (Ok(a), Some((b, mut records))) if precision(&b) > precision(&a) => {
@@ -597,7 +709,13 @@ mod tests {
         assert_eq!(l.sync_type, "UNSYNCED");
         assert_eq!(l.provider_display_name.as_deref(), Some("OpenLyrics"));
         assert_eq!(l.language.as_deref(), Some("en"));
-        assert_eq!(l.lines.iter().map(|line| line.words.as_str()).collect::<Vec<_>>(), ["Amazing grace", "How sweet the sound"]);
+        assert_eq!(
+            l.lines
+                .iter()
+                .map(|line| line.words.as_str())
+                .collect::<Vec<_>>(),
+            ["Amazing grace", "How sweet the sound"]
+        );
     }
 
     #[test]
@@ -624,38 +742,102 @@ mod tests {
         let double = "  - text: \"Тёмная ночь \"\n    start_ms: 4000\n    words:\n      - text: \"Тёмная \"\n        start_ms: 4000\n        end_ms: 4300\n      - text: \"ночь \"\n        start_ms: 4400\n    end_ms: 5000\n";
         let l = parse_lrclib(&lyricsfile(single)).unwrap();
         assert_eq!(l.lines[0].words, "Say \"don't\" uh-uh");
-        assert_eq!(l.lines[0].syllables.iter().map(|s| (s.start, s.start_ms)).collect::<Vec<_>>(), [(0, 1000), (4, 1400), (12, 1900), (15, 2200)]);
+        assert_eq!(
+            l.lines[0]
+                .syllables
+                .iter()
+                .map(|s| (s.start, s.start_ms))
+                .collect::<Vec<_>>(),
+            [(0, 1000), (4, 1400), (12, 1900), (15, 2200)]
+        );
         let l = parse_lrclib(&lyricsfile(double)).unwrap();
-        assert_eq!((l.lines.len(), l.lines[0].words.as_str(), l.lines[0].end_ms), (1, "Тёмная ночь", Some(5000)));
-        assert_eq!((l.lines[0].syllables[1].start, l.lines[0].syllables[0].end_ms), ("Тёмная ".len(), Some(4300)));
+        assert_eq!(
+            (l.lines.len(), l.lines[0].words.as_str(), l.lines[0].end_ms),
+            (1, "Тёмная ночь", Some(5000))
+        );
+        assert_eq!(
+            (
+                l.lines[0].syllables[1].start,
+                l.lines[0].syllables[0].end_ms
+            ),
+            ("Тёмная ".len(), Some(4300))
+        );
         assert_eq!(precision(&l), 3);
     }
 
     #[test]
     fn words_that_all_pass_at_once_are_dropped() {
         let starts = [38_400, 41_134, 41_155, 41_182, 41_201];
-        let words: String = ["They", "told", "him", "don't", "come"].iter().zip(starts).map(|(w, at)| format!("  - text: \"{w} \"\n    start_ms: {at}\n")).collect();
-        let l = parse_lrclib(&lyricsfile(&format!("- text: They told him don't come\n  start_ms: 38400\n  words:\n{words}"))).unwrap();
-        assert_eq!((l.lines[0].start_ms, l.lines[0].syllables.len(), precision(&l)), (38_400, 0, 2));
+        let words: String = ["They", "told", "him", "don't", "come"]
+            .iter()
+            .zip(starts)
+            .map(|(w, at)| format!("  - text: \"{w} \"\n    start_ms: {at}\n"))
+            .collect();
+        let l = parse_lrclib(&lyricsfile(&format!(
+            "- text: They told him don't come\n  start_ms: 38400\n  words:\n{words}"
+        )))
+        .unwrap();
+        assert_eq!(
+            (
+                l.lines[0].start_ms,
+                l.lines[0].syllables.len(),
+                precision(&l)
+            ),
+            (38_400, 0, 2)
+        );
     }
 
     #[test]
     fn what_the_lyricsfile_parser_cannot_read_comes_from_the_lrc() {
-        for lines in ["- text: 'broken over\n    two lines'\n  start_ms: 1\n", "- text: |\n    block\n  start_ms: 1\n", "- text: a\n  start_ms: soon\n", ""] {
-            assert_eq!(parse_lrclib(&lyricsfile(lines)).unwrap().lines[0].words, "From the LRC", "{lines:?}");
+        for lines in [
+            "- text: 'broken over\n    two lines'\n  start_ms: 1\n",
+            "- text: |\n    block\n  start_ms: 1\n",
+            "- text: a\n  start_ms: soon\n",
+            "",
+        ] {
+            assert_eq!(
+                parse_lrclib(&lyricsfile(lines)).unwrap().lines[0].words,
+                "From the LRC",
+                "{lines:?}"
+            );
         }
-        assert!(parse_lrclib(&json!({"instrumental": true})).unwrap().lines.is_empty());
+        assert!(parse_lrclib(&json!({"instrumental": true}))
+            .unwrap()
+            .lines
+            .is_empty());
         assert!(parse_lrclib(&json!({"instrumental": false, "plainLyrics": null})).is_none());
-        assert_eq!(precision(&parse_lrclib(&json!({"plainLyrics": "One\nTwo"})).unwrap()), 1);
+        assert_eq!(
+            precision(&parse_lrclib(&json!({"plainLyrics": "One\nTwo"})).unwrap()),
+            1
+        );
     }
 
     #[test]
     fn a_lyricsfile_has_the_limits_of_a_song() {
-        let lines = |n: usize, text: &str, ms: u64| format!("lines:\n{}", format!("- text: {text}\n  start_ms: {ms}\n").repeat(n));
-        let read = |file: String| parse_lrclib(&json!({"syncedLyrics": "[00:01.00]From the LRC", "lyricsfile": file})).unwrap();
-        for (n, text, ms) in [(MOST_LINES, "a".into(), 0), (1, "я".repeat(MOST_LETTERS), 0), (1, "a".into(), LONGEST_MS)] {
+        let lines = |n: usize, text: &str, ms: u64| {
+            format!(
+                "lines:\n{}",
+                format!("- text: {text}\n  start_ms: {ms}\n").repeat(n)
+            )
+        };
+        let read = |file: String| {
+            parse_lrclib(&json!({"syncedLyrics": "[00:01.00]From the LRC", "lyricsfile": file}))
+                .unwrap()
+        };
+        for (n, text, ms) in [
+            (MOST_LINES, "a".into(), 0),
+            (1, "я".repeat(MOST_LETTERS), 0),
+            (1, "a".into(), LONGEST_MS),
+        ] {
             let l = read(lines(n, &text, ms));
-            assert_eq!((l.lines.len(), l.lines[0].words.as_str(), l.lines[0].start_ms), (n, text.as_str(), ms));
+            assert_eq!(
+                (
+                    l.lines.len(),
+                    l.lines[0].words.as_str(),
+                    l.lines[0].start_ms
+                ),
+                (n, text.as_str(), ms)
+            );
         }
         for file in [
             lines(MOST_LINES + 1, "a", 0),
@@ -665,49 +847,100 @@ mod tests {
         ] {
             assert_eq!(read(file).lines[0].words, "From the LRC");
         }
-        let song = format!("<song><lyrics><verse><lines>{}</lines></verse></lyrics></song>", "a<br/>".repeat(9000));
-        assert_eq!(parse_openlyrics(song.as_bytes()).unwrap().lines.len(), MOST_LINES);
+        let song = format!(
+            "<song><lyrics><verse><lines>{}</lines></verse></lyrics></song>",
+            "a<br/>".repeat(9000)
+        );
+        assert_eq!(
+            parse_openlyrics(song.as_bytes()).unwrap().lines.len(),
+            MOST_LINES
+        );
     }
 
     fn starts(line: &LyricLine) -> Vec<(usize, u64, Option<u64>)> {
-        line.syllables.iter().map(|s| (s.start, s.start_ms, s.end_ms)).collect()
+        line.syllables
+            .iter()
+            .map(|s| (s.start, s.start_ms, s.end_ms))
+            .collect()
     }
 
     #[test]
     fn word_tags_of_an_lrc_become_word_timings() {
         let l = parse_lrc(true, "[00:01.00] <00:01.00> Тёмная <00:01.40> ночь <00:02.10>\n[00:03.00]Hel<00:03.30>lo <00:03.60>you".as_bytes()).unwrap();
-        assert_eq!((l.lines[0].words.as_str(), l.lines[1].words.as_str()), ("Тёмная ночь", "Hello you"));
-        assert_eq!(starts(&l.lines[0]), [(0, 1000, None), ("Тёмная ".len(), 1400, Some(2100))]);
-        assert_eq!(starts(&l.lines[1]), [(0, 3000, None), (3, 3300, None), (6, 3600, None)]);
+        assert_eq!(
+            (l.lines[0].words.as_str(), l.lines[1].words.as_str()),
+            ("Тёмная ночь", "Hello you")
+        );
+        assert_eq!(
+            starts(&l.lines[0]),
+            [(0, 1000, None), ("Тёмная ".len(), 1400, Some(2100))]
+        );
+        assert_eq!(
+            starts(&l.lines[1]),
+            [(0, 3000, None), (3, 3300, None), (6, 3600, None)]
+        );
         assert_eq!(precision(&l), 3);
     }
 
     #[test]
     fn unusable_word_tags_still_leave_clean_lines() {
         // Out of order, before the line, and in a line that repeats.
-        for text in ["[00:05.00]<00:05.00>One <00:04.00>two", "[00:05.00]<00:02.00>One <00:05.50>two", "[00:05.00][00:09.00]<00:05.00>One <00:05.50>two"] {
+        for text in [
+            "[00:05.00]<00:05.00>One <00:04.00>two",
+            "[00:05.00]<00:02.00>One <00:05.50>two",
+            "[00:05.00][00:09.00]<00:05.00>One <00:05.50>two",
+        ] {
             let l = parse_lrc(true, text.as_bytes()).unwrap();
-            assert!(l.lines.iter().all(|l| l.words == "One two" && l.syllables.is_empty()), "{text}");
+            assert!(
+                l.lines
+                    .iter()
+                    .all(|l| l.words == "One two" && l.syllables.is_empty()),
+                "{text}"
+            );
         }
         for text in ["I <3 you", "a < b > c", "<b>bold</b>", "two  spaces"] {
-            assert_eq!(parse_lrc(true, format!("[00:01.00]{text}").as_bytes()).unwrap().lines[0].words, text);
+            assert_eq!(
+                parse_lrc(true, format!("[00:01.00]{text}").as_bytes())
+                    .unwrap()
+                    .lines[0]
+                    .words,
+                text
+            );
         }
         let long = format!("[00:01.00]<00:01.00>{} <00:02.00>end", "я".repeat(600));
         let l = parse_lrc(true, long.as_bytes()).unwrap();
-        assert_eq!((l.lines[0].words.chars().count(), l.lines[0].syllables.len()), (512, 0));
+        assert_eq!(
+            (l.lines[0].words.chars().count(), l.lines[0].syllables.len()),
+            (512, 0)
+        );
     }
 
     #[test]
     fn lrc_offset_moves_lines_and_words() {
         let at = |offset: &str| {
-            let l = parse_lrc(true, format!("[{offset}]\n[00:01.00]<00:01.00>One <00:01.50>two <00:02.00>\n[00:04.00]Three").as_bytes()).unwrap();
-            (l.lines[0].start_ms, starts(&l.lines[0])[1], l.lines[1].start_ms)
+            let l = parse_lrc(
+                true,
+                format!(
+                    "[{offset}]\n[00:01.00]<00:01.00>One <00:01.50>two <00:02.00>\n[00:04.00]Three"
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            (
+                l.lines[0].start_ms,
+                starts(&l.lines[0])[1],
+                l.lines[1].start_ms,
+            )
         };
         assert_eq!(at("offset:+500"), (500, (4, 1000, Some(1500)), 3500));
         assert_eq!(at("Offset: -250"), (1250, (4, 1750, Some(2250)), 4250));
         assert_eq!(at("offset:3000"), (0, (4, 0, None), 1000));
         for ignored in ["offset:soon", "offset:", "offset:99999999999", "ar:500"] {
-            assert_eq!(at(ignored), (1000, (4, 1500, Some(2000)), 4000), "{ignored}");
+            assert_eq!(
+                at(ignored),
+                (1000, (4, 1500, Some(2000)), 4000),
+                "{ignored}"
+            );
         }
     }
 
@@ -719,9 +952,17 @@ mod tests {
             json!({"instrumental": false, "duration": 126.0, "syncedLyrics": "[00:01.00] Other", "plainLyrics": "Other"}),
             json!({"instrumental": false, "duration": 107.0, "plainLyrics": "Untimed"}),
         ];
-        let best = |records: &[Value], ms| timed_records(records, ms).into_iter().next().map(|(_, l)| l);
+        let best = |records: &[Value], ms| {
+            timed_records(records, ms)
+                .into_iter()
+                .next()
+                .map(|(_, l)| l)
+        };
         let l = best(&records, 106_562).unwrap();
-        assert_eq!((l.sync_type.as_str(), l.lines.len(), l.lines[0].start_ms), ("LINE_SYNCED", 2, 1000));
+        assert_eq!(
+            (l.sync_type.as_str(), l.lines.len(), l.lines[0].start_ms),
+            ("LINE_SYNCED", 2, 1000)
+        );
         assert_eq!(l.provider_display_name.as_deref(), Some("LRCLIB"));
         assert!(best(&records, 200_000).is_none());
         assert!(best(&records[3..], 106_562).is_none());
@@ -734,8 +975,14 @@ mod tests {
         let l = parse_lrclib(&v).unwrap();
         assert_eq!(l.sync_type, "LINE_SYNCED");
         assert_eq!(l.lines.len(), 2);
-        assert_eq!((l.lines[0].start_ms, l.lines[0].end_ms), (10_000, Some(15_000)));
-        assert_eq!((l.lines[1].start_ms, l.lines[1].end_ms), (12_500, Some(16_500)));
+        assert_eq!(
+            (l.lines[0].start_ms, l.lines[0].end_ms),
+            (10_000, Some(15_000))
+        );
+        assert_eq!(
+            (l.lines[1].start_ms, l.lines[1].end_ms),
+            (12_500, Some(16_500))
+        );
         assert_eq!(l.lines[1].words, "Follow the river home");
     }
 
@@ -744,7 +991,15 @@ mod tests {
         let file = "version: '1.0'\nlines:\n  - text: 'First line'\n    start_ms: 1000\n    end_ms: 3000\n  - text: 'Second line'\n    start_ms: 4000\nplain: |\n  First line\n  Second line\n";
         let l = parse_lrclib(&json!({"hasWordSync": false, "lyricsfile": file})).unwrap();
         assert_eq!(l.lines.len(), 2);
-        assert_eq!((l.lines[0].start_ms, l.lines[0].end_ms, l.lines[1].start_ms, l.lines[1].end_ms), (1000, Some(3000), 4000, None));
+        assert_eq!(
+            (
+                l.lines[0].start_ms,
+                l.lines[0].end_ms,
+                l.lines[1].start_ms,
+                l.lines[1].end_ms
+            ),
+            (1000, Some(3000), 4000, None)
+        );
     }
 
     #[test]

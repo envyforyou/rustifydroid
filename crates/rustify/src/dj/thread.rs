@@ -67,9 +67,19 @@ pub(super) struct Paint {
 impl Paint {
     pub fn now() -> Self {
         if css::spotify() {
-            Self { yours: [Color::hex(0x333333); 2], answer: None, send: accent_color(), arrow: Color::BLACK }
+            Self {
+                yours: [Color::hex(0x333333); 2],
+                answer: None,
+                send: accent_color(),
+                arrow: Color::BLACK,
+            }
         } else {
-            Self { yours: [Color::hex(0x3d9dff), Color::hex(0x0a78ff)], answer: Some(Color::white(0.13)), send: Color::BLUE, arrow: Color::WHITE }
+            Self {
+                yours: [Color::hex(0x3d9dff), Color::hex(0x0a78ff)],
+                answer: Some(Color::white(0.13)),
+                send: Color::BLUE,
+                arrow: Color::WHITE,
+            }
         }
     }
 }
@@ -92,7 +102,14 @@ impl Thread {
     }
     fn push(&mut self, who: Who, text: &str, at: f64, thought: Option<f64>, from: Option<Rect>) {
         self.next += 1;
-        self.list.push(Message { who, text: text.into(), at, thought, from, id: self.next });
+        self.list.push(Message {
+            who,
+            text: text.into(),
+            at,
+            thought,
+            from,
+            id: self.next,
+        });
         if self.list.len() > MOST {
             self.list.remove(0);
         }
@@ -113,7 +130,12 @@ impl Thread {
     }
     pub fn answer(&mut self, now: f64, text: &str) {
         let thought = self.thinking.take().map(|(since, _)| now - since);
-        if thought.is_none() && self.list.last().is_some_and(|m| m.who == Who::Dj && m.text == text) {
+        if thought.is_none()
+            && self
+                .list
+                .last()
+                .is_some_and(|m| m.who == Who::Dj && m.text == text)
+        {
             return;
         }
         self.push(Who::Dj, text, self.after(now), thought, None)
@@ -129,12 +151,16 @@ impl Thread {
         let (mut y, mut before, mut slots) = (4., None, vec![]);
         for m in &self.list {
             if m.at > now {
-                ui.ctx.request_repaint_after(Duration::from_secs_f64((m.at - now).max(0.001)));
+                ui.ctx
+                    .request_repaint_after(Duration::from_secs_f64((m.at - now).max(0.001)));
                 break;
             }
             let bare = m.who == Who::Dj && Paint::now().answer.is_none();
             let style = match m.who {
-                Who::Note => TextStyle::new(13.).weight(Weight::Medium).align(TextAlign::Center).wrap(w - 24.),
+                Who::Note => TextStyle::new(13.)
+                    .weight(Weight::Medium)
+                    .align(TextAlign::Center)
+                    .wrap(w - 24.),
                 Who::You => TextStyle::new(15.).wrap(w * 0.8 - 2. * SIDE),
                 Who::Dj if bare => TextStyle::new(15.).weight(Weight::Medium).wrap(w - 8.),
                 Who::Dj => TextStyle::new(15.).wrap(w * 0.86 - 2. * SIDE),
@@ -147,7 +173,10 @@ impl Thread {
             if m.thought.is_some() {
                 y += THOUGHT
             }
-            let (wide, tall) = (l.size.x.ceil() + 2. * SIDE, (l.size.y + 17.).max(LINE).round());
+            let (wide, tall) = (
+                l.size.x.ceil() + 2. * SIDE,
+                (l.size.y + 17.).max(LINE).round(),
+            );
             let a = match m.who {
                 Who::You => rect(w - wide, y, wide, tall),
                 Who::Dj if bare => rect(2., y, w - 4., l.size.y.ceil() + 4.),
@@ -167,7 +196,12 @@ impl Thread {
         };
         let thinks = line(self.thinking.is_some(), THINKS);
         let refill = line(refill && self.thinking.is_none(), 28.);
-        Laid { slots, thinks, refill, height: (y + 6.).ceil() }
+        Laid {
+            slots,
+            thinks,
+            refill,
+            height: (y + 6.).ceil(),
+        }
     }
 
     /// Draws the talk at the end of `view`. `tall` is how much of it there is by now, and `corner`
@@ -180,47 +214,81 @@ impl Thread {
         let mut flying = vec![];
         ui.in_rect("thread", view, |ui| {
             ui.spacing = 0.;
-            ScrollArea::new().id("said").height(view.height()).fade(18., 14.).follow_bottom(content, jump).show(ui, |ui| {
-                let a = ui.allocate(vec2(view.width(), content));
-                let ppp = ui.ctx.pixels_per_point;
-                let origin = vec2(a.left(), ((a.bottom() - tall) * ppp).round() / ppp);
-                for (id, slot, l) in &laid.slots {
-                    let Some(m) = self.list.iter().find(|m| m.id == *id) else { continue };
-                    let a = slot.translate(origin);
-                    let age = if still { f32::MAX } else { (now - m.at) as f32 };
-                    if let Some(n) = ui.access(ui.make_id(("said", id)), Role::Label, a) {
-                        n.label(&m.text);
-                    }
-                    match (m.who, m.from) {
-                        (Who::You, Some(from)) if age < 1.5 => flying.push((*id, a, from.translate(corner), l.clone())),
-                        (Who::You, _) => yours(ui, &paint, a, l, smoothstep(0., 0.25, age)),
-                        (Who::Dj, _) => {
-                            if let Some(took) = m.thought {
-                                let k = if still { 1. } else { smoothstep(0., 0.45, age) };
-                                thought(ui, rect(a.left(), a.top() - THOUGHT, view.width(), THOUGHT), took, age, k)
+            ScrollArea::new()
+                .id("said")
+                .height(view.height())
+                .fade(18., 14.)
+                .follow_bottom(content, jump)
+                .show(ui, |ui| {
+                    let a = ui.allocate(vec2(view.width(), content));
+                    let ppp = ui.ctx.pixels_per_point;
+                    let origin = vec2(a.left(), ((a.bottom() - tall) * ppp).round() / ppp);
+                    for (id, slot, l) in &laid.slots {
+                        let Some(m) = self.list.iter().find(|m| m.id == *id) else {
+                            continue;
+                        };
+                        let a = slot.translate(origin);
+                        let age = if still { f32::MAX } else { (now - m.at) as f32 };
+                        if let Some(n) = ui.access(ui.make_id(("said", id)), Role::Label, a) {
+                            n.label(&m.text);
+                        }
+                        match (m.who, m.from) {
+                            (Who::You, Some(from)) if age < 1.5 => {
+                                flying.push((*id, a, from.translate(corner), l.clone()))
                             }
-                            answer(ui, &paint, a, l, m.text.len(), age)
-                        }
-                        (Who::Note, _) => {
-                            let opacity = ui.opacity;
-                            ui.opacity *= smoothstep(0., 0.3, age);
-                            ui.painter().text(vec2(a.left(), a.top() + 3.), l, muted_color());
-                            ui.opacity = opacity
+                            (Who::You, _) => yours(ui, &paint, a, l, smoothstep(0., 0.25, age)),
+                            (Who::Dj, _) => {
+                                if let Some(took) = m.thought {
+                                    let k = if still { 1. } else { smoothstep(0., 0.45, age) };
+                                    thought(
+                                        ui,
+                                        rect(a.left(), a.top() - THOUGHT, view.width(), THOUGHT),
+                                        took,
+                                        age,
+                                        k,
+                                    )
+                                }
+                                answer(ui, &paint, a, l, m.text.len(), age)
+                            }
+                            (Who::Note, _) => {
+                                let opacity = ui.opacity;
+                                ui.opacity *= smoothstep(0., 0.3, age);
+                                ui.painter()
+                                    .text(vec2(a.left(), a.top() + 3.), l, muted_color());
+                                ui.opacity = opacity
+                            }
                         }
                     }
-                }
-                if let (Some(row), Some((since, ready))) = (laid.thinks, self.thinking) {
-                    let age = (now - since) as f32;
-                    let first = if ready { tr("Starting your set") } else { tr("Thinking…") };
-                    let row = row.translate(origin);
-                    thinks(ui, row, [first, if ready { first } else { tr("DJ is choosing music") }], 30., age, FLIGHT as f32)
-                }
-                if let Some(row) = laid.refill {
-                    let label = tr("Loading more music from DJ…");
-                    let time = (now % 3600.) as f32;
-                    thinks(ui, row.translate(origin), [label; 2], 20., time, 0.)
-                }
-            })
+                    if let (Some(row), Some((since, ready))) = (laid.thinks, self.thinking) {
+                        let age = (now - since) as f32;
+                        let first = if ready {
+                            tr("Starting your set")
+                        } else {
+                            tr("Thinking…")
+                        };
+                        let row = row.translate(origin);
+                        thinks(
+                            ui,
+                            row,
+                            [
+                                first,
+                                if ready {
+                                    first
+                                } else {
+                                    tr("DJ is choosing music")
+                                },
+                            ],
+                            30.,
+                            age,
+                            FLIGHT as f32,
+                        )
+                    }
+                    if let Some(row) = laid.refill {
+                        let label = tr("Loading more music from DJ…");
+                        let time = (now % 3600.) as f32;
+                        thinks(ui, row.translate(origin), [label; 2], 20., time, 0.)
+                    }
+                })
         });
         // Above the field and the ideas they come from, and past the edges of the talk.
         for (id, to, from, l) in flying {
@@ -248,23 +316,46 @@ fn yours(ui: &mut Ui, paint: &Paint, a: Rect, l: &Rc<TextLayout>, shown: f32) {
 fn fly(ui: &mut Ui, paint: &Paint, from: Rect, to: Rect, l: &Rc<TextLayout>, s: f32) {
     let go = s.clamp(0., 1.);
     // Up first and to the side a little later, which makes the way a curve.
-    let mid = vec2(lerp(from.center().x, to.center().x, smoothstep(0.02, 1., go)), lerp(from.center().y, to.center().y, s));
+    let mid = vec2(
+        lerp(from.center().x, to.center().x, smoothstep(0.02, 1., go)),
+        lerp(from.center().y, to.center().y, s),
+    );
     let size = from.size().lerp(to.size(), smoothstep(0., 0.7, go));
     let lift = (go * std::f32::consts::PI).sin().max(0.);
     let k = 1. + 0.045 * lift;
     let a = Rect::from_center_size(mid, size * k);
     let one_line = to.height() <= LINE + 0.5;
-    let color = |c: Color| Color::hex(0x35383f).fade(smoothstep(0., 0.05, go)).lerp(c, smoothstep(0.04, 0.32, go));
+    let color = |c: Color| {
+        Color::hex(0x35383f)
+            .fade(smoothstep(0., 0.05, go))
+            .lerp(c, smoothstep(0.04, 0.32, go))
+    };
     let mut p = ui.painter();
     if lift > 0.01 {
-        p.shadow(a.translate(vec2(0., 7. * lift)), LINE * 0.5, 4. + 9. * lift, Color::black(0.34 * lift))
+        p.shadow(
+            a.translate(vec2(0., 7. * lift)),
+            LINE * 0.5,
+            4. + 9. * lift,
+            Color::black(0.34 * lift),
+        )
     }
-    p.gradient(a, LINE * 0.5, color(paint.yours[0]), color(paint.yours[1]), vec2(0., 1.));
+    p.gradient(
+        a,
+        LINE * 0.5,
+        color(paint.yours[0]),
+        color(paint.yours[1]),
+        vec2(0., 1.),
+    );
     // One line goes on where it stood in the field. More of them are only laid out on the way.
-    let words = if one_line { 1. } else { smoothstep(0.2, 0.7, go) };
+    let words = if one_line {
+        1.
+    } else {
+        smoothstep(0.2, 0.7, go)
+    };
     let clip = ui.clip;
     ui.clip = clip.intersect(a);
-    ui.painter().text_centered(a, l, Color::WHITE.fade(words), k);
+    ui.painter()
+        .text_centered(a, l, Color::WHITE.fade(words), k);
     ui.clip = clip
 }
 
@@ -272,20 +363,33 @@ fn fly(ui: &mut Ui, paint: &Paint, from: Rect, to: Rect, l: &Rc<TextLayout>, s: 
 fn answer(ui: &mut Ui, paint: &Paint, a: Rect, l: &Rc<TextLayout>, len: usize, age: f32) {
     let shown = smoothstep(0., 0.28, age);
     if let Some(c) = paint.answer {
-        ui.painter().fill(a.translate(vec2(0., 7. * (1. - shown))), LINE * 0.5, c.fade(shown))
+        ui.painter().fill(
+            a.translate(vec2(0., 7. * (1. - shown))),
+            LINE * 0.5,
+            c.fade(shown),
+        )
     }
-    let at = if paint.answer.is_some() { a.min + vec2(SIDE, ((a.height() - l.size.y) * 0.5).round()) } else { a.min + vec2(0., 2.) };
+    let at = if paint.answer.is_some() {
+        a.min + vec2(SIDE, ((a.height() - l.size.y) * 0.5).round())
+    } else {
+        a.min + vec2(0., 2.)
+    };
     let whole = (len as f32 * 0.011).clamp(0.35, 1.5);
     let color = text_color();
     if age > whole + 0.5 {
         return ui.painter().text(at, l, color);
     }
     ui.ctx.request_repaint();
-    ui.painter().text_sung(at, l, [color.fade(0.), color], 1., at, |byte| {
-        let from = 0.06 + whole * byte as f32 / len.max(1) as f32;
-        let k = smoothstep(from, from + 0.32, age);
-        Sung { lit: Lit::Part(k), lift: -0.3 * (1. - k), ..Default::default() }
-    })
+    ui.painter()
+        .text_sung(at, l, [color.fade(0.), color], 1., at, |byte| {
+            let from = 0.06 + whole * byte as f32 / len.max(1) as f32;
+            let k = smoothstep(from, from + 0.32, age);
+            Sung {
+                lit: Lit::Part(k),
+                lift: -0.3 * (1. - k),
+                ..Default::default()
+            }
+        })
 }
 
 /// Words a light passes over from left to right, again and again.
@@ -298,26 +402,80 @@ fn shimmer(ui: &mut Ui, left: f32, mid: f32, s: &str, size: f32, time: f32, show
     let at = vec2(left, (mid - l.size.y * 0.5).round());
     let (still, color) = (ui.ctx.theme.reduce_motion, text_color());
     let x = (time * 0.62).fract() * (l.size.x + 3.4 * REACH) - REACH;
-    ui.painter().text_sung(at, &l, [color.fade((if still { 0.85 } else { 0.5 }) * shown), color.fade(shown)], 1., at, |byte| {
-        let k = if still { 0. } else { (1. - (l.caret(byte).0 - x).abs() / REACH).max(0.) };
-        Sung { lit: Lit::Part(k * k * (3. - 2. * k)), ..Default::default() }
-    })
+    ui.painter().text_sung(
+        at,
+        &l,
+        [
+            color.fade((if still { 0.85 } else { 0.5 }) * shown),
+            color.fade(shown),
+        ],
+        1.,
+        at,
+        |byte| {
+            let k = if still {
+                0.
+            } else {
+                (1. - (l.caret(byte).0 - x).abs() / REACH).max(0.)
+            };
+            Sung {
+                lit: Lit::Part(k * k * (3. - 2. * k)),
+                ..Default::default()
+            }
+        },
+    )
 }
 
 /// The ring and what DJ does, first the one and after a while the other. They come in after `wait`.
 fn thinks(ui: &mut Ui, row: Rect, says: [&str; 2], size: f32, age: f32, wait: f32) {
     let still = ui.ctx.theme.reduce_motion;
-    ui.ctx.request_repaint_after(Duration::from_millis(if still { 200 } else if ui.ctx.quality == Quality::Low { 33 } else { 1 }));
-    let shown = if still || wait <= 0. { 1. } else { smoothstep(wait * 0.7, wait + 0.25, age) };
+    ui.ctx
+        .request_repaint_after(Duration::from_millis(if still {
+            200
+        } else if ui.ctx.quality == Quality::Low {
+            33
+        } else {
+            1
+        }));
+    let shown = if still || wait <= 0. {
+        1.
+    } else {
+        smoothstep(wait * 0.7, wait + 0.25, age)
+    };
     let mid = row.center().y;
     let opacity = ui.opacity;
     ui.opacity *= shown;
     let half = size * 0.5;
-    ring::ring(ui, vec2(row.left() + 4. + half, mid), size * lerp(0.5, 1., shown), age, 0.);
+    ring::ring(
+        ui,
+        vec2(row.left() + 4. + half, mid),
+        size * lerp(0.5, 1., shown),
+        age,
+        0.,
+    );
     let (left, font) = (row.left() + size + 14., if size < 24. { 13. } else { 15. });
-    let k = if says[0] == says[1] { 0. } else { smoothstep(2.4, 2.8, age) };
-    shimmer(ui, left, mid - 7. * k, says[0], font, age, 1. - (2. * k).min(1.));
-    shimmer(ui, left, mid + 7. * (1. - k), says[1], font, age, (2. * k - 1.).max(0.));
+    let k = if says[0] == says[1] {
+        0.
+    } else {
+        smoothstep(2.4, 2.8, age)
+    };
+    shimmer(
+        ui,
+        left,
+        mid - 7. * k,
+        says[0],
+        font,
+        age,
+        1. - (2. * k).min(1.),
+    );
+    shimmer(
+        ui,
+        left,
+        mid + 7. * (1. - k),
+        says[1],
+        font,
+        age,
+        (2. * k - 1.).max(0.),
+    );
     if let Some(n) = ui.access(ui.make_id(("does", says[0])), Role::Label, row) {
         n.label(says[(k > 0.5) as usize]);
     }
@@ -333,7 +491,14 @@ fn thought(ui: &mut Ui, row: Rect, took: f64, age: f32, k: f32) {
     ring::ring(ui, mid, size, took as f32 + age.min(0.45), k);
     ui.opacity = opacity;
     let label = format!("{} {}", tr("Thought for"), duration(took));
-    text(ui, rect(row.left() + 23., mid.y - 9., row.width() - 24., 18.), &label, 12.5, Weight::Medium, muted_color().fade(k));
+    text(
+        ui,
+        rect(row.left() + 23., mid.y - 9., row.width() - 24., 18.),
+        &label,
+        12.5,
+        Weight::Medium,
+        muted_color().fade(k),
+    );
 }
 
 #[cfg(test)]
@@ -362,7 +527,11 @@ mod tests {
         talk.answer(9., "Here you go");
         assert_eq!(talk.list.len(), 2, "the same words are not repeated");
         talk.answer(9., "And now a new one");
-        assert_eq!(talk.list.last().unwrap().thought, None, "between songs it does not think");
+        assert_eq!(
+            talk.list.last().unwrap().thought,
+            None,
+            "between songs it does not think"
+        );
     }
 
     #[test]

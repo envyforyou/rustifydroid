@@ -10,6 +10,22 @@ mod linux;
 mod macos;
 #[cfg(windows)]
 mod windows;
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+mod imp {
+    use super::{Keys, Report};
+    pub struct Listener;
+    impl Listener {
+        pub fn configure(&self) -> bool {
+            false
+        }
+    }
+    pub fn start(_keys: Keys, _report: Report) -> Option<Listener> {
+        None
+    }
+    pub fn kept_by_desktop() -> bool {
+        false
+    }
+}
 
 #[cfg(target_os = "linux")]
 use linux as imp;
@@ -49,18 +65,30 @@ impl Hotkeys {
     pub fn start(keys: Keys, waker: Option<Waker>) -> Self {
         let (tx, pressed) = channel();
         let status = Arc::new(Mutex::new(Status::default()));
-        let report = Report { pressed: tx, status: status.clone(), waker };
+        let report = Report {
+            pressed: tx,
+            status: status.clone(),
+            waker,
+        };
         let listener = imp::start(keys, report.clone());
         if listener.is_none() {
             report.status(Status::Missing)
         }
-        Self { pressed, status, listener }
+        Self {
+            pressed,
+            status,
+            listener,
+        }
     }
 
     /// What a system would say, without asking one.
     #[cfg(all(test, feature = "lab"))]
     pub fn fake(status: Status) -> Self {
-        Self { pressed: channel().1, status: Arc::new(Mutex::new(status)), listener: None }
+        Self {
+            pressed: channel().1,
+            status: Arc::new(Mutex::new(status)),
+            listener: None,
+        }
     }
 
     pub fn next(&self) -> Option<Action> {
@@ -170,8 +198,23 @@ fn place(c: char) -> Option<(u8, u8)> {
 /// Every key that a shortcut can have.
 #[cfg(test)]
 fn all_keys() -> impl Iterator<Item = Key> {
-    let named = [Key::Space, Key::Backspace, Key::Delete, Key::Left, Key::Right, Key::Up, Key::Down, Key::Home, Key::End, Key::PageUp, Key::PageDown];
-    named.into_iter().chain((1..=20).map(Key::F)).chain(PLACES.iter().map(|p| Key::Char(p.0)))
+    let named = [
+        Key::Space,
+        Key::Backspace,
+        Key::Delete,
+        Key::Left,
+        Key::Right,
+        Key::Up,
+        Key::Down,
+        Key::Home,
+        Key::End,
+        Key::PageUp,
+        Key::PageDown,
+    ];
+    named
+        .into_iter()
+        .chain((1..=20).map(Key::F))
+        .chain(PLACES.iter().map(|p| Key::Char(p.0)))
 }
 
 #[cfg(test)]
@@ -181,7 +224,12 @@ mod tests {
     #[test]
     fn every_place_is_there_once() {
         for (n, a) in PLACES.iter().enumerate() {
-            assert!(PLACES[..n].iter().all(|b| a.0 != b.0 && a.1 != b.1 && a.2 != b.2), "{a:?}");
+            assert!(
+                PLACES[..n]
+                    .iter()
+                    .all(|b| a.0 != b.0 && a.1 != b.1 && a.2 != b.2),
+                "{a:?}"
+            );
         }
     }
 }

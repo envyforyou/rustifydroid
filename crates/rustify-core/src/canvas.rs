@@ -18,9 +18,7 @@ pub async fn load_canvas(
     pf: &Pathfinder,
     track_uri: &str,
 ) -> Result<Option<CanvasInfo>, SpotifyError> {
-    let v = pf
-        .web("canvas", json!({ "trackUri": track_uri }))
-        .await?;
+    let v = pf.web("canvas", json!({ "trackUri": track_uri })).await?;
     let Some(c) = v
         .pointer("/data/trackUnion/canvas")
         .filter(|c| !c.is_null())
@@ -28,12 +26,17 @@ pub async fn load_canvas(
         return Ok(None);
     };
     Ok(Some(CanvasInfo {
-        uri: c.get("uri").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-        kind: c.get("type").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-        file_id: c
-            .get("fileId")
+        uri: c
+            .get("uri")
             .and_then(|x| x.as_str())
-            .map(String::from),
+            .unwrap_or("")
+            .to_string(),
+        kind: c
+            .get("type")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        file_id: c.get("fileId").and_then(|x| x.as_str()).map(String::from),
         url: c.get("url").and_then(|x| x.as_str()).map(String::from),
     }))
 }

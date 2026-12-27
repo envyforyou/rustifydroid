@@ -113,8 +113,11 @@ impl Desk {
         let screen = ctx.screen;
         let layer = ctx.layer(Id::new("mix-scrim"), Order::Modal);
         ctx.interact(Id::new("mix-block"), screen, screen, layer, Sense::Click);
-        ctx.painter(layer, screen)
-            .fill(screen, 0., Color::black(if css::spotify() { 0.7 } else { 0.52 }));
+        ctx.painter(layer, screen).fill(
+            screen,
+            0.,
+            Color::black(if css::spotify() { 0.7 } else { 0.52 }),
+        );
         ctx.clear_focus_list();
         let area =
             Rect::from_center_size(screen.center(), vec2(screen.width().min(470.) - 24., 224.));

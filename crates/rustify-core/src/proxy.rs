@@ -34,7 +34,13 @@ pub enum ProxyMode {
 }
 
 impl ProxyMode {
-    pub const ALL: [Self; 5] = [Self::Auto, Self::Off, Self::Http, Self::Socks4, Self::Socks5];
+    pub const ALL: [Self; 5] = [
+        Self::Auto,
+        Self::Off,
+        Self::Http,
+        Self::Socks4,
+        Self::Socks5,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -70,7 +76,11 @@ pub struct ProxySettings {
 
 impl fmt::Debug for ProxySettings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ProxySettings({:?}, <redacted address and login>)", self.mode)
+        write!(
+            f,
+            "ProxySettings({:?}, <redacted address and login>)",
+            self.mode
+        )
     }
 }
 
@@ -87,16 +97,30 @@ impl ProxySettings {
         };
         let host = self.host.trim();
         // Other characters would start another part of the address.
-        if self.port == 0 || !host.chars().all(|c| c.is_alphanumeric() || ".-_:[]".contains(c)) {
+        if self.port == 0
+            || !host
+                .chars()
+                .all(|c| c.is_alphanumeric() || ".-_:[]".contains(c))
+        {
             return None;
         }
         let url = reqwest::Url::parse(&format!("http://{host}:{}", self.port)).ok()?;
-        let login = if self.mode.has_login() && !(self.username.is_empty() && self.password.is_empty()) {
-            format!("{}:{}@", form_encode(&self.username), form_encode(&self.password))
-        } else {
-            String::new()
-        };
-        Some(format!("{scheme}://{login}{}:{}", url.host_str()?, self.port)).filter(|url| url.len() < MAX_URL)
+        let login =
+            if self.mode.has_login() && !(self.username.is_empty() && self.password.is_empty()) {
+                format!(
+                    "{}:{}@",
+                    form_encode(&self.username),
+                    form_encode(&self.password)
+                )
+            } else {
+                String::new()
+            };
+        Some(format!(
+            "{scheme}://{login}{}:{}",
+            url.host_str()?,
+            self.port
+        ))
+        .filter(|url| url.len() < MAX_URL)
     }
 
     /// Starts an HTTP client with these settings instead of the current ones.
@@ -124,7 +148,10 @@ struct Ipv4Only;
 impl Resolve for Ipv4Only {
     fn resolve(&self, name: Name) -> Resolving {
         Box::pin(async move {
-            let found: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.filter(|a| a.is_ipv4()).collect();
+            let found: Vec<_> = tokio::net::lookup_host((name.as_str(), 0))
+                .await?
+                .filter(|a| a.is_ipv4())
+                .collect();
             Ok(Box::new(found.into_iter()) as Addrs)
         })
     }
@@ -142,7 +169,10 @@ fn load(path: &Path) -> ProxySettings {
         return ProxySettings::default();
     }
     // There was a choice, and nobody knows which. Without a host this one leads nowhere.
-    let unknown = ProxySettings { mode: ProxyMode::Http, ..Default::default() };
+    let unknown = ProxySettings {
+        mode: ProxyMode::Http,
+        ..Default::default()
+    };
     read_private(path).map_or(unknown, |(settings, _)| settings)
 }
 
@@ -179,7 +209,12 @@ mod tests {
     const PASSWORD: &str = "p:a/s%41ß";
 
     fn settings(mode: ProxyMode, host: &str, port: u16) -> ProxySettings {
-        ProxySettings { mode, host: host.into(), port, ..Default::default() }
+        ProxySettings {
+            mode,
+            host: host.into(),
+            port,
+            ..Default::default()
+        }
     }
 
     fn take<const N: usize>(stream: &mut TcpStream) -> [u8; N] {
@@ -211,7 +246,11 @@ mod tests {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
                 until(&mut stream, "\r\n\r\n");
-                stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok").unwrap();
+                stream
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok",
+                    )
+                    .unwrap();
             }
         });
         port
@@ -230,7 +269,11 @@ mod tests {
                     let [_, high, low, ip @ ..] = take::<7>(c);
                     until(c, "\0");
                     let port = u16::from_be_bytes([high, low]);
-                    (format!("{}:{port}", std::net::Ipv4Addr::from(ip)), port, &[0, 90, 0, 0, 0, 0, 0, 0])
+                    (
+                        format!("{}:{port}", std::net::Ipv4Addr::from(ip)),
+                        port,
+                        &[0, 90, 0, 0, 0, 0, 0, 0],
+                    )
                 }
                 [5] => {
                     let login = text(c).contains('\u{2}');
@@ -244,7 +287,11 @@ mod tests {
                     assert_eq!(take(c), [5, 1, 0, 3], "a name and not an address");
                     let host = text(c);
                     let port = u16::from_be_bytes(take(c));
-                    (format!("{seen}{host}:{port}"), port, &[5, 0, 0, 1, 0, 0, 0, 0, 0, 0])
+                    (
+                        format!("{seen}{host}:{port}"),
+                        port,
+                        &[5, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+                    )
                 }
                 // The tunnel to an HTTPS server ends here.
                 _ => return tx.send(until(c, "\r\n\r\n")).unwrap(),
@@ -259,7 +306,14 @@ mod tests {
     }
 
     async fn get(settings: &ProxySettings, url: &str) -> reqwest::Result<String> {
-        settings.client_builder().build()?.get(url).send().await?.text().await
+        settings
+            .client_builder()
+            .build()?
+            .get(url)
+            .send()
+            .await?
+            .text()
+            .await
     }
 
     #[tokio::test]
@@ -268,12 +322,26 @@ mod tests {
         let url = format!("http://localhost:{server}/");
         // SOCKS4 gets an address, even where the name has an IPv6 one first.
         for (mode, username, password, expected) in [
-            (ProxyMode::Socks4, USER, PASSWORD, format!("127.0.0.1:{server}")),
+            (
+                ProxyMode::Socks4,
+                USER,
+                PASSWORD,
+                format!("127.0.0.1:{server}"),
+            ),
             (ProxyMode::Socks5, "", "", format!("localhost:{server}")),
-            (ProxyMode::Socks5, USER, PASSWORD, format!("{USER}:{PASSWORD}@localhost:{server}")),
+            (
+                ProxyMode::Socks5,
+                USER,
+                PASSWORD,
+                format!("{USER}:{PASSWORD}@localhost:{server}"),
+            ),
         ] {
             let (port, seen) = proxy();
-            let settings = ProxySettings { username: username.into(), password: password.into(), ..settings(mode, " localhost ", port) };
+            let settings = ProxySettings {
+                username: username.into(),
+                password: password.into(),
+                ..settings(mode, " localhost ", port)
+            };
             assert_eq!(get(&settings, &url).await.unwrap(), "ok", "{mode:?}");
             assert_eq!(seen.recv().unwrap(), expected);
         }
@@ -282,39 +350,94 @@ mod tests {
     #[tokio::test]
     async fn http_tunnels_and_logs_in() {
         let (port, seen) = proxy();
-        let settings = ProxySettings { username: USER.into(), password: PASSWORD.into(), ..settings(ProxyMode::Http, "127.0.0.1", port) };
-        get(&settings, "https://spotify.invalid/").await.unwrap_err();
+        let settings = ProxySettings {
+            username: USER.into(),
+            password: PASSWORD.into(),
+            ..settings(ProxyMode::Http, "127.0.0.1", port)
+        };
+        get(&settings, "https://spotify.invalid/")
+            .await
+            .unwrap_err();
         let request = seen.recv().unwrap();
-        assert!(request.starts_with("ONNECT spotify.invalid:443 "), "{request}");
-        assert!(request.contains(&format!("Basic {}\r\n", STANDARD.encode(format!("{USER}:{PASSWORD}")))), "{request}");
+        assert!(
+            request.starts_with("ONNECT spotify.invalid:443 "),
+            "{request}"
+        );
+        assert!(
+            request.contains(&format!(
+                "Basic {}\r\n",
+                STANDARD.encode(format!("{USER}:{PASSWORD}"))
+            )),
+            "{request}"
+        );
     }
 
     #[tokio::test]
     async fn unusable_settings_do_not_connect_directly() {
         let url = format!("http://127.0.0.1:{}/", server());
-        assert_eq!(get(&settings(ProxyMode::Off, "", 0), &url).await.unwrap(), "ok");
+        assert_eq!(
+            get(&settings(ProxyMode::Off, "", 0), &url).await.unwrap(),
+            "ok"
+        );
         for mode in ProxyMode::ALL.into_iter().filter(|m| m.is_manual()) {
-            for host in ["", " ", "a b", "a/b", "a?b", "a#b", "a\\b", "a%62", "a{b}", "a`b", "a\"b", "user@host", "host:1", "http://host", "[::1", "::1"] {
+            for host in [
+                "",
+                " ",
+                "a b",
+                "a/b",
+                "a?b",
+                "a#b",
+                "a\\b",
+                "a%62",
+                "a{b}",
+                "a`b",
+                "a\"b",
+                "user@host",
+                "host:1",
+                "http://host",
+                "[::1",
+                "::1",
+            ] {
                 let settings = settings(mode, host, 1080);
                 assert_eq!(settings.url(), None, "{mode:?} {host:?}");
                 get(&settings, &url).await.unwrap_err();
             }
             assert_eq!(settings(mode, "host", 0).url(), None, "no port");
-            assert_eq!(settings(mode, &"a".repeat(1 << 16), 1080).url(), None, "longer than any address");
+            assert_eq!(
+                settings(mode, &"a".repeat(1 << 16), 1080).url(),
+                None,
+                "longer than any address"
+            );
         }
         let password = "%".repeat(1 << 15);
-        assert_eq!(ProxySettings { password, ..settings(ProxyMode::Socks5, "host", 1080) }.url(), None);
+        assert_eq!(
+            ProxySettings {
+                password,
+                ..settings(ProxyMode::Socks5, "host", 1080)
+            }
+            .url(),
+            None
+        );
     }
 
     #[test]
     fn addresses_of_usable_settings() {
         let url = |mode, host| settings(mode, host, 80).url().unwrap();
-        assert_eq!(url(ProxyMode::Http, "Proxy_1.example"), "http://proxy_1.example:80");
+        assert_eq!(
+            url(ProxyMode::Http, "Proxy_1.example"),
+            "http://proxy_1.example:80"
+        );
         assert_eq!(url(ProxyMode::Socks4, "10.0.0.1"), "socks4://10.0.0.1:80");
         assert_eq!(url(ProxyMode::Socks5, "[::1]"), "socks5h://[::1]:80");
-        assert_eq!(url(ProxyMode::Socks5, "прокси.рф"), "socks5h://xn--h1adldfi.xn--p1ai:80");
+        assert_eq!(
+            url(ProxyMode::Socks5, "прокси.рф"),
+            "socks5h://xn--h1adldfi.xn--p1ai:80"
+        );
         assert_eq!(settings(ProxyMode::Auto, "host", 80).url(), None);
-        let secret = ProxySettings { password: "a@b".into(), ..settings(ProxyMode::Http, "host", 80) };
+        let secret = ProxySettings {
+            password: "a@b".into(),
+            ..settings(ProxyMode::Http, "host", 80)
+        };
         assert_eq!(secret.url().unwrap(), "http://:a%40b@host:80");
     }
 
@@ -323,15 +446,33 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rustify-proxy-test-{}", std::process::id()));
         let path = dir.join("proxy.json");
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(load(&path), ProxySettings::default(), "Auto before the first choice");
-        let chosen = ProxySettings { username: USER.into(), password: PASSWORD.into(), ..settings(ProxyMode::Socks5, "host", 1080) };
+        assert_eq!(
+            load(&path),
+            ProxySettings::default(),
+            "Auto before the first choice"
+        );
+        let chosen = ProxySettings {
+            username: USER.into(),
+            password: PASSWORD.into(),
+            ..settings(ProxyMode::Socks5, "host", 1080)
+        };
         write_private(&path, &chosen).unwrap();
         assert_eq!(load(&path), chosen);
-        assert!(!format!("{chosen:?}").contains("host") && !format!("{chosen:?}").contains(PASSWORD));
+        assert!(
+            !format!("{chosen:?}").contains("host") && !format!("{chosen:?}").contains(PASSWORD)
+        );
         // On macOS the key of a test belongs to its thread, so another thread has lost it.
         let elsewhere = std::thread::scope(|s| s.spawn(|| load(&path)).join().unwrap());
         assert!(elsewhere == chosen || cfg!(target_os = "macos") && leads_nowhere(&elsewhere));
-        for damage in ["", "{", "{}", "[]", r#"{"mode":"auto"}"#, r#"{"dpapi_v1":"YWJj"}"#, r#"{"keychain_v1":"YWJj"}"#] {
+        for damage in [
+            "",
+            "{",
+            "{}",
+            "[]",
+            r#"{"mode":"auto"}"#,
+            r#"{"dpapi_v1":"YWJj"}"#,
+            r#"{"keychain_v1":"YWJj"}"#,
+        ] {
             std::fs::write(&path, damage).unwrap();
             assert!(leads_nowhere(&load(&path)), "{damage}");
         }

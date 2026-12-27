@@ -50,8 +50,8 @@ impl DiscordActivity {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let start = now.saturating_sub(position_ms / 1000);
-        let end_timestamp = (duration_ms > position_ms)
-            .then(|| start.saturating_add(duration_ms / 1000));
+        let end_timestamp =
+            (duration_ms > position_ms).then(|| start.saturating_add(duration_ms / 1000));
         let link = public_link(&track.uri);
         let cover = link
             .as_ref()
@@ -311,14 +311,12 @@ fn run_loop(
                 // What plays can change until Discord answers.
                 let mut now = m;
                 let mut gone = false;
-                conn = connect(&client_id, &mut || {
-                    loop {
-                        match rx.try_recv() {
-                            Ok(activity) => now = activity,
-                            Err(e) => {
-                                gone = e == mpsc::TryRecvError::Disconnected;
-                                return gone;
-                            }
+                conn = connect(&client_id, &mut || loop {
+                    match rx.try_recv() {
+                        Ok(activity) => now = activity,
+                        Err(e) => {
+                            gone = e == mpsc::TryRecvError::Disconnected;
+                            return gone;
                         }
                     }
                 });
@@ -354,7 +352,13 @@ fn run_loop(
                     m = latest;
                 }
                 last = m.clone();
-                if lost(send_activity(pipe, pid(), m.as_ref(), asset.as_deref(), &mut nonce)) {
+                if lost(send_activity(
+                    pipe,
+                    pid(),
+                    m.as_ref(),
+                    asset.as_deref(),
+                    &mut nonce,
+                )) {
                     conn = None;
                     pending = Some(m);
                 }
@@ -684,7 +688,9 @@ mod imp {
     impl Pipe {
         pub fn write_frame(&mut self, op: u32, payload: &[u8]) -> Result<(), ()> {
             let _ = self.stream.set_write_timeout(Some(Duration::from_secs(2)));
-            self.stream.write_all(&super::frame(op, payload)).map_err(|_| ())
+            self.stream
+                .write_all(&super::frame(op, payload))
+                .map_err(|_| ())
         }
 
         /// Fills `buf`. `false` when nothing came in time.
@@ -895,7 +901,10 @@ mod tests {
             180
         );
         let long_tail = DiscordActivity::for_track(&track, 25_000, 180_900);
-        assert_eq!(long_tail.end_timestamp.unwrap() - long_tail.start_timestamp.unwrap(), 180);
+        assert_eq!(
+            long_tail.end_timestamp.unwrap() - long_tail.start_timestamp.unwrap(),
+            180
+        );
         assert_eq!(json["state"], "Artist");
         let local = Track {
             uri: "spotify:local:private".into(),
@@ -967,7 +976,11 @@ mod tests {
         let start = Instant::now();
         let mut stop = || false;
         // One hangs up, one refuses, one answers when others would have given up.
-        let pipes = [pipe(None), pipe(Some((0, "ERROR"))), pipe(Some((2600, "READY")))];
+        let pipes = [
+            pipe(None),
+            pipe(Some((0, "ERROR"))),
+            pipe(Some((2600, "READY"))),
+        ];
         assert!(handshake(pipes.into_iter(), "1", &mut stop).is_some());
         assert!(start.elapsed() >= Duration::from_millis(2600));
         // Nobody is left to wait for.

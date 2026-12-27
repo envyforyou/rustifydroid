@@ -4,7 +4,11 @@ use appearance::Setting;
 
 pub const SETTINGS: &[Setting] = &[
     Setting::own("glass", "Glass", Desk::glass_settings),
-    Setting::choice("background", "Background of the window", &["From the music", "From the theme"]),
+    Setting::choice(
+        "background",
+        "Background of the window",
+        &["From the music", "From the theme"],
+    ),
     Setting::switch("blurred-artwork", "Blurred artwork", true),
 ];
 const MOST_BLUR: f32 = 56.;
@@ -23,19 +27,62 @@ pub struct GlassStyle {
     pub round: Option<u8>,
 }
 /// Name, field, and the percentage while the field is empty.
-type Slot = (&'static str, fn(&mut GlassStyle) -> &mut Option<u8>, fn(&Theme) -> f32);
+type Slot = (
+    &'static str,
+    fn(&mut GlassStyle) -> &mut Option<u8>,
+    fn(&Theme) -> f32,
+);
 
 impl GlassStyle {
     pub const PRESETS: [(&'static str, Self); 3] = [
-        ("Clear|glass", Self { clear: Some(100), blur: Some(20), bend: Some(75), shine: Some(65), round: None }),
-        ("Default|glass", Self { clear: None, blur: None, bend: None, shine: None, round: None }),
-        ("Tinted|glass", Self { clear: Some(15), blur: Some(80), bend: Some(35), shine: Some(40), round: None }),
+        (
+            "Clear|glass",
+            Self {
+                clear: Some(100),
+                blur: Some(20),
+                bend: Some(75),
+                shine: Some(65),
+                round: None,
+            },
+        ),
+        (
+            "Default|glass",
+            Self {
+                clear: None,
+                blur: None,
+                bend: None,
+                shine: None,
+                round: None,
+            },
+        ),
+        (
+            "Tinted|glass",
+            Self {
+                clear: Some(15),
+                blur: Some(80),
+                bend: Some(35),
+                shine: Some(40),
+                round: None,
+            },
+        ),
     ];
     pub const SLIDERS: [Slot; 4] = [
-        ("Transparency", |g| &mut g.clear, |t| (1. - t.glass_tint) * 100.),
+        (
+            "Transparency",
+            |g| &mut g.clear,
+            |t| (1. - t.glass_tint) * 100.,
+        ),
         ("Blur", |g| &mut g.blur, |t| t.thick.blur / MOST_BLUR * 100.),
-        ("Refraction", |g| &mut g.bend, |_| css::active().refraction.unwrap_or(1.) * 50.),
-        ("Edge highlights", |g| &mut g.shine, |_| css::active().edge_light.unwrap_or(1.) * 50.),
+        (
+            "Refraction",
+            |g| &mut g.bend,
+            |_| css::active().refraction.unwrap_or(1.) * 50.,
+        ),
+        (
+            "Edge highlights",
+            |g| &mut g.shine,
+            |_| css::active().edge_light.unwrap_or(1.) * 50.,
+        ),
     ];
     /// Moves the corners on to where the shape of a theme is kept, in pixels.
     pub fn take_radius(&mut self) -> Option<f32> {
@@ -66,8 +113,12 @@ impl GlassStyle {
             theme.regular.blur = theme.thick.blur * 0.75
         }
         let own = css::active();
-        let [bend, shine] = [(self.bend, own.refraction), (self.shine, own.edge_light)].map(|(p, own)| p.map(|p| part(p) * 2.).or(own).unwrap_or(1.));
-        for (m, usual) in [(&mut theme.thick, Material::THICK), (&mut theme.regular, Material::REGULAR)] {
+        let [bend, shine] = [(self.bend, own.refraction), (self.shine, own.edge_light)]
+            .map(|(p, own)| p.map(|p| part(p) * 2.).or(own).unwrap_or(1.));
+        for (m, usual) in [
+            (&mut theme.thick, Material::THICK),
+            (&mut theme.regular, Material::REGULAR),
+        ] {
             m.refraction = usual.refraction * bend;
             m.outer_refraction = usual.outer_refraction * bend;
             m.dispersion = usual.dispersion * bend;
@@ -92,7 +143,10 @@ fn untouched_glass_is_the_usual_one() {
     let (_, clear) = GlassStyle::PRESETS[0];
     clear.apply(&mut ctx);
     assert_eq!(ctx.theme.glass_tint, 0.);
-    assert!(ctx.theme.thick.blur < before.thick.blur && ctx.theme.thick.refraction > before.thick.refraction);
+    assert!(
+        ctx.theme.thick.blur < before.thick.blur
+            && ctx.theme.thick.refraction > before.thick.refraction
+    );
     // What was changed is taken back again, also when the program did not start in between.
     GlassStyle::default().apply(&mut ctx);
     assert_eq!(ctx.theme.thick.refraction, before.thick.refraction);

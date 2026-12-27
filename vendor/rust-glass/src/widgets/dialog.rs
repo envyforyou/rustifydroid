@@ -37,7 +37,11 @@ pub fn alert(
         ui.spacing = gap;
         ui.horizontal(|ui| {
             for (i, b) in buttons.iter().enumerate() {
-                let kind = if i + 1 == n { ButtonKind::Prominent } else { ButtonKind::Glass };
+                let kind = if i + 1 == n {
+                    ButtonKind::Prominent
+                } else {
+                    ButtonKind::Glass
+                };
                 if ui.add(Button::new(b).kind(kind).width(bw)).clicked {
                     out = Some(i);
                 }
@@ -63,7 +67,11 @@ pub fn modal(ctx: &mut Context, id: Id, open: &mut bool, width: f32, f: impl FnO
         s.t = Spring::new(0.0);
         s.init = true;
     }
-    let tune = if *open { Tuning::new(0.42, 0.72) } else { Tuning::new(0.28, 1.0) };
+    let tune = if *open {
+        Tuning::new(0.42, 0.72)
+    } else {
+        Tuning::new(0.28, 1.0)
+    };
     if s.t.step(*open as u32 as f32, ctx.tuning(tune), ctx.dt) {
         ctx.request_repaint();
     }
@@ -75,7 +83,13 @@ pub fn modal(ctx: &mut Context, id: Id, open: &mut bool, width: f32, f: impl FnO
     let k = t.clamp(0.0, 1.0);
     let layer = ctx.layer(id, Order::Modal);
     let screen = ctx.screen;
-    ctx.interact(id.with("dim"), screen, Rect::EVERYTHING, layer, Sense::Click);
+    ctx.interact(
+        id.with("dim"),
+        screen,
+        Rect::EVERYTHING,
+        layer,
+        Sense::Click,
+    );
     let h = s.h.max(80.0);
     let scale = lerp(1.16, 1.0, t);
     let r = Rect::from_center_size(screen.center(), vec2(width, h) * scale);
@@ -96,7 +110,13 @@ pub fn modal(ctx: &mut Context, id: Id, open: &mut bool, width: f32, f: impl FnO
     // The content comes into focus as the panel forms, and the blur fades
     // out with the panel when it closes.
     let blur = BLUR_WHILE_FORMING * (1.0 - smoothstep(0.35, 1.0, k));
-    forming_blur(&mut ctx.painter(layer, screen), r.shrink(2.0), Corner::Radius(28.0), blur, k);
+    forming_blur(
+        &mut ctx.painter(layer, screen),
+        r.shrink(2.0),
+        Corner::Radius(28.0),
+        blur,
+        k,
+    );
     if (used - s.h).abs() > 0.5 {
         s.h = used;
         ctx.request_relayout();
@@ -108,7 +128,14 @@ pub fn modal(ctx: &mut Context, id: Id, open: &mut bool, width: f32, f: impl FnO
 }
 
 /// Panel that rises from the bottom edge and can be flicked away.
-pub fn sheet(ctx: &mut Context, id: Id, open: &mut bool, width: f32, height: f32, f: impl FnOnce(&mut Ui)) {
+pub fn sheet(
+    ctx: &mut Context,
+    id: Id,
+    open: &mut bool,
+    width: f32,
+    height: f32,
+    f: impl FnOnce(&mut Ui),
+) {
     #[derive(Clone, Copy, Default)]
     struct St {
         y: Spring,
@@ -124,7 +151,11 @@ pub fn sheet(ctx: &mut Context, id: Id, open: &mut bool, width: f32, height: f32
     let travel = height + 40.0;
     let layer = ctx.layer(id, Order::Modal);
     let target = if *open { s.drag / travel } else { 1.0 };
-    let tune = if s.drag != 0.0 { Tuning::new(0.08, 1.0) } else { Tuning::new(0.42, 0.82) };
+    let tune = if s.drag != 0.0 {
+        Tuning::new(0.08, 1.0)
+    } else {
+        Tuning::new(0.42, 0.82)
+    };
     if s.y.step(target, ctx.tuning(tune), ctx.dt) {
         ctx.request_repaint();
     }
@@ -135,8 +166,17 @@ pub fn sheet(ctx: &mut Context, id: Id, open: &mut bool, width: f32, height: f32
     }
     let k = (1.0 - s.y.value).clamp(0.0, 1.0);
     let top = screen.max.y - height - 14.0 + s.y.value * travel;
-    let r = Rect::from_min_size(vec2(screen.center().x - width * 0.5, top), vec2(width, height));
-    let dim = ctx.interact(id.with("dim"), screen, Rect::EVERYTHING, layer, Sense::Click);
+    let r = Rect::from_min_size(
+        vec2(screen.center().x - width * 0.5, top),
+        vec2(width, height),
+    );
+    let dim = ctx.interact(
+        id.with("dim"),
+        screen,
+        Rect::EVERYTHING,
+        layer,
+        Sense::Click,
+    );
     ctx.interact(id.with("block"), r, Rect::EVERYTHING, layer, Sense::Hover);
     let grip = Rect::from_min_size(r.min, vec2(width, 34.0));
     let gr = ctx.interact(id.with("grip"), grip, Rect::EVERYTHING, layer, Sense::Drag);
@@ -155,15 +195,25 @@ pub fn sheet(ctx: &mut Context, id: Id, open: &mut bool, width: f32, height: f32
     }
     // The sheet stretches a little when pulled up.
     let stretch = (-s.y.value * travel).max(0.0);
-    let body = Rect { min: r.min, max: vec2(r.max.x, r.max.y + stretch) };
+    let body = Rect {
+        min: r.min,
+        max: vec2(r.max.x, r.max.y + stretch),
+    };
     let mut g = Glass::new(body, Corner::Radius(34.0), ctx.theme.thick).presence(k.max(0.4));
     let a = ctx.prepare_glass(id, &mut g, false);
     let mut p = ctx.painter(layer, screen.expand(64.0));
     p.fill(screen.expand(64.0), 0.0, Color::black(0.22 * k));
     p.glass(&g);
     let c = a.surface().tertiary_color();
-    p.fill(Rect::from_center_size(vec2(r.center().x, r.min.y + 12.0), vec2(40.0, 5.0)), Corner::Capsule, c);
-    let inner = Rect { min: r.min + vec2(24.0, 34.0), max: r.max - vec2(24.0, 20.0) };
+    p.fill(
+        Rect::from_center_size(vec2(r.center().x, r.min.y + 12.0), vec2(40.0, 5.0)),
+        Corner::Capsule,
+        c,
+    );
+    let inner = Rect {
+        min: r.min + vec2(24.0, 34.0),
+        max: r.max - vec2(24.0, 20.0),
+    };
     let mut ui = Ui::new(ctx, layer, id, inner);
     ui.surface = a.surface();
     ui.clip = body;
@@ -172,7 +222,13 @@ pub fn sheet(ctx: &mut Context, id: Id, open: &mut bool, width: f32, height: f32
     // while the sheet is dragged.
     if s.drag == 0.0 {
         let blur = BLUR_WHILE_FORMING * (1.0 - smoothstep(0.5, 1.0, k));
-        forming_blur(&mut ctx.painter(layer, screen), body.shrink(2.0), Corner::Radius(32.0), blur, k);
+        forming_blur(
+            &mut ctx.painter(layer, screen),
+            body.shrink(2.0),
+            Corner::Radius(32.0),
+            blur,
+            k,
+        );
     }
     ctx.set(id, s);
     if *open && ctx.input.take_key(Key::Escape) {

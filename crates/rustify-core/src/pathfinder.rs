@@ -1,9 +1,9 @@
 use crate::catalog::ArtistShelf;
 use crate::client::ApiClient;
 use crate::error::SpotifyError;
-use serde_json::{json, Value};
 use rustify_proto::endpoints::*;
 use rustify_proto::graphql;
+use serde_json::{json, Value};
 
 #[derive(Clone)]
 pub struct Pathfinder {
@@ -45,7 +45,11 @@ impl Pathfinder {
         Ok(v)
     }
 
-    pub(crate) async fn persisted(&self, name: &str, variables: Value) -> Result<Value, SpotifyError> {
+    pub(crate) async fn persisted(
+        &self,
+        name: &str,
+        variables: Value,
+    ) -> Result<Value, SpotifyError> {
         let def = graphql::find(name).ok_or_else(|| SpotifyError::Status {
             status: 0,
             body: format!("unknown GraphQL query: {name}"),
@@ -85,21 +89,44 @@ impl Pathfinder {
     #[cfg(feature = "lab")]
     pub async fn report_new(&self) -> Value {
         let zone = crate::time_zone::local().unwrap_or_else(|| "UTC".into());
-        let said = |r: Result<Value, SpotifyError>| r.unwrap_or_else(|e| json!({ "failed": e.to_string() }));
+        let said = |r: Result<Value, SpotifyError>| {
+            r.unwrap_or_else(|e| json!({ "failed": e.to_string() }))
+        };
         let home = said(self.home("", &zone).await);
         let mut sections = Vec::new();
         let mut albums = serde_json::Map::new();
-        for s in home.pointer("/data/home/sectionContainer/sections/items").and_then(Value::as_array).into_iter().flatten() {
-            let uri = s.get("uri").and_then(Value::as_str).unwrap_or("").to_owned();
-            let title = s.pointer("/data/title/transformedLabel").or_else(|| s.pointer("/data/title/translatedBaseText")).cloned();
-            let new = title.as_ref().and_then(Value::as_str).is_some_and(|t| t.to_lowercase().contains("new"));
+        for s in home
+            .pointer("/data/home/sectionContainer/sections/items")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let uri = s
+                .get("uri")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let title = s
+                .pointer("/data/title/transformedLabel")
+                .or_else(|| s.pointer("/data/title/translatedBaseText"))
+                .cloned();
+            let new = title
+                .as_ref()
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.to_lowercase().contains("new"));
             let more = if new {
                 let vars = json!({ "uri": uri, "timeZone": zone, "sp_t": "", "sectionItemsOffset": 0, "sectionItemsLimit": 50, "homeEndUserIntegration": "INTEGRATION_DESKTOP", "includeEpisodeContentRatingsV2": false });
                 said(self.persisted("homeSection", vars).await)
             } else {
                 Value::Null
             };
-            for i in s.pointer("/sectionItems/items").and_then(Value::as_array).into_iter().flatten().filter(|_| new) {
+            for i in s
+                .pointer("/sectionItems/items")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|_| new)
+            {
                 let uri = i.get("uri").and_then(Value::as_str).unwrap_or("");
                 if uri.starts_with("spotify:album:") {
                     let a = said(self.get_album_page(uri, 0).await);
@@ -160,7 +187,12 @@ impl Pathfinder {
     }
 
     /// What is in one shelf of Home, from `offset` on.
-    pub async fn home_section(&self, uri: &str, time_zone: &str, offset: u64) -> Result<Value, SpotifyError> {
+    pub async fn home_section(
+        &self,
+        uri: &str,
+        time_zone: &str,
+        offset: u64,
+    ) -> Result<Value, SpotifyError> {
         let mut variables = json!({
             "includeHomeChapterVideoCards": false,
             "uri": uri,
@@ -181,7 +213,8 @@ impl Pathfinder {
 
     /// Name, author and cover of audiobooks.
     pub async fn audiobooks(&self, uris: &[String]) -> Result<Value, SpotifyError> {
-        self.persisted("getAudiobooksMetadata", json!({ "uris": uris })).await
+        self.persisted("getAudiobooksMetadata", json!({ "uris": uris }))
+            .await
     }
 
     /// The page behind one shelf of an artist.

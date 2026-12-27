@@ -26,15 +26,25 @@ pub fn nav_list(ui: &mut Ui, selected: &mut usize, items: &[(Icon, &str)]) -> bo
     // In points, so the highlight stops where its motion no longer shows.
     let row = h + 2.0;
     let mut spring: Spring = ui.ctx.get(id);
-    if spring.step_within(*selected as f32 * row, ui.ctx.tuning(Tuning::new(0.34, 0.78)), ui.ctx.dt, POINTS) {
+    if spring.step_within(
+        *selected as f32 * row,
+        ui.ctx.tuning(Tuning::new(0.34, 0.78)),
+        ui.ctx.dt,
+        POINTS,
+    ) {
         ui.ctx.request_repaint();
     }
     ui.ctx.set(id, spring);
     let (y, v) = (spring.value, spring.velocity / row);
-    let accent = ui.ctx.theme.accent.lerp(Color::WHITE, 0.35 * ui.surface.darkness());
+    let accent = ui
+        .ctx
+        .theme
+        .accent
+        .lerp(Color::WHITE, 0.35 * ui.surface.darkness());
     // The highlight stretches along its way.
     let s = (v.abs() * 0.9).min(9.0);
-    let hl = Rect::from_min_size(vec2(ui.cursor.x, top + y), vec2(w, h)).expand2(vec2(-s * 0.2, s * 0.35));
+    let hl = Rect::from_min_size(vec2(ui.cursor.x, top + y), vec2(w, h))
+        .expand2(vec2(-s * 0.2, s * 0.35));
     let c = ui.surface.strong_fill_color();
     ui.painter().fill(hl, Corner::Capsule, c);
     for (i, (icon, label)) in items.iter().enumerate() {
@@ -49,16 +59,33 @@ pub fn nav_list(ui: &mut Ui, selected: &mut usize, items: &[(Icon, &str)]) -> bo
         if r.hovered {
             ui.ctx.cursor = Cursor::Pointer;
         }
-        let hov = ui.ctx.animate_bool(r.id.with("h"), r.hovered && i != *selected, Tuning::SNAP);
-        let on = ui.ctx.animate_bool(r.id.with("on"), i == *selected, Tuning::SNAP);
-        let weight = if i == *selected { Weight::Semibold } else { Weight::Medium };
+        let hov = ui
+            .ctx
+            .animate_bool(r.id.with("h"), r.hovered && i != *selected, Tuning::SNAP);
+        let on = ui
+            .ctx
+            .animate_bool(r.id.with("on"), i == *selected, Tuning::SNAP);
+        let weight = if i == *selected {
+            Weight::Semibold
+        } else {
+            Weight::Medium
+        };
         let st = TextStyle::new(ui.ctx.theme.body_size).weight(weight);
         let l = ui.layout_text(label, &st);
         let (f, t) = (ui.surface.fill_color(), ui.surface.text_color());
         let mut p = ui.painter();
         p.fill(r.rect, Corner::Capsule, f.fade(hov * 0.7));
-        p.icon(vec2(r.rect.min.x + 22.0, r.rect.center().y), 18.0, *icon, t.lerp(accent, on));
-        p.text(vec2(r.rect.min.x + 42.0, r.rect.center().y - l.size.y * 0.5), &l, t);
+        p.icon(
+            vec2(r.rect.min.x + 22.0, r.rect.center().y),
+            18.0,
+            *icon,
+            t.lerp(accent, on),
+        );
+        p.text(
+            vec2(r.rect.min.x + 42.0, r.rect.center().y - l.size.y * 0.5),
+            &l,
+            t,
+        );
         ui.focus_ring(r.id, r.rect, Corner::Capsule);
     }
     ui.spacing = old;
@@ -85,7 +112,11 @@ pub fn section(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) {
 pub fn table(ui: &mut Ui, header: &[&str], rows: &[Vec<String>]) {
     let n = header.len().max(1);
     let w = ui.available_width() / n as f32;
-    let (tc, sc, sep) = (ui.surface.text_color(), ui.surface.secondary_color(), ui.surface.separator_color());
+    let (tc, sc, sep) = (
+        ui.surface.text_color(),
+        ui.surface.secondary_color(),
+        ui.surface.separator_color(),
+    );
     let hs = TextStyle::new(12.0).weight(Weight::Semibold);
     let bs = TextStyle::new(ui.ctx.theme.body_size);
     let total = ui.available_width();
@@ -99,10 +130,20 @@ pub fn table(ui: &mut Ui, header: &[&str], rows: &[Vec<String>]) {
         let mut p = ui.painter();
         p.fill(r.rect.expand2(vec2(8.0, 0.0)), 8.0, f.fade(hov * 0.8));
         for (k, l) in ls.iter().enumerate() {
-            p.text(vec2(r.rect.min.x + w * k as f32, r.rect.center().y - l.size.y * 0.5), l, c);
+            p.text(
+                vec2(
+                    r.rect.min.x + w * k as f32,
+                    r.rect.center().y - l.size.y * 0.5,
+                ),
+                l,
+                c,
+            );
         }
         p.fill(
-            Rect { min: vec2(r.rect.min.x, r.rect.max.y - 0.5), max: vec2(r.rect.max.x, r.rect.max.y + 0.5) },
+            Rect {
+                min: vec2(r.rect.min.x, r.rect.max.y - 0.5),
+                max: vec2(r.rect.max.x, r.rect.max.y + 0.5),
+            },
             0.0,
             sep,
         );
@@ -163,7 +204,10 @@ impl<'a> SettingsRow<'a> {
             ui.ctx.request_relayout();
         }
         let tw = prev.map_or(0.0, |w| w.0);
-        let tr = Rect { min: vec2((r.max.x - tw).max(left), r.min.y), max: r.max };
+        let tr = Rect {
+            min: vec2((r.max.x - tw).max(left), r.min.y),
+            max: r.max,
+        };
         let from = ui.ctx.access_nodes().len();
         let (_, used) = ui.row_sized(id, tr, trailing);
         ui.ctx.access_label_since(from, self.title);

@@ -52,7 +52,11 @@ impl Meter {
         let [head, ear] = self.filters;
         for frame in samples.chunks_exact(channels) {
             for (&x, [a, b]) in frame.iter().zip(&mut self.states) {
-                let x = if x.is_finite() { x.clamp(-16., 16.) } else { 0. };
+                let x = if x.is_finite() {
+                    x.clamp(-16., 16.)
+                } else {
+                    0.
+                };
                 self.peak = self.peak.max(x.abs());
                 let y = b.run(ear, a.run(head, x as f64));
                 self.energy += y * y * sides;
@@ -67,9 +71,16 @@ impl Meter {
 
     fn read(&self) -> Option<(f32, f32)> {
         // Pieces of 0.4 s, one every 0.1 s.
-        let pieces: Vec<f64> = self.steps.windows(4).map(|w| w.iter().sum::<f64>() / 4.).collect();
+        let pieces: Vec<f64> = self
+            .steps
+            .windows(4)
+            .map(|w| w.iter().sum::<f64>() / 4.)
+            .collect();
         let mean = |over: f64| {
-            let (sum, count) = pieces.iter().filter(|&&p| p > over).fold((0., 0), |(s, n), p| (s + p, n + 1));
+            let (sum, count) = pieces
+                .iter()
+                .filter(|&&p| p > over)
+                .fold((0., 0), |(s, n), p| (s + p, n + 1));
             (count > 0).then(|| sum / count as f64)
         };
         let energy = |level: f64| 10f64.powf((level + 0.691) / 10.);
@@ -86,7 +97,8 @@ mod tests {
     fn tone(rate: u32, channels: usize, secs: f32, level: f32) -> Vec<f32> {
         (0..(rate as f32 * secs) as usize)
             .flat_map(|n| {
-                let x = (std::f64::consts::TAU * 997. * n as f64 / rate as f64).sin() as f32 * level;
+                let x =
+                    (std::f64::consts::TAU * 997. * n as f64 / rate as f64).sin() as f32 * level;
                 std::iter::repeat_n(x, channels)
             })
             .collect()
@@ -100,7 +112,10 @@ mod tests {
                 let mut meter = Meter::new(rate, channels);
                 meter.push(&tone(rate, channels, 5., 1.));
                 let (level, peak) = meter.read().unwrap();
-                assert!((level - expected).abs() < 0.1 && peak.abs() < 0.01, "{rate} {channels}: {level} {peak}");
+                assert!(
+                    (level - expected).abs() < 0.1 && peak.abs() < 0.01,
+                    "{rate} {channels}: {level} {peak}"
+                );
             }
         }
     }
@@ -110,7 +125,10 @@ mod tests {
         let mut meter = Meter::new(48_000, 2);
         meter.push(&tone(48_000, 2, 10., 0.1));
         let alone = meter.read().unwrap();
-        assert!((alone.0 + 20.).abs() < 0.1 && (alone.1 + 20.).abs() < 0.1, "{alone:?}");
+        assert!(
+            (alone.0 + 20.).abs() < 0.1 && (alone.1 + 20.).abs() < 0.1,
+            "{alone:?}"
+        );
         meter.push(&tone(48_000, 2, 20., 0.));
         meter.push(&tone(48_000, 2, 20., 0.001));
         let (level, _) = meter.read().unwrap();

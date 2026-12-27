@@ -233,11 +233,7 @@ pub async fn start_device_login(scope: &str) -> Result<DeviceCode, SpotifyError>
     let client = crate::proxy::client_builder()
         .user_agent(SPOTIFY_USER_AGENT)
         .build()?;
-    let body = format!(
-        "client_id={}&scope={}",
-        CLIENT_ID,
-        form_encode(scope)
-    );
+    let body = format!("client_id={}&scope={}", CLIENT_ID, form_encode(scope));
     let resp = client
         .post(DEVICE_AUTHORIZE_URL)
         .header("Content-Type", "application/x-www-form-urlencoded")
@@ -354,7 +350,10 @@ pub async fn poll_device_token(device_code: &str) -> Result<DevicePoll, SpotifyE
             })?
             .to_string();
         let expires_in = v.get("expires_in").and_then(|x| x.as_u64()).unwrap_or(3600);
-        let scope = v.get("scope").and_then(|x| x.as_str()).map(|s| s.to_string());
+        let scope = v
+            .get("scope")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string());
         Ok(DevicePoll::Approved(StoredSession {
             access_token,
             refresh_token,
@@ -427,7 +426,10 @@ mod tests {
 
     #[test]
     fn a_dropped_poll_does_not_end_pairing() {
-        let status = |status| SpotifyError::Status { status, body: String::new() };
+        let status = |status| SpotifyError::Status {
+            status,
+            body: String::new(),
+        };
         for code in [408, 429, 500, 503] {
             assert!(poll_retryable(&status(code)), "{code}");
         }
@@ -447,10 +449,7 @@ mod tests {
     #[test]
     fn saved_session_file_is_private_on_unix() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!(
-            "rustify-login-perm-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("rustify-login-perm-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let path = dir.join("session.json");
         let session = StoredSession {

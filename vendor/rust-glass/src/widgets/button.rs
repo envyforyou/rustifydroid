@@ -78,7 +78,10 @@ impl<'a> Button<'a> {
     }
     /// Round button with only an icon.
     pub fn icon_only(icon: Icon) -> Self {
-        Self { icon: Some(icon), ..Self::new("") }
+        Self {
+            icon: Some(icon),
+            ..Self::new("")
+        }
     }
     /// Shows `icon` before the label.
     pub fn icon(mut self, icon: Icon) -> Self {
@@ -161,9 +164,17 @@ impl Widget for Button<'_> {
         let st = TextStyle::new(font).weight(Weight::Semibold);
         let text = (!self.label.is_empty()).then(|| ui.layout_text(self.label, &st));
         let tw = text.as_ref().map_or(0.0, |t| t.size.x);
-        let gap = if self.icon.is_some() && text.is_some() { 7.0 } else { 0.0 };
+        let gap = if self.icon.is_some() && text.is_some() {
+            7.0
+        } else {
+            0.0
+        };
         let iw = if self.icon.is_some() { icon_size } else { 0.0 };
-        let w = if text.is_none() { h } else { (tw + gap + iw + pad * 2.0).max(self.min_width) };
+        let w = if text.is_none() {
+            h
+        } else {
+            (tw + gap + iw + pad * 2.0).max(self.min_width)
+        };
         let w = self.width.unwrap_or(w);
         let rect = ui.allocate(vec2(w, h));
         let id = match self.id {
@@ -172,7 +183,11 @@ impl Widget for Button<'_> {
         };
         let r = ui.interact(id, rect, Sense::Click);
         if let Some(n) = ui.access(id, Role::Button, rect) {
-            n.label(if self.label.is_empty() { self.icon.map_or("", Icon::name) } else { self.label });
+            n.label(if self.label.is_empty() {
+                self.icon.map_or("", Icon::name)
+            } else {
+                self.label
+            });
             if self.selected {
                 n.selected(true);
             }
@@ -214,14 +229,22 @@ impl Widget for Button<'_> {
                 }
             }
             (kind, false) => {
-                let mut m = if kind == ButtonKind::Clear { theme_clear } else { theme_regular };
+                let mut m = if kind == ButtonKind::Clear {
+                    theme_clear
+                } else {
+                    theme_regular
+                };
                 if let Some(c) = fill {
                     m = tinted(m, c);
                 }
                 let mut g = Glass::new(gel.rect, self.corner, m);
                 let a = ui.ctx.prepare_glass(id, &mut g, true);
                 gel.apply(&mut g);
-                color = if fill.is_some() { Color::WHITE } else { a.surface().text_color() };
+                color = if fill.is_some() {
+                    Color::WHITE
+                } else {
+                    a.surface().text_color()
+                };
                 ui.painter().glass(&g);
             }
         }
@@ -231,7 +254,12 @@ impl Widget for Button<'_> {
         let mut x = c.x - total * 0.5;
         let mut p = ui.painter();
         if let Some(i) = self.icon {
-            p.icon(vec2(x + iw * gel.scale * 0.5, c.y), icon_size * gel.scale, i, color);
+            p.icon(
+                vec2(x + iw * gel.scale * 0.5, c.y),
+                icon_size * gel.scale,
+                i,
+                color,
+            );
             x += (iw + gap) * gel.scale;
         }
         if let Some(t) = &text {
@@ -275,7 +303,10 @@ impl<'a> ButtonGroup<'a> {
         let mut bar = rect;
         let mut press: f32 = 0.0;
         for (i, item) in self.items.iter().enumerate() {
-            let r = Rect::from_min_size(vec2(rect.min.x + cell * i as f32, rect.min.y), vec2(cell, h));
+            let r = Rect::from_min_size(
+                vec2(rect.min.x + cell * i as f32, rect.min.y),
+                vec2(cell, h),
+            );
             let res = ui.interact(id.with(i), r, Sense::Click);
             if let Some(n) = ui.access(res.id, Role::Button, r) {
                 n.label(item.1);
@@ -299,7 +330,10 @@ impl<'a> ButtonGroup<'a> {
         let mut glass = Glass::new(bar, Corner::Capsule, m);
         let a = ui.ctx.prepare_glass(id, &mut glass, true);
         glass.brightness = 0.02 * press;
-        glass.glow = gels.iter().filter_map(|g| g.0.glow).max_by(|a, b| a.1.total_cmp(&b.1));
+        glass.glow = gels
+            .iter()
+            .filter_map(|g| g.0.glow)
+            .max_by(|a, b| a.1.total_cmp(&b.1));
         let color = a.surface().text_color();
         let hl = a.surface().fill_color();
         let mut p = ui.painter();
@@ -361,11 +395,19 @@ impl<'a> SplitButton<'a> {
             let size = d * (0.45 + 0.55 * t.clamp(0.0, 1.0));
             let r = Rect::from_center_size(vec2(x + d * 0.5, home.center().y), Vec2::splat(size));
             let hit = if open { r } else { Rect::NOTHING };
-            let res = ui.interact(id.with(("item", i)), hit, if open { Sense::Click } else { Sense::Hover });
+            let res = ui.interact(
+                id.with(("item", i)),
+                hit,
+                if open { Sense::Click } else { Sense::Hover },
+            );
             if open && let Some(n) = ui.access(res.id, Role::Button, r) {
                 n.label(item.0.name());
             }
-            let g = PressEffect::update(ui.ctx, &Response { rect: r, ..res }, if open { 1.0 } else { 0.0 });
+            let g = PressEffect::update(
+                ui.ctx,
+                &Response { rect: r, ..res },
+                if open { 1.0 } else { 0.0 },
+            );
             if res.clicked {
                 clicked = Some(i);
                 ui.ctx.set(id, false);
@@ -397,9 +439,15 @@ impl<'a> SplitButton<'a> {
         let mut glass = Glass::group(shapes, m).fuse(fuse);
         let a = ui.ctx.prepare_glass(id, &mut glass, true);
         glass.brightness = 0.02 * gel.amount.max(0.0);
-        glass.glow = faces.iter().filter_map(|f| f.0.glow).chain(gel.glow).max_by(|a, b| a.1.total_cmp(&b.1));
+        glass.glow = faces
+            .iter()
+            .filter_map(|f| f.0.glow)
+            .chain(gel.glow)
+            .max_by(|a, b| a.1.total_cmp(&b.1));
         let color = a.surface().text_color();
-        let t = ui.ctx.animate(id.with("rot"), open as u32 as f32, Tuning::BOUNCY);
+        let t = ui
+            .ctx
+            .animate(id.with("rot"), open as u32 as f32, Tuning::BOUNCY);
         let mut p = ui.painter();
         p.glass(&glass);
         let c = gel.rect.center();
@@ -417,7 +465,12 @@ impl<'a> SplitButton<'a> {
         for (g, icon, t) in &faces {
             let k = ((t - 0.35) / 0.5).clamp(0.0, 1.0);
             if k > 0.0 {
-                p.icon(g.rect.center(), 22.0 * g.scale * (0.6 + 0.4 * k), *icon, Color::white(k));
+                p.icon(
+                    g.rect.center(),
+                    22.0 * g.scale * (0.6 + 0.4 * k),
+                    *icon,
+                    Color::white(k),
+                );
             }
         }
         clicked
@@ -447,7 +500,9 @@ impl Ui<'_> {
             n.label(label);
         }
         let c = self.ctx.theme.accent;
-        let u = self.ctx.animate_bool(r.id.with("u"), r.hovered, Tuning::SNAP);
+        let u = self
+            .ctx
+            .animate_bool(r.id.with("u"), r.hovered, Tuning::SNAP);
         if r.hovered {
             self.ctx.cursor = Cursor::Pointer;
         }
@@ -456,7 +511,12 @@ impl Ui<'_> {
         p.text(r.rect.min, &l, c);
         let y = r.rect.max.y - 1.0;
         let w = r.rect.width();
-        p.line(vec2(r.rect.min.x, y), vec2(r.rect.min.x + w * u, y), 1.2, c.fade(u));
+        p.line(
+            vec2(r.rect.min.x, y),
+            vec2(r.rect.min.x + w * u, y),
+            1.2,
+            c.fade(u),
+        );
         self.focus_ring(r.id, r.rect, 4.0);
         r
     }
@@ -465,7 +525,9 @@ impl Ui<'_> {
     pub fn hyperlink(&mut self, label: &str, url: &str) -> Response {
         let r = self.link(label);
         if r.clicked {
-            self.ctx.host_commands.push(crate::context::HostCommand::OpenUrl(url.into()));
+            self.ctx
+                .host_commands
+                .push(crate::context::HostCommand::OpenUrl(url.into()));
         }
         r
     }
@@ -486,8 +548,17 @@ mod tests {
         let mut frame = |i: usize, ev: &[Event], count: usize| {
             ctx.begin_frame(vec2(210., 80.), 1., i as f64 / 60., ev);
             let layer = ctx.layer(Id::new("l"), Order::Content);
-            let mut ui = Ui::new(&mut ctx, layer, Id::new("u"), crate::geometry::rect(10.,10.,190.,60.));
-            ui.painter().fill(crate::geometry::rect(0.,0.,210.,80.), 0., Color::hex(0x122644));
+            let mut ui = Ui::new(
+                &mut ctx,
+                layer,
+                Id::new("u"),
+                crate::geometry::rect(10., 10., 190., 60.),
+            );
+            ui.painter().fill(
+                crate::geometry::rect(0., 0., 210., 80.),
+                0.,
+                Color::hex(0x122644),
+            );
             SplitButton::new(Icon::Plus, &items[..count]).show(&mut ui);
             ctx.end_frame();
             raster.upload(&mut ctx);
@@ -495,13 +566,18 @@ mod tests {
         };
         let single = frame(0, &[], 0);
         let closed = frame(1, &[], 2);
-        assert!(single == closed, "hidden photo and file buttons changed the pixels");
+        assert!(
+            single == closed,
+            "hidden photo and file buttons changed the pixels"
+        );
         for start in [2, 92] {
             frame(start, &[Event::PointerMoved(vec2(36., 36.))], 2);
             frame(start + 1, &[Event::PointerDown], 2);
             frame(start + 2, &[Event::PointerUp], 2);
             frame(start + 3, &[Event::PointerMoved(vec2(200., 77.))], 2);
-            for i in start+4..start+89 { frame(i, &[], 2); }
+            for i in start + 4..start + 89 {
+                frame(i, &[], 2);
+            }
             let pixels = frame(start + 89, &[], 2);
             assert_eq!(pixels == single, start == 92);
         }
@@ -513,10 +589,17 @@ mod tests {
         let mut frame = |i: usize, ev: &[Event]| {
             ctx.begin_frame(vec2(600.0, 200.0), 1.0, i as f64 / 60.0, ev);
             let layer = ctx.layer(Id::new("l"), Order::Content);
-            let mut ui =
-                Ui::new(&mut ctx, layer, Id::new("u"), crate::geometry::rect(20.0, 20.0, 500.0, 100.0));
-            SplitButton::new(Icon::Plus, &[(Icon::Star, Color::RED), (Icon::Heart, Color::BLUE)])
-                .show(&mut ui);
+            let mut ui = Ui::new(
+                &mut ctx,
+                layer,
+                Id::new("u"),
+                crate::geometry::rect(20.0, 20.0, 500.0, 100.0),
+            );
+            SplitButton::new(
+                Icon::Plus,
+                &[(Icon::Star, Color::RED), (Icon::Heart, Color::BLUE)],
+            )
+            .show(&mut ui);
             ctx.end_frame();
             ctx.paint.data.glasses[0].fuse
         };
@@ -525,7 +608,10 @@ mod tests {
         frame(2, &[Event::PointerDown]);
         frame(3, &[Event::PointerUp]);
         let fuse: Vec<f32> = (4..120).map(|i| frame(i, &[])).collect();
-        assert!(fuse.iter().cloned().fold(0.0, f32::max) > 10.0, "they pull while parting");
+        assert!(
+            fuse.iter().cloned().fold(0.0, f32::max) > 10.0,
+            "they pull while parting"
+        );
         assert_eq!(*fuse.last().unwrap(), 0.0);
     }
 }

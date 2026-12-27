@@ -22,18 +22,21 @@ pub mod moods;
 pub mod pathfinder;
 pub mod playplay;
 pub mod podcast;
+mod proto;
 pub mod proxy;
 pub mod readings;
 pub mod spclient;
 pub mod time_zone;
 pub mod user_data;
-mod proto;
 
 pub use auth::{AccessToken, AuthSession, Dbrts};
-pub use login::{await_device_login, load_stored_session, refresh_stored_session, save_stored_session, start_device_login, StoredSession};
 pub use cache::AudioCache;
 pub use client::ApiClient;
 pub use error::SpotifyError;
+pub use login::{
+    await_device_login, load_stored_session, refresh_stored_session, save_stored_session,
+    start_device_login, StoredSession,
+};
 pub use loudness::{Loudness, SongLoudness, VolumeLevel};
 pub use pathfinder::Pathfinder;
 pub use spclient::{AutoplayContext, SpClient};

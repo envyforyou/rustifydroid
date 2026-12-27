@@ -26,10 +26,17 @@ pub struct Listener {
 
 impl Listener {
     pub fn configure(&self) -> bool {
-        let Some(session) = self.session.get() else { return false };
+        let Some(session) = self.session.get() else {
+            return false;
+        };
         // The answer may come only when the window is closed, so nobody waits for it.
         Message::method_call(PATH, "ConfigureShortcuts")
-            .and_then(|m| m.destination(PORTAL)?.interface(SHORTCUTS)?.with_flags(Flags::NoReplyExpected)?.build(&(session, "", Options::new())))
+            .and_then(|m| {
+                m.destination(PORTAL)?
+                    .interface(SHORTCUTS)?
+                    .with_flags(Flags::NoReplyExpected)?
+                    .build(&(session, "", Options::new()))
+            })
             .and_then(|m| self.conn.send(&m))
             .is_ok()
     }
@@ -58,37 +65,90 @@ pub fn start(keys: Keys, report: Report) -> Option<Listener> {
 }
 
 /// Runs until the connection is closed. An error is what the settings say then.
-fn listen(conn: &Connection, keys: Keys, report: &Report, found: &OnceLock<OwnedObjectPath>) -> Result<(), Status> {
+fn listen(
+    conn: &Connection,
+    keys: Keys,
+    report: &Report,
+    found: &OnceLock<OwnedObjectPath>,
+) -> Result<(), Status> {
     // Outside of Flatpak the desktop does not know who is asking. Older ones guess it from how the program was started.
-    let _ = conn.call_method(Some(PORTAL), PATH, Some("org.freedesktop.host.portal.Registry"), "Register", &(APP, Options::new()));
+    let _ = conn.call_method(
+        Some(PORTAL),
+        PATH,
+        Some("org.freedesktop.host.portal.Registry"),
+        "Register",
+        &(APP, Options::new()),
+    );
     let missing = |_| Status::Missing;
-    let version = conn.call_method(Some(PORTAL), PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(SHORTCUTS, "version")).map_err(missing)?;
-    let version: u32 = version.body().deserialize::<Value>().ok().and_then(|v| v.try_into().ok()).unwrap_or(1);
-    let rule = MatchRule::builder().msg_type(Type::Signal).sender(PORTAL).map_err(missing)?.build();
+    let version = conn
+        .call_method(
+            Some(PORTAL),
+            PATH,
+            Some("org.freedesktop.DBus.Properties"),
+            "Get",
+            &(SHORTCUTS, "version"),
+        )
+        .map_err(missing)?;
+    let version: u32 = version
+        .body()
+        .deserialize::<Value>()
+        .ok()
+        .and_then(|v| v.try_into().ok())
+        .unwrap_or(1);
+    let rule = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender(PORTAL)
+        .map_err(missing)?
+        .build();
     let mut signals = MessageIterator::for_match_rule(rule, conn, None).map_err(missing)?;
 
     let token = |name| Options::from([("handle_token", Value::from(name))]);
     let mut options = token("rustify_session");
     options.insert("session_handle_token", "rustify".into());
     let created = ask(conn, &mut signals, "CreateSession", &(options,))?;
-    let session = created.get("session_handle").and_then(|s| s.downcast_ref::<&str>().ok()).and_then(|s| OwnedObjectPath::try_from(s).ok()).ok_or(Status::Missing)?;
+    let session = created
+        .get("session_handle")
+        .and_then(|s| s.downcast_ref::<&str>().ok())
+        .and_then(|s| OwnedObjectPath::try_from(s).ok())
+        .ok_or(Status::Missing)?;
 
     // All of them, or the listener could not give keys to the others there.
     let wanted: Vec<_> = Action::all(true)
         .map(|action| {
-            let mut about = Options::from([("description", crate::i18n::tr(action.label()).into())]);
+            let mut about =
+                Options::from([("description", crate::i18n::tr(action.label()).into())]);
             if let Some((_, s)) = keys.iter().find(|k| k.0 == action) {
                 about.insert("preferred_trigger", trigger(*s).into());
             }
             (action.name(), about)
         })
         .collect();
-    let bound = ask(conn, &mut signals, "BindShortcuts", &(&session, wanted, "", token("rustify_bind")))?;
+    let bound = ask(
+        conn,
+        &mut signals,
+        "BindShortcuts",
+        &(&session, wanted, "", token("rustify_bind")),
+    )?;
     let named = |bound: Bound| {
-        let name = |about: &HashMap<String, OwnedValue>| about.get("trigger_description").and_then(|t| t.downcast_ref::<&str>().ok()).unwrap_or_default().to_owned();
-        Status::Desktop(bound.iter().filter_map(|(id, about)| Some((Action::named(id)?, name(about)))).collect())
+        let name = |about: &HashMap<String, OwnedValue>| {
+            about
+                .get("trigger_description")
+                .and_then(|t| t.downcast_ref::<&str>().ok())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        Status::Desktop(
+            bound
+                .iter()
+                .filter_map(|(id, about)| Some((Action::named(id)?, name(about))))
+                .collect(),
+        )
     };
-    let bound = bound.get("shortcuts").and_then(|b| b.try_clone().ok()).and_then(|b| Bound::try_from(b).ok()).unwrap_or_default();
+    let bound = bound
+        .get("shortcuts")
+        .and_then(|b| b.try_clone().ok())
+        .and_then(|b| Bound::try_from(b).ok())
+        .unwrap_or_default();
     if version >= 2 {
         let _ = found.set(session.clone());
     }
@@ -100,9 +160,15 @@ fn listen(conn: &Connection, keys: Keys, report: &Report, found: &OnceLock<Owned
         let body = signal.body();
         match signal.header().member().map(|m| m.as_str()) {
             Some(member @ ("Activated" | "Deactivated")) => {
-                if let Ok((at, id, ..)) = body.deserialize::<(ObjectPath, &str, u64, HashMap<&str, Value>)>() {
+                if let Ok((at, id, ..)) =
+                    body.deserialize::<(ObjectPath, &str, u64, HashMap<&str, Value>)>()
+                {
                     if let Some(action) = Action::named(id).filter(|_| at == *session) {
-                        if member == "Activated" { held.down(action, report) } else { held.up() }
+                        if member == "Activated" {
+                            held.down(action, report)
+                        } else {
+                            held.up()
+                        }
                     }
                 }
             }
@@ -113,7 +179,9 @@ fn listen(conn: &Connection, keys: Keys, report: &Report, found: &OnceLock<Owned
                     }
                 }
             }
-            Some("Closed") if signal.header().path() == Some(&*session) => return Err(Status::Refused),
+            Some("Closed") if signal.header().path() == Some(&*session) => {
+                return Err(Status::Refused)
+            }
             _ => {}
         }
     }
@@ -158,18 +226,30 @@ impl Drop for Held {
 }
 
 /// Calls a method that answers with a signal, and waits for that.
-fn ask<B>(conn: &Connection, signals: &mut MessageIterator, method: &str, body: &B) -> Result<HashMap<String, OwnedValue>, Status>
+fn ask<B>(
+    conn: &Connection,
+    signals: &mut MessageIterator,
+    method: &str,
+    body: &B,
+) -> Result<HashMap<String, OwnedValue>, Status>
 where
     B: serde::Serialize + zbus::zvariant::DynamicType,
 {
-    let reply = conn.call_method(Some(PORTAL), PATH, Some(SHORTCUTS), method, body).map_err(|_| Status::Missing)?;
+    let reply = conn
+        .call_method(Some(PORTAL), PATH, Some(SHORTCUTS), method, body)
+        .map_err(|_| Status::Missing)?;
     let request: OwnedObjectPath = reply.body().deserialize().map_err(|_| Status::Missing)?;
     for signal in signals {
         let Ok(signal) = signal else { break };
         let header = signal.header();
         if header.member().is_some_and(|m| m == "Response") && header.path() == Some(&*request) {
-            let (code, results): (u32, HashMap<String, OwnedValue>) = signal.body().deserialize().map_err(|_| Status::Missing)?;
-            return if code == 0 { Ok(results) } else { Err(Status::Refused) };
+            let (code, results): (u32, HashMap<String, OwnedValue>) =
+                signal.body().deserialize().map_err(|_| Status::Missing)?;
+            return if code == 0 {
+                Ok(results)
+            } else {
+                Err(Status::Refused)
+            };
         }
     }
     Err(Status::Missing)
@@ -178,7 +258,11 @@ where
 /// Keys as the specification for shortcuts writes them.
 fn trigger(s: Shortcut) -> String {
     let held = [(s.command, "CTRL+"), (s.alt, "ALT+"), (s.shift, "SHIFT+")];
-    held.into_iter().filter(|h| h.0).map(|h| h.1).chain(keysym(s.key).as_ref().map(|k| k.0.as_str())).collect()
+    held.into_iter()
+        .filter(|h| h.0)
+        .map(|h| h.1)
+        .chain(keysym(s.key).as_ref().map(|k| k.0.as_str()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -188,7 +272,12 @@ mod tests {
 
     #[test]
     fn keys_are_written_as_desktops_read_them() {
-        for (keys, written) in [("Ctrl+Alt+Shift+Space", "CTRL+ALT+SHIFT+space"), ("Alt+[", "ALT+bracketleft"), ("Shift+F9", "SHIFT+F9"), ("Ctrl+PageUp", "CTRL+Page_Up")] {
+        for (keys, written) in [
+            ("Ctrl+Alt+Shift+Space", "CTRL+ALT+SHIFT+space"),
+            ("Alt+[", "ALT+bracketleft"),
+            ("Shift+F9", "SHIFT+F9"),
+            ("Ctrl+PageUp", "CTRL+Page_Up"),
+        ] {
             assert_eq!(trigger(Shortcut::parse(keys).unwrap()), written);
         }
     }
@@ -200,13 +289,29 @@ mod tests {
     }
 
     impl Desktop {
-        fn respond(conn: &zbus::Connection, options: &HashMap<String, OwnedValue>, code: u32, results: Options<'static>) -> OwnedObjectPath {
-            let token: String = options["handle_token"].try_clone().unwrap().try_into().unwrap();
+        fn respond(
+            conn: &zbus::Connection,
+            options: &HashMap<String, OwnedValue>,
+            code: u32,
+            results: Options<'static>,
+        ) -> OwnedObjectPath {
+            let token: String = options["handle_token"]
+                .try_clone()
+                .unwrap()
+                .try_into()
+                .unwrap();
             let path = OwnedObjectPath::try_from(format!("{PATH}/request/1/{token}")).unwrap();
             let (conn, to) = (conn.clone(), path.clone());
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(50));
-                zbus::block_on(conn.emit_signal(None::<&str>, &to, "org.freedesktop.portal.Request", "Response", &(code, results))).unwrap()
+                zbus::block_on(conn.emit_signal(
+                    None::<&str>,
+                    &to,
+                    "org.freedesktop.portal.Request",
+                    "Response",
+                    &(code, results),
+                ))
+                .unwrap()
             });
             path
         }
@@ -218,20 +323,62 @@ mod tests {
         fn version(&self) -> u32 {
             2
         }
-        fn create_session(&self, #[zbus(connection)] conn: &zbus::Connection, options: HashMap<String, OwnedValue>) -> OwnedObjectPath {
-            Self::respond(conn, &options, 0, Options::from([("session_handle", format!("{PATH}/session/1/rustify").into())]))
+        fn create_session(
+            &self,
+            #[zbus(connection)] conn: &zbus::Connection,
+            options: HashMap<String, OwnedValue>,
+        ) -> OwnedObjectPath {
+            Self::respond(
+                conn,
+                &options,
+                0,
+                Options::from([("session_handle", format!("{PATH}/session/1/rustify").into())]),
+            )
         }
-        fn bind_shortcuts(&self, #[zbus(connection)] conn: &zbus::Connection, session: OwnedObjectPath, shortcuts: Bound, _parent: String, options: HashMap<String, OwnedValue>) -> OwnedObjectPath {
+        fn bind_shortcuts(
+            &self,
+            #[zbus(connection)] conn: &zbus::Connection,
+            session: OwnedObjectPath,
+            shortcuts: Bound,
+            _parent: String,
+            options: HashMap<String, OwnedValue>,
+        ) -> OwnedObjectPath {
             let bound: Vec<_> = shortcuts
                 .iter()
                 .filter(|s| s.0 != "GlobalMute")
-                .filter_map(|(id, about)| Some((id.clone(), String::try_from(about.get("preferred_trigger")?.try_clone().unwrap()).unwrap())))
-                .map(|(id, keys)| (id, HashMap::from([("trigger_description".to_owned(), Value::from(format!("Press {keys}")))])))
+                .filter_map(|(id, about)| {
+                    Some((
+                        id.clone(),
+                        String::try_from(about.get("preferred_trigger")?.try_clone().unwrap())
+                            .unwrap(),
+                    ))
+                })
+                .map(|(id, keys)| {
+                    (
+                        id,
+                        HashMap::from([(
+                            "trigger_description".to_owned(),
+                            Value::from(format!("Press {keys}")),
+                        )]),
+                    )
+                })
                 .collect();
-            self.asked.send(format!("{} for {session}", shortcuts.len())).unwrap();
-            Self::respond(conn, &options, u32::from(self.no), Options::from([("shortcuts", bound.into())]))
+            self.asked
+                .send(format!("{} for {session}", shortcuts.len()))
+                .unwrap();
+            Self::respond(
+                conn,
+                &options,
+                u32::from(self.no),
+                Options::from([("shortcuts", bound.into())]),
+            )
         }
-        fn configure_shortcuts(&self, session: OwnedObjectPath, _parent: String, _options: HashMap<String, OwnedValue>) {
+        fn configure_shortcuts(
+            &self,
+            session: OwnedObjectPath,
+            _parent: String,
+            _options: HashMap<String, OwnedValue>,
+        ) {
             self.asked.send(format!("configure {session}")).unwrap()
         }
     }
@@ -248,11 +395,27 @@ mod tests {
             }
         };
         let run = || {
-            let keys: Keys = [(Action::GlobalPlay, "Ctrl+Alt+Shift+Space"), (Action::GlobalMute, "Ctrl+Alt+M")].map(|(a, s)| (a, Shortcut::parse(s).unwrap())).to_vec();
+            let keys: Keys = [
+                (Action::GlobalPlay, "Ctrl+Alt+Shift+Space"),
+                (Action::GlobalMute, "Ctrl+Alt+M"),
+            ]
+            .map(|(a, s)| (a, Shortcut::parse(s).unwrap()))
+            .to_vec();
             let (tx, pressed) = channel();
-            let report = Report { pressed: tx, status: Default::default(), waker: None };
-            let (status, listener) = (report.status.clone(), start(keys, report).expect("a session bus"));
-            Hotkeys { pressed, status, listener: Some(super::super::Listener::Portal(listener)) }
+            let report = Report {
+                pressed: tx,
+                status: Default::default(),
+                waker: None,
+            };
+            let (status, listener) = (
+                report.status.clone(),
+                start(keys, report).expect("a session bus"),
+            );
+            Hotkeys {
+                pressed,
+                status,
+                listener: Some(super::super::Listener::Portal(listener)),
+            }
         };
         let h = run();
         wait("nobody answers", &mut || h.status() == Status::Missing);
@@ -260,25 +423,56 @@ mod tests {
         let session = format!("{PATH}/session/1/rustify");
         for no in [true, false] {
             let (tx, asked) = channel();
-            let desktop = Builder::session().unwrap().serve_at(PATH, Desktop { asked: tx, no }).unwrap().name(PORTAL).unwrap().build().unwrap();
+            let desktop = Builder::session()
+                .unwrap()
+                .serve_at(PATH, Desktop { asked: tx, no })
+                .unwrap()
+                .name(PORTAL)
+                .unwrap()
+                .build()
+                .unwrap();
             let h = run();
             wait("an answer", &mut || h.status() != Status::Waiting);
-            assert_eq!(asked.try_recv(), Ok(format!("8 for {session}")), "those without keys can get some there");
+            assert_eq!(
+                asked.try_recv(),
+                Ok(format!("8 for {session}")),
+                "those without keys can get some there"
+            );
             if no {
                 assert_eq!(h.status(), Status::Refused);
                 desktop.close().unwrap();
                 continue;
             }
-            assert_eq!(h.status(), Status::Desktop(vec![(Action::GlobalPlay, "Press CTRL+ALT+SHIFT+space".into())]));
+            assert_eq!(
+                h.status(),
+                Status::Desktop(vec![(
+                    Action::GlobalPlay,
+                    "Press CTRL+ALT+SHIFT+space".into()
+                )])
+            );
             assert!(h.configure());
             let mut last = String::new();
-            wait("the window for the keys", &mut || asked.try_recv().map(|a| last = a).is_ok());
+            wait("the window for the keys", &mut || {
+                asked.try_recv().map(|a| last = a).is_ok()
+            });
             assert_eq!(last, format!("configure {session}"));
 
             let at = ObjectPath::try_from(session.as_str()).unwrap();
             let other = ObjectPath::try_from("/another/session").unwrap();
-            for (at, id) in [(&other, "GlobalNext"), (&at, "Nonsense"), (&at, "GlobalPlay")] {
-                desktop.emit_signal(None::<&str>, PATH, SHORTCUTS, "Activated", &(at, id, 1u64, Options::new())).unwrap();
+            for (at, id) in [
+                (&other, "GlobalNext"),
+                (&at, "Nonsense"),
+                (&at, "GlobalPlay"),
+            ] {
+                desktop
+                    .emit_signal(
+                        None::<&str>,
+                        PATH,
+                        SHORTCUTS,
+                        "Activated",
+                        &(at, id, 1u64, Options::new()),
+                    )
+                    .unwrap();
             }
             let mut pressed = None;
             wait("a key", &mut || {
@@ -288,8 +482,22 @@ mod tests {
             assert_eq!((pressed, h.next()), (Some(Action::GlobalPlay), None));
 
             // The volume goes on while its keys are held, once this desktop has said that keys come up.
-            let say = |member: &str, id: &str| desktop.emit_signal(None::<&str>, PATH, SHORTCUTS, member, &(&at, id, 1u64, Options::new())).unwrap();
-            for (id, more) in [("GlobalLouder", false), ("GlobalLouder", true), ("GlobalMute", false)] {
+            let say = |member: &str, id: &str| {
+                desktop
+                    .emit_signal(
+                        None::<&str>,
+                        PATH,
+                        SHORTCUTS,
+                        member,
+                        &(&at, id, 1u64, Options::new()),
+                    )
+                    .unwrap()
+            };
+            for (id, more) in [
+                ("GlobalLouder", false),
+                ("GlobalLouder", true),
+                ("GlobalMute", false),
+            ] {
                 say("Activated", id);
                 std::thread::sleep(Duration::from_millis(900));
                 say("Deactivated", id);
@@ -300,12 +508,27 @@ mod tests {
                 assert_eq!(h.next(), None, "{id} came up");
             }
 
-            let changed = vec![("GlobalPlay", Options::from([("trigger_description", "F9".into())]))];
-            desktop.emit_signal(None::<&str>, PATH, SHORTCUTS, "ShortcutsChanged", &(&at, changed)).unwrap();
-            wait("the new name", &mut || h.status() == Status::Desktop(vec![(Action::GlobalPlay, "F9".into())]));
+            let changed = vec![(
+                "GlobalPlay",
+                Options::from([("trigger_description", "F9".into())]),
+            )];
+            desktop
+                .emit_signal(
+                    None::<&str>,
+                    PATH,
+                    SHORTCUTS,
+                    "ShortcutsChanged",
+                    &(&at, changed),
+                )
+                .unwrap();
+            wait("the new name", &mut || {
+                h.status() == Status::Desktop(vec![(Action::GlobalPlay, "F9".into())])
+            });
             let status = h.status.clone();
             drop(h);
-            wait("the end of the thread", &mut || Arc::strong_count(&status) == 1);
+            wait("the end of the thread", &mut || {
+                Arc::strong_count(&status) == 1
+            });
         }
     }
 }

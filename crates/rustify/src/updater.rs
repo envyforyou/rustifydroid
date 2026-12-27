@@ -43,13 +43,18 @@ struct UpdateRelease {
 fn parse_version(raw: &str) -> ((u32, u32, u32), bool, Vec<(bool, u64, String)>) {
     let raw = raw.trim().trim_start_matches(['v', 'V']);
     let raw = raw.split('+').next().unwrap_or("");
-    let (core, preview) = raw.split_once('-').map_or((raw, None), |(core, p)| (core, Some(p)));
+    let (core, preview) = raw
+        .split_once('-')
+        .map_or((raw, None), |(core, p)| (core, Some(p)));
     let mut parts = core.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
     let mut part = || parts.next().unwrap_or(0);
-    let names = preview.into_iter().flat_map(|p| p.split('.')).map(|name| match name.parse() {
-        Ok(n) => (false, n, String::new()),
-        Err(_) => (true, 0, name.to_string()),
-    });
+    let names = preview
+        .into_iter()
+        .flat_map(|p| p.split('.'))
+        .map(|name| match name.parse() {
+            Ok(n) => (false, n, String::new()),
+            Err(_) => (true, 0, name.to_string()),
+        });
     ((part(), part(), part()), preview.is_none(), names.collect())
 }
 
@@ -78,13 +83,23 @@ fn asset_name(version: &str) -> String {
 /// `APPIMAGE` is inherited, so it can belong to the program that started us.
 #[cfg(target_os = "linux")]
 fn own_appimage() -> Option<PathBuf> {
-    let var = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    appimage_of(&std::env::current_exe().ok()?, var("APPIMAGE")?, &var("APPDIR")?)
+    let var = |name| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    appimage_of(
+        &std::env::current_exe().ok()?,
+        var("APPIMAGE")?,
+        &var("APPDIR")?,
+    )
 }
 
 #[cfg(target_os = "linux")]
 fn appimage_of(exe: &Path, appimage: PathBuf, appdir: &Path) -> Option<PathBuf> {
-    let inside = appdir.canonicalize().is_ok_and(|dir| dir != Path::new("/") && exe.starts_with(dir));
+    let inside = appdir
+        .canonicalize()
+        .is_ok_and(|dir| dir != Path::new("/") && exe.starts_with(dir));
     inside.then_some(appimage)
 }
 
@@ -117,6 +132,9 @@ pub(super) fn http_client(seconds: u64) -> Result<reqwest::blocking::Client, Str
 }
 
 fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
+    if cfg!(target_os = "android") {
+        return Ok(None);
+    }
     let client = http_client(18)?;
     let release: ReleaseJson = client
         .get(RELEASES_API)
@@ -339,7 +357,8 @@ fn stage_file(part: &Path, stage: &Path) -> Result<(), String> {
     if fs::rename(part, stage).is_ok() {
         return Ok(());
     }
-    let copied = fs::copy(part, stage).and_then(|_| fs::OpenOptions::new().write(true).open(stage)?.sync_all());
+    let copied = fs::copy(part, stage)
+        .and_then(|_| fs::OpenOptions::new().write(true).open(stage)?.sync_all());
     if let Err(e) = copied {
         let _ = fs::remove_file(stage);
         return Err(format!("stage update: {e}"));
@@ -522,8 +541,8 @@ fn stage_update(
     Ok(StagedUpdate {
         install: StagedInstall::ReplaceExe {
             stage,
-            target,
             spawn: target.clone(),
+            target,
             user_desktop: desktop,
         },
         cleanup: true,
@@ -592,7 +611,8 @@ fn exec_quoted(path: &str) -> String {
 /// The desktop entry of the packages, or the user's own copy of it, starting the program at `exec`.
 #[cfg(any(target_os = "linux", test))]
 fn user_desktop(own: Option<&str>, exec: &str) -> String {
-    const PACKAGED: &str = include_str!("../../../packaging/linux/io.github.davidonchik.Rustify.desktop");
+    const PACKAGED: &str =
+        include_str!("../../../packaging/linux/io.github.davidonchik.Rustify.desktop");
     let mut out = String::new();
     let mut main = false;
     for line in own.unwrap_or(PACKAGED).lines() {
@@ -612,7 +632,10 @@ fn user_desktop(own: Option<&str>, exec: &str) -> String {
 #[cfg(any(target_os = "linux", test))]
 fn is_old_user_desktop(text: &str) -> bool {
     let lines: Vec<_> = text.lines().collect();
-    lines.len() == 8 && lines[3] == "Comment=Independent Spotify client" && lines[4].starts_with("Exec=") && lines[5] == "Icon=rustify"
+    lines.len() == 8
+        && lines[3] == "Comment=Independent Spotify client"
+        && lines[4].starts_with("Exec=")
+        && lines[5] == "Icon=rustify"
 }
 
 #[cfg(target_os = "linux")]
@@ -636,7 +659,10 @@ fn write_user_desktop(exe: &Path) {
     if own.is_none() && path.exists() {
         return;
     }
-    let _ = fs::write(&path, user_desktop(own.as_deref(), &exec_quoted(&exe.to_string_lossy())));
+    let _ = fs::write(
+        &path,
+        user_desktop(own.as_deref(), &exec_quoted(&exe.to_string_lossy())),
+    );
     let old = dir.join("rustify.desktop");
     if fs::read_to_string(&old).is_ok_and(|text| is_old_user_desktop(&text)) {
         let _ = fs::remove_file(old);
@@ -648,7 +674,10 @@ fn write_user_desktop(exe: &Path) {
 #[cfg(any(target_os = "linux", test))]
 fn needs_entry(own: Option<&str>, packaged: bool) -> bool {
     match own {
-        Some(text) => text.lines().find_map(|l| l.strip_prefix("TryExec=")).is_some_and(|p| p.starts_with('/') && !Path::new(p).exists()),
+        Some(text) => text
+            .lines()
+            .find_map(|l| l.strip_prefix("TryExec="))
+            .is_some_and(|p| p.starts_with('/') && !Path::new(p).exists()),
         None => !packaged,
     }
 }
@@ -657,28 +686,54 @@ fn needs_entry(own: Option<&str>, packaged: bool) -> bool {
 /// of our icon, so this one goes into `base`, the data folder of the user, with the icon.
 #[cfg(target_os = "linux")]
 pub(super) fn place_entry(base: &Path) {
-    let Some(exe) = own_appimage().or_else(|| std::env::current_exe().ok()) else { return };
+    let Some(exe) = own_appimage().or_else(|| std::env::current_exe().ok()) else {
+        return;
+    };
     // Not for one that is just being built, and not for paths that change with every version.
-    let passing = cfg!(debug_assertions) || exe.starts_with("/nix") || exe.starts_with("/tmp") || exe.parent().is_some_and(|dir| dir.ends_with("target/release"));
-    let Some(path) = exe.to_str().filter(|p| !passing && !p.contains(['\\', '\n'])) else { return };
+    let passing = cfg!(debug_assertions)
+        || exe.starts_with("/nix")
+        || exe.starts_with("/tmp")
+        || exe
+            .parent()
+            .is_some_and(|dir| dir.ends_with("target/release"));
+    let Some(path) = exe
+        .to_str()
+        .filter(|p| !passing && !p.contains(['\\', '\n']))
+    else {
+        return;
+    };
     let name = format!("applications/{}.desktop", crate::APP_ID);
     let file = base.join(&name);
     let own = fs::read_to_string(&file).ok();
     if own.is_none() && file.exists() {
         return;
     }
-    let dirs = std::env::var_os("XDG_DATA_DIRS").filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let dirs = std::env::var_os("XDG_DATA_DIRS")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     let packaged = std::env::split_paths(&dirs).any(|dir| dir.join(&name).exists());
     if !needs_entry(own.as_deref(), packaged) {
         return;
     }
     // With `TryExec` it leaves the menu together with the file.
     let start = format!("Exec={}\n", exec_quoted(path));
-    let entry = user_desktop(own.as_deref(), &exec_quoted(path)).replacen(&start, &format!("{start}TryExec={path}\n"), 1);
-    if fs::create_dir_all(base.join("applications")).and_then(|_| fs::write(&file, entry)).is_ok() {
+    let entry = user_desktop(own.as_deref(), &exec_quoted(path)).replacen(
+        &start,
+        &format!("{start}TryExec={path}\n"),
+        1,
+    );
+    if fs::create_dir_all(base.join("applications"))
+        .and_then(|_| fs::write(&file, entry))
+        .is_ok()
+    {
         let icon = base.join(format!("icons/hicolor/512x512/apps/{}.png", crate::APP_ID));
         if let Some(dir) = icon.parent().filter(|_| !icon.exists()) {
-            let _ = fs::create_dir_all(dir).and_then(|_| fs::write(&icon, include_bytes!("../../../assets/rustify_logo_512.png")));
+            let _ = fs::create_dir_all(dir).and_then(|_| {
+                fs::write(
+                    &icon,
+                    include_bytes!("../../../assets/rustify_logo_512.png"),
+                )
+            });
         }
     }
 }
@@ -710,7 +765,9 @@ fn prune_backups(exe: &Path) {
     for entry in entries.flatten() {
         let file = entry.file_name();
         let Some(name) = file.to_str() else { continue };
-        let id = name.strip_prefix(&prefix).and_then(|n| n.strip_suffix(".previous"));
+        let id = name
+            .strip_prefix(&prefix)
+            .and_then(|n| n.strip_suffix(".previous"));
         if id.is_some_and(ours) {
             let _ = fs::remove_file(entry.path());
         }
@@ -1285,7 +1342,16 @@ pub(super) fn update_primary(
     }
     if t < 0.6 {
         let alpha = ((0.6 - t) / 0.6).clamp(0., 1.);
-        button_words(ui, r, &gel, label, None, 17., Weight::Semibold, words.fade(alpha));
+        button_words(
+            ui,
+            r,
+            &gel,
+            label,
+            None,
+            17.,
+            Weight::Semibold,
+            words.fade(alpha),
+        );
     }
     ui.focus_ring(id, r, Corner::Capsule);
     response.clicked()
@@ -1293,8 +1359,13 @@ pub(super) fn update_primary(
 
 /// Places below a welcome screen for [`update_secondary`] with this label, and for [`update_primary`].
 pub(super) fn two_buttons(ui: &mut Ui, a: Rect, label: &str) -> (Rect, Rect) {
-    let w = (ui.ctx.measure(label, 17., Weight::Semibold).x + 30.).ceil().clamp(130., 196.);
-    (sub(a, 0., 306., w, 58.), sub(a, w + 12., 306., a.width() - w - 12., 58.))
+    let w = (ui.ctx.measure(label, 17., Weight::Semibold).x + 30.)
+        .ceil()
+        .clamp(130., 196.);
+    (
+        sub(a, 0., 306., w, 58.),
+        sub(a, w + 12., 306., a.width() - w - 12., 58.),
+    )
 }
 pub(super) fn update_secondary(ui: &mut Ui, slot: Rect, label: &str) -> bool {
     let id = ui.make_id("update-secondary");
@@ -1426,10 +1497,7 @@ impl News {
             (screen.width() - 48.).clamp(380., 620.),
             (screen.height() - 48.).clamp(400., 660.),
         );
-        let area = Rect::from_center_size(
-            screen.center() + vec2(0., 15. * (1. - t)),
-            size,
-        );
+        let area = Rect::from_center_size(screen.center() + vec2(0., 15. * (1. - t)), size);
         Panel::new("updated", area)
             .corner(36.)
             .padding(29.)
@@ -1473,12 +1541,14 @@ impl News {
                                 .wrap(text_w)
                                 .leading(1.14);
                                 let body = ui.layout_text(body, &body_style);
-                                let title_h = title
-                                    .as_ref()
-                                    .map_or(0., |l| l.size.y + 4.);
+                                let title_h = title.as_ref().map_or(0., |l| l.size.y + 4.);
                                 let row = ui.allocate(vec2(w, title_h + body.size.y));
                                 let icon_y = row.top()
-                                    + if title.is_some() { title_h * 0.5 } else { body.size.y * 0.5 };
+                                    + if title.is_some() {
+                                        title_h * 0.5
+                                    } else {
+                                        body.size.y * 0.5
+                                    };
                                 ui.painter().icon(
                                     vec2(row.left() + 12., icon_y),
                                     18.,
@@ -1560,8 +1630,16 @@ mod tests {
         assert_eq!(parse_version("v1.2.3-beta").0, (1, 2, 3));
         // Every one is newer than those before it.
         let order = [
-            "0.1.9", "0.2.0-1", "0.2.0-alpha", "v0.2.0-alpha.1", "0.2.0-alpha.2", "0.2.0-alpha.10", "0.2.0-beta.1",
-            "0.2.0-rc.1", "v0.2.0", "0.2.1-alpha.1",
+            "0.1.9",
+            "0.2.0-1",
+            "0.2.0-alpha",
+            "v0.2.0-alpha.1",
+            "0.2.0-alpha.2",
+            "0.2.0-alpha.10",
+            "0.2.0-beta.1",
+            "0.2.0-rc.1",
+            "v0.2.0",
+            "0.2.1-alpha.1",
         ];
         for (i, a) in order.iter().enumerate() {
             for (j, b) in order.iter().enumerate() {
@@ -1609,7 +1687,8 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let app = dir.join("Rustify.AppImage");
         let id = unique_suffix();
-        let ours = [id.to_string(), uuid::Uuid::new_v4().to_string()].map(|id| dir.join(format!("Rustify.AppImage.{id}.previous")));
+        let ours = [id.to_string(), uuid::Uuid::new_v4().to_string()]
+            .map(|id| dir.join(format!("Rustify.AppImage.{id}.previous")));
         let foreign = [
             format!("Editor.AppImage.{id}.previous"),
             "Rustify.AppImage.before-upgrade.previous".into(),
@@ -1648,36 +1727,59 @@ mod tests {
                 fs::write(&stage, "new").unwrap();
             }
             let error = update().install().unwrap_err();
-            assert!(error.starts_with(if start { "launch" } else { "install" }), "{error}");
+            assert!(
+                error.starts_with(if start { "launch" } else { "install" }),
+                "{error}"
+            );
             assert_eq!(fs::read(&target).unwrap(), b"old");
-            assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "nothing else is left");
+            assert_eq!(
+                fs::read_dir(&dir).unwrap().count(),
+                1,
+                "nothing else is left"
+            );
         }
         // A folder in the way: the old version stays where it is, and the error names it.
         let backup = dir.join("backup");
         fs::rename(&target, &backup).unwrap();
         fs::create_dir_all(target.join("full")).unwrap();
-        assert!(put_back(&backup, &target).unwrap_err().contains(&backup.display().to_string()));
+        assert!(put_back(&backup, &target)
+            .unwrap_err()
+            .contains(&backup.display().to_string()));
         assert_eq!(fs::read(&backup).unwrap(), b"old");
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn special_characters_in_a_desktop_entry() {
-        assert_eq!(exec_quoted("/home/me/100% new/Rustify"), r#""/home/me/100%% new/Rustify""#);
+        assert_eq!(
+            exec_quoted("/home/me/100% new/Rustify"),
+            r#""/home/me/100%% new/Rustify""#
+        );
         assert_eq!(exec_quoted(r#"/a"b$c`d\e"#), r#""/a\\"b\\$c\\`d\\\\e""#);
     }
 
     #[test]
     fn the_desktop_entry_of_an_update_replaces_the_packaged_one() {
         let entry = user_desktop(None, "\"/home/me/Rustify\"");
-        assert!(entry.starts_with("[Desktop Entry]\n") && entry.contains("\nExec=\"/home/me/Rustify\"\n"), "{entry}");
-        assert!(entry.contains("\nIcon=io.github.davidonchik.Rustify\n") && !entry.contains("Exec=Rustify"));
+        assert!(
+            entry.starts_with("[Desktop Entry]\n")
+                && entry.contains("\nExec=\"/home/me/Rustify\"\n"),
+            "{entry}"
+        );
+        assert!(
+            entry.contains("\nIcon=io.github.davidonchik.Rustify\n")
+                && !entry.contains("Exec=Rustify")
+        );
         let own = "[Desktop Entry]\nName=My music\nTryExec=Rustify\nExec=Rustify\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill Rustify\n";
         assert_eq!(user_desktop(Some(own), "new"), "[Desktop Entry]\nName=My music\nExec=new\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill Rustify\n");
 
         let old = "[Desktop Entry]\nType=Application\nName=Rustify\nComment=Independent Spotify client\nExec=\"/x\"\nIcon=rustify\nTerminal=false\nCategories=AudioVideo;Audio;Player;\n";
         assert!(is_old_user_desktop(old));
-        assert!(!is_old_user_desktop(own) && !is_old_user_desktop(&entry) && !is_old_user_desktop(&old.replace("Icon=rustify", "Icon=mine")));
+        assert!(
+            !is_old_user_desktop(own)
+                && !is_old_user_desktop(&entry)
+                && !is_old_user_desktop(&old.replace("Icon=rustify", "Icon=mine"))
+        );
     }
 
     #[test]
@@ -1686,8 +1788,15 @@ mod tests {
         let here = std::env::temp_dir().join(format!("rustify-entry-{}", unique_suffix()));
         fs::write(&here, "").unwrap();
         let entry = |path: &str| format!("[Desktop Entry]\nExec=x\nTryExec={path}\n");
-        assert!(needs_entry(Some(&entry("/gone/Rustify.AppImage")), true), "the file has moved");
-        assert!(!needs_entry(Some(&entry("Rustify")), false) && !needs_entry(Some("[Desktop Entry]\nExec=x\n"), false), "one of the listener");
+        assert!(
+            needs_entry(Some(&entry("/gone/Rustify.AppImage")), true),
+            "the file has moved"
+        );
+        assert!(
+            !needs_entry(Some(&entry("Rustify")), false)
+                && !needs_entry(Some("[Desktop Entry]\nExec=x\n"), false),
+            "one of the listener"
+        );
         if cfg!(unix) {
             assert!(!needs_entry(Some(&entry(here.to_str().unwrap())), false))
         }
@@ -1716,7 +1825,13 @@ mod tests {
     /// Runs the macOS helper with a stand-in for `open` and returns what is
     /// installed afterwards and how often it was opened.
     #[cfg(unix)]
-    fn run_mac_helper(new: bool, old: bool, block_move: bool, block_open: bool, block_clean: bool) -> (Option<String>, bool, usize) {
+    fn run_mac_helper(
+        new: bool,
+        old: bool,
+        block_move: bool,
+        block_open: bool,
+        block_clean: bool,
+    ) -> (Option<String>, bool, usize) {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("rustify it's-{}", unique_suffix()));
         let app = dir.join("Applications").join("Rustify.app");
@@ -1739,8 +1854,15 @@ mod tests {
             fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         };
         let log = dir.join("opened");
-        let refuse = if block_open { "[ \"$(cat \"$1/version\")\" != new ]\n" } else { "" };
-        tool("open", format!("#!/bin/sh\necho x >> {}\n{refuse}", sh_quote(&log)));
+        let refuse = if block_open {
+            "[ \"$(cat \"$1/version\")\" != new ]\n"
+        } else {
+            ""
+        };
+        tool(
+            "open",
+            format!("#!/bin/sh\necho x >> {}\n{refuse}", sh_quote(&log)),
+        );
         if block_move {
             // Moving the new app into place fails, everything else works.
             tool(
@@ -1755,14 +1877,22 @@ mod tests {
         }
         let script = helper.join("update.sh");
         // No process has this number.
-        fs::write(&script, mac_update_script(u32::MAX >> 1, &staged, &app, &helper)).unwrap();
+        fs::write(
+            &script,
+            mac_update_script(u32::MAX >> 1, &staged, &app, &helper),
+        )
+        .unwrap();
         let path = format!("{}:/usr/bin:/bin", bin.display());
         let run = std::process::Command::new("/bin/sh")
             .arg(&script)
             .env("PATH", path)
             .output()
             .unwrap();
-        assert!(run.stderr.is_empty(), "{}", String::from_utf8_lossy(&run.stderr));
+        assert!(
+            run.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
         let installed = fs::read_to_string(app.join("version")).ok();
         let left = fs::read_dir(dir.join("Applications")).map_or(0, |d| d.count());
         let opened = fs::read_to_string(&log).unwrap_or_default().lines().count();
@@ -1776,13 +1906,25 @@ mod tests {
     fn mac_update_never_loses_the_installed_app() {
         let done = |v: &str| (Some(v.to_string()), true, 1);
         assert_eq!(run_mac_helper(true, true, false, false, false), done("new"));
-        assert_eq!(run_mac_helper(true, false, false, false, false), done("new"));
+        assert_eq!(
+            run_mac_helper(true, false, false, false, false),
+            done("new")
+        );
         // What is left of the old one does not take the place of the new one that runs.
-        assert_eq!(run_mac_helper(true, true, false, false, true), (Some("new".into()), false, 1));
+        assert_eq!(
+            run_mac_helper(true, true, false, false, true),
+            (Some("new".into()), false, 1)
+        );
         // The staged app is gone, or cannot be moved: the old one stays.
-        assert_eq!(run_mac_helper(false, true, false, false, false), done("old"));
+        assert_eq!(
+            run_mac_helper(false, true, false, false, false),
+            done("old")
+        );
         assert_eq!(run_mac_helper(true, true, true, false, false), done("old"));
         // The new one does not start: the old one is opened after it.
-        assert_eq!(run_mac_helper(true, true, false, true, false), (Some("old".into()), true, 2));
+        assert_eq!(
+            run_mac_helper(true, true, false, true, false),
+            (Some("old".into()), true, 2)
+        );
     }
 }

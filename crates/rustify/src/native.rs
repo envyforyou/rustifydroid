@@ -33,7 +33,8 @@ pub fn tune_allocator() {}
 pub fn can_pick() -> bool {
     !cfg!(target_os = "linux")
         || std::env::var_os("PATH").is_some_and(|dirs| {
-            std::env::split_paths(&dirs).any(|d| d.join("zenity").is_file() || d.join("kdialog").is_file())
+            std::env::split_paths(&dirs)
+                .any(|d| d.join("zenity").is_file() || d.join("kdialog").is_file())
         })
 }
 
@@ -61,9 +62,31 @@ fn dialog(zenity: &[&str], kdialog: &[&str]) -> Option<String> {
     None
 }
 
-#[cfg(all(not(windows), not(target_os = "macos")))]
+#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android")))]
 pub fn pick_folder() -> Option<String> {
-    dialog(&["--file-selection", "--directory"], &["--getexistingdirectory", "."])
+    dialog(
+        &["--file-selection", "--directory"],
+        &["--getexistingdirectory", "."],
+    )
+}
+
+/// Android's storage picker grants a content URI, not a filesystem path. The activity
+/// imports the selected tree into Rustify's private music directory and returns that path.
+#[cfg(target_os = "android")]
+pub fn pick_folder() -> Option<String> {
+    super::android_bridge::pick_music_folder()
+}
+
+/// Android's tree picker is for importing local music. Exporting Spotify tracks as files
+/// is not supported there; keep this separate so it can never be mistaken for an import.
+#[cfg(target_os = "android")]
+pub fn pick_download_folder() -> Option<String> {
+    super::android_bridge::pick_download_folder()
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn pick_download_folder() -> Option<String> {
+    pick_folder()
 }
 
 #[cfg(target_os = "macos")]
@@ -178,7 +201,10 @@ pub fn pick_image() -> Option<String> {
 #[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn pick_image() -> Option<String> {
     dialog(
-        &["--file-selection", "--file-filter=Images | *.png *.jpg *.jpeg"],
+        &[
+            "--file-selection",
+            "--file-filter=Images | *.png *.jpg *.jpeg",
+        ],
         &["--getopenfilename", ".", "*.png *.jpg *.jpeg"],
     )
 }
@@ -188,7 +214,8 @@ pub fn pick_image() -> Option<String> {
 #[cfg(target_os = "macos")]
 pub fn light_system() -> bool {
     use objc2_foundation::{NSString, NSUserDefaults};
-    let style = NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str("AppleInterfaceStyle"));
+    let style = NSUserDefaults::standardUserDefaults()
+        .stringForKey(&NSString::from_str("AppleInterfaceStyle"));
     !style.is_some_and(|s| s.to_string().eq_ignore_ascii_case("dark"))
 }
 #[cfg(not(target_os = "macos"))]
@@ -210,7 +237,10 @@ pub fn pick_image() -> Option<String> {
 #[cfg(all(test, not(windows)))]
 #[test]
 fn a_picked_path_keeps_its_spaces() {
-    assert_eq!(printed(b"/music/Album \n").as_deref(), Some("/music/Album "));
+    assert_eq!(
+        printed(b"/music/Album \n").as_deref(),
+        Some("/music/Album ")
+    );
     assert_eq!(printed(b"\n"), None);
 }
 

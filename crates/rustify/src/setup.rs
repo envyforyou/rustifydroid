@@ -131,7 +131,12 @@ impl Setup {
         if self.browsing.is_some() {
             return;
         }
-        let owner = match self.window.as_ref().and_then(|w| w.window_handle().ok()).map(|h| h.as_raw()) {
+        let owner = match self
+            .window
+            .as_ref()
+            .and_then(|w| w.window_handle().ok())
+            .map(|h| h.as_raw())
+        {
             Some(RawWindowHandle::Win32(raw)) => raw.hwnd.get(),
             _ => 0,
         };
@@ -142,12 +147,17 @@ impl Setup {
 
     fn poll(&mut self, ctx: &mut Context) {
         match self.browsing.as_ref().map(|rx| rx.try_recv()) {
-            Some(Err(mpsc::TryRecvError::Empty)) => ctx.request_repaint_after(Duration::from_millis(50)),
+            Some(Err(mpsc::TryRecvError::Empty)) => {
+                ctx.request_repaint_after(Duration::from_millis(50))
+            }
             Some(selected) => {
                 self.browsing = None;
                 if let Ok(Some(selected)) = selected {
                     let mut path = PathBuf::from(selected);
-                    if path.file_name().is_none_or(|n| !n.eq_ignore_ascii_case("Rustify")) {
+                    if path
+                        .file_name()
+                        .is_none_or(|n| !n.eq_ignore_ascii_case("Rustify"))
+                    {
                         path.push("Rustify");
                     }
                     self.dir = path.display().to_string();
@@ -239,9 +249,13 @@ impl Setup {
         let (label, room) = (tr("Create a desktop shortcut"), w - 234.);
         let style = TextStyle::new(ui.ctx.theme.body_size).wrap(room - 31.);
         let high = ui.layout_text(label, &style).size.y.max(28.);
-        ui.in_rect("desktop", sub(a, 0., (248. - high * 0.5).round(), room, high), |ui| {
-            ui.add(Checkbox::new(&mut self.desktop, label).width(room));
-        });
+        ui.in_rect(
+            "desktop",
+            sub(a, 0., (248. - high * 0.5).round(), room, high),
+            |ui| {
+                ui.add(Checkbox::new(&mut self.desktop, label).width(room));
+            },
+        );
         self.drives.button(
             ui,
             sub(a, w - 222., 224., 222., 48.),
@@ -406,13 +420,23 @@ fn audit_of_the_setup() {
         crate::lab::walk::audit::screen_in_all_languages(&format!("setup-{name}"), || {
             let mut host = Headless::new(610, 506, 1.).unwrap();
             host.ctx.set_accessibility(true);
-            let mut app = Setup { dir: r"C:\Users\Listener\AppData\Local\Programs\Rustify".into(), desktop: true, drives: drives::Picker::preview(), existing: name == "again", remove: name == "remove", ..Default::default() };
+            let mut app = Setup {
+                dir: r"C:\Users\Listener\AppData\Local\Programs\Rustify".into(),
+                desktop: true,
+                drives: drives::Picker::preview(),
+                existing: name == "again",
+                remove: name == "remove",
+                ..Default::default()
+            };
             if name == "error" {
                 app.error = tr("Installed. Couldn’t start Rustify. Try the Start menu.").into()
             }
             app.setup(&mut host.ctx);
             if name == "updated" {
-                host.settle(&mut Preview(updater::News::default(), app.glow.unwrap()), 1.)
+                host.settle(
+                    &mut Preview(updater::News::default(), app.glow.unwrap()),
+                    1.,
+                )
             } else {
                 host.step(&mut app, 0.02, &[E::Focus(true)]);
                 host.settle(&mut app, 0.8)

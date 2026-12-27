@@ -1,14 +1,26 @@
 use super::*;
 use rust_glass::{geometry::lerp, winit::window::ResizeDirection};
-use std::cell::RefCell;
 #[cfg(test)]
 use std::cell::Cell;
+use std::cell::RefCell;
 
 /// Height of the strip that moves the window, in points.
 const STRIP: f32 = 36.;
 /// Width kept free for the window controls at the right end of the strip.
 const CONTROLS: f32 = 105.;
-pub const OWN_FRAME: bool = !cfg!(target_os = "macos");
+pub const OWN_FRAME: bool = !cfg!(any(target_os = "macos", target_os = "android"));
+
+/// Safe-area insets `(top, bottom, left, right)` in logical dp on Android, zeroes elsewhere.
+pub fn mobile_insets() -> [f32; 4] {
+    #[cfg(target_os = "android")]
+    {
+        rust_glass::android::insets()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        [0.0; 4]
+    }
+}
 /// Size of a window button in the Apple Music version: as wide as in Windows 11, and as tall as the line with
 /// the buttons of the page, so that all of their signs are in one row.
 const BUTTON: Vec2 = vec2(46., 52.);
@@ -78,7 +90,11 @@ pub fn own_frame() -> bool {
 pub fn buttons(ctx: &Context, whole: bool) -> Rect {
     let a = ctx.screen;
     let zoom = ZOOM.load(std::sync::atomic::Ordering::Relaxed).max(1) as f32 / 100.;
-    let size = if own_frame() && !whole { vec2(3. * BUTTON.x / zoom, BUTTON.y) } else { Vec2::ZERO };
+    let size = if own_frame() && !whole {
+        vec2(3. * BUTTON.x / zoom, BUTTON.y)
+    } else {
+        Vec2::ZERO
+    };
     rect(a.right() - size.x, a.top(), size.x, size.y)
 }
 
@@ -86,7 +102,12 @@ pub fn buttons(ctx: &Context, whole: bool) -> Rect {
 #[cfg(windows)]
 fn maximize_place(ctx: &Context) -> Rect {
     let b = buttons(ctx, false);
-    rect(b.left() + b.width() / 3., b.top(), b.width() / 3., b.height())
+    rect(
+        b.left() + b.width() / 3.,
+        b.top(),
+        b.width() / 3.,
+        b.height(),
+    )
 }
 
 /// What a point on the first line of the Apple Music version is on.
@@ -111,8 +132,18 @@ struct Line {
 }
 impl Line {
     fn of(ctx: &Context) -> Self {
-        let all = rect(ctx.screen.left(), ctx.screen.top(), ctx.screen.width(), apple::TOP);
-        Self { widgets: ctx.widgets_in(all), buttons: buttons(ctx, false), all, pixels_per_point: ctx.pixels_per_point }
+        let all = rect(
+            ctx.screen.left(),
+            ctx.screen.top(),
+            ctx.screen.width(),
+            apple::TOP,
+        );
+        Self {
+            widgets: ctx.widgets_in(all),
+            buttons: buttons(ctx, false),
+            all,
+            pixels_per_point: ctx.pixels_per_point,
+        }
     }
     fn part(&self, p: Vec2) -> Part {
         if self.buttons.contains(p) {
@@ -120,9 +151,19 @@ impl Line {
             return if n == 1 { Part::Maximize } else { Part::Taken };
         }
         // What has scrolled below this line does not count, nor does the shade behind a dialog.
-        let takes = |&(r, sense, order): &(Rect, Sense, Order)| sense != Sense::Hover && order > Order::Content && r.width() < self.all.width();
-        let taken = self.widgets.iter().find(|w| w.0.contains(p)).is_some_and(takes);
-        if self.all.contains(p) && !taken { Part::Caption } else { Part::Taken }
+        let takes = |&(r, sense, order): &(Rect, Sense, Order)| {
+            sense != Sense::Hover && order > Order::Content && r.width() < self.all.width()
+        };
+        let taken = self
+            .widgets
+            .iter()
+            .find(|w| w.0.contains(p))
+            .is_some_and(takes);
+        if self.all.contains(p) && !taken {
+            Part::Caption
+        } else {
+            Part::Taken
+        }
     }
 }
 thread_local! {
@@ -194,21 +235,37 @@ pub fn follow_screen(w: &Window) {
     // The buttons are in the title bar, and that is in what holds it together with the toolbar.
     let button = window.standardWindowButton(NSWindowButton::CloseButton);
     // SAFETY: the window keeps these views, and it is there for as long as the app is.
-    let bar = button.and_then(|b| unsafe { b.superview() }).and_then(|b| unsafe { b.superview() });
-    for (name, whole, there) in [("WillEnter", true, false), ("DidEnter", true, true), ("WillExit", false, false), ("DidExit", false, true)] {
+    let bar = button
+        .and_then(|b| unsafe { b.superview() })
+        .and_then(|b| unsafe { b.superview() });
+    for (name, whole, there) in [
+        ("WillEnter", true, false),
+        ("DidEnter", true, true),
+        ("WillExit", false, false),
+        ("DidExit", false, true),
+    ] {
         let (window_, bar) = (window.clone(), bar.clone());
         let step: RcBlock<dyn Fn(*mut AnyObject)> = RcBlock::new(move |_| {
             if let Some(bar) = &bar {
                 bar.setAlphaValue(there as u8 as f64)
             }
-            let Some(mtm) = MainThreadMarker::new() else { return };
+            let Some(mtm) = MainThreadMarker::new() else {
+                return;
+            };
             if whole && !there {
                 window_.setToolbar(None)
-            } else if !whole && there && window_.toolbar().is_none() && !COMPACT.load(std::sync::atomic::Ordering::Relaxed) {
+            } else if !whole
+                && there
+                && window_.toolbar().is_none()
+                && !COMPACT.load(std::sync::atomic::Ordering::Relaxed)
+            {
                 window_.setToolbar(Some(&NSToolbar::new(mtm)))
             }
         });
-        let (name, nobody) = (NSString::from_str(&format!("NSWindow{name}FullScreenNotification")), std::ptr::null_mut::<AnyObject>());
+        let (name, nobody) = (
+            NSString::from_str(&format!("NSWindow{name}FullScreenNotification")),
+            std::ptr::null_mut::<AnyObject>(),
+        );
         // SAFETY: the arguments are those that AppKit wants, and the center copies the block. The window lives
         // as long as the app does, and so do these observers.
         unsafe {
@@ -245,7 +302,8 @@ fn ns_window(w: &Window) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>
 /// The green button has nothing to do on a window that stays small.
 #[cfg(target_os = "macos")]
 fn hide_zoom(w: &Window, hide: bool) {
-    let button = ns_window(w).and_then(|w| w.standardWindowButton(objc2_app_kit::NSWindowButton::ZoomButton));
+    let button = ns_window(w)
+        .and_then(|w| w.standardWindowButton(objc2_app_kit::NSWindowButton::ZoomButton));
     if let Some(b) = button.filter(|b| b.isHidden() != hide) {
         b.setHidden(hide)
     }
@@ -257,7 +315,10 @@ fn hide_zoom(w: &Window, hide: bool) {
 pub fn frame_and_pointer(w: &Window) -> Option<([f64; 4], [f64; 2])> {
     let f = ns_window(w)?.frame();
     let p = objc2_app_kit::NSEvent::mouseLocation();
-    Some(([f.origin.x, f.origin.y, f.size.width, f.size.height], [p.x, p.y]))
+    Some((
+        [f.origin.x, f.origin.y, f.size.width, f.size.height],
+        [p.x, p.y],
+    ))
 }
 
 /// Moves and resizes the window in one step.
@@ -265,7 +326,10 @@ pub fn frame_and_pointer(w: &Window) -> Option<([f64; 4], [f64; 2])> {
 pub fn set_frame(w: &Window, [x, y, width, height]: [f64; 4]) {
     use objc2_foundation::{NSPoint, NSRect, NSSize};
     if let Some(w) = ns_window(w) {
-        w.setFrame_display(NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)), true)
+        w.setFrame_display(
+            NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)),
+            true,
+        )
     }
 }
 
@@ -323,9 +387,15 @@ fn title_bar(w: &Window, clear: bool, toolbar: bool) {
     }
     window.setTitlebarAppearsTransparent(clear);
     let (title, line) = if clear {
-        (NSWindowTitleVisibility::Hidden, NSTitlebarSeparatorStyle::None)
+        (
+            NSWindowTitleVisibility::Hidden,
+            NSTitlebarSeparatorStyle::None,
+        )
     } else {
-        (NSWindowTitleVisibility::Visible, NSTitlebarSeparatorStyle::Automatic)
+        (
+            NSWindowTitleVisibility::Visible,
+            NSTitlebarSeparatorStyle::Automatic,
+        )
     };
     window.setTitleVisibility(title);
     window.setTitlebarSeparatorStyle(line);
@@ -333,7 +403,11 @@ fn title_bar(w: &Window, clear: bool, toolbar: bool) {
         let empty = toolbar.then(|| NSToolbar::new(mtm));
         window.setToolbar(empty.as_deref());
     }
-    window.setToolbarStyle(if css::apple() { NSWindowToolbarStyle::Unified } else { NSWindowToolbarStyle::UnifiedCompact });
+    window.setToolbarStyle(if css::apple() {
+        NSWindowToolbarStyle::Unified
+    } else {
+        NSWindowToolbarStyle::UnifiedCompact
+    });
 }
 
 /// The menu of windows. macOS adds its own entries to it, and their shortcuts work only from there:
@@ -353,7 +427,10 @@ pub fn window_menu() {
     };
     let title = NSString::from_str(tr("Window"));
     let menu = NSMenu::initWithTitle(mtm.alloc(), &title);
-    for (name, action, key) in [(tr("Minimize window"), sel!(performMiniaturize:), "m"), (tr("Zoom"), sel!(performZoom:), "")] {
+    for (name, action, key) in [
+        (tr("Minimize window"), sel!(performMiniaturize:), "m"),
+        (tr("Zoom"), sel!(performZoom:), ""),
+    ] {
         let item = NSMenuItem::new(mtm);
         item.setTitle(&NSString::from_str(name));
         item.setKeyEquivalent(&NSString::from_str(key));
@@ -384,7 +461,12 @@ pub struct Share {
 #[cfg(target_os = "macos")]
 mod sharing {
     use block2::RcBlock;
-    use objc2::{class, define_class, msg_send, rc::{Allocated, Retained}, runtime::AnyObject, DefinedClass, MainThreadMarker, MainThreadOnly};
+    use objc2::{
+        class, define_class, msg_send,
+        rc::{Allocated, Retained},
+        runtime::AnyObject,
+        DefinedClass, MainThreadMarker, MainThreadOnly,
+    };
     use objc2_app_kit::NSImage;
     use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSString};
 
@@ -417,7 +499,9 @@ mod sharing {
         /// Adds the entries of Music below the apps that macOS offers for `link`.
         pub fn new(mtm: MainThreadMarker, link: String) -> Retained<Self> {
             let source = link.replacen("open.spotify.com/", "open.spotify.com/embed/", 1);
-            let embed = format!(r#"<iframe src="{source}" width="100%" height="352" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>"#);
+            let embed = format!(
+                r#"<iframe src="{source}" width="100%" height="352" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>"#
+            );
             let this = Self::alloc(mtm).set_ivars(Links { link, embed });
             // SAFETY: `init` of NSObject takes nothing and returns the object.
             unsafe { msg_send![super(this), init] }
@@ -426,10 +510,16 @@ mod sharing {
 
     /// An entry that puts `text` on the clipboard.
     fn copies(title: &str, symbol: &str, text: String) -> Option<Retained<AnyObject>> {
-        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(symbol), None)?;
+        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str(symbol),
+            None,
+        )?;
         let title = NSString::from_str(title);
         let action: RcBlock<dyn Fn()> = RcBlock::new(move || {
-            let (text, kind) = (NSString::from_str(&text), NSString::from_str("public.utf8-plain-text"));
+            let (text, kind) = (
+                NSString::from_str(&text),
+                NSString::from_str("public.utf8-plain-text"),
+            );
             // SAFETY: Documented methods of NSPasteboard with the types they take. AppKit calls this
             // on the main thread.
             unsafe {
@@ -450,7 +540,12 @@ mod sharing {
 #[cfg(target_os = "macos")]
 pub fn share(w: &Window, s: &Share) -> bool {
     use block2::RcBlock;
-    use objc2::{class, msg_send, rc::{Allocated, Retained}, runtime::{AnyClass, AnyObject}, AnyThread, MainThreadMarker};
+    use objc2::{
+        class, msg_send,
+        rc::{Allocated, Retained},
+        runtime::{AnyClass, AnyObject},
+        AnyThread, MainThreadMarker,
+    };
     use objc2_app_kit::{NSImage, NSView};
     use objc2_foundation::{NSArray, NSData, NSPoint, NSRect, NSSize, NSString};
     use std::cell::RefCell;
@@ -482,7 +577,12 @@ pub fn share(w: &Window, s: &Share) -> bool {
         let Some(url) = url else {
             return false;
         };
-        let cover = s.art.sources.iter().find_map(|x| cover_cache::load(&x.url)).and_then(|bytes| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes)));
+        let cover = s
+            .art
+            .sources
+            .iter()
+            .find_map(|x| cover_cache::load(&x.url))
+            .and_then(|bytes| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes)));
         // With its name and cover, which macOS shows on top of the menu since version 13.
         let named = AnyClass::get(c"NSPreviewRepresentingActivityItem").and_then(|class| {
             let title = NSString::from_str(&s.name);
@@ -501,7 +601,10 @@ pub fn share(w: &Window, s: &Share) -> bool {
     let extras = sharing::ShareExtras::new(mtm, link);
     let zoom = f64::from(ZOOM.load(std::sync::atomic::Ordering::Relaxed)) / 100.;
     let at = |v: f32| f64::from(v) * zoom;
-    let from = NSRect::new(NSPoint::new(at(s.from.left()), at(s.from.top())), NSSize::new(at(s.from.width()), at(s.from.height())));
+    let from = NSRect::new(
+        NSPoint::new(at(s.from.left()), at(s.from.top())),
+        NSSize::new(at(s.from.width()), at(s.from.height())),
+    );
     // SAFETY: As above. The delegate and the picker are kept in `OPEN`.
     unsafe {
         let _: () = msg_send![&*picker, setDelegate: &*extras];
@@ -511,7 +614,8 @@ pub fn share(w: &Window, s: &Share) -> bool {
     let show: RcBlock<dyn Fn()> = RcBlock::new(move || {
         // SAFETY: As above, and the block holds on to the picker and the view.
         unsafe {
-            let _: () = msg_send![&*picker, showRelativeToRect: from, ofView: &*view, preferredEdge: BELOW];
+            let _: () =
+                msg_send![&*picker, showRelativeToRect: from, ofView: &*view, preferredEdge: BELOW];
         }
     });
     // SAFETY: The run loop copies the block and calls it on this thread.
@@ -550,14 +654,17 @@ fn title_bar_free(w: &Window, free: bool, double: bool) {
         window.setMovable(free)
     }
     // Not in the headers of AppKit, so a later macOS may be without it.
-    if !window.respondsToSelector(sel!(setTitlebarHandlesDoubleClickWhenTransparent:)) || !window.respondsToSelector(sel!(titlebarHandlesDoubleClickWhenTransparent)) {
+    if !window.respondsToSelector(sel!(setTitlebarHandlesDoubleClickWhenTransparent:))
+        || !window.respondsToSelector(sel!(titlebarHandlesDoubleClickWhenTransparent))
+    {
         return;
     }
     // SAFETY: the window has just said that it knows both. They return and take a BOOL.
     let was: bool = unsafe { msg_send![&*window, titlebarHandlesDoubleClickWhenTransparent] };
     if was != double {
         // SAFETY: as above.
-        let _: () = unsafe { msg_send![&*window, setTitlebarHandlesDoubleClickWhenTransparent: double] };
+        let _: () =
+            unsafe { msg_send![&*window, setTitlebarHandlesDoubleClickWhenTransparent: double] };
     }
 }
 
@@ -567,7 +674,11 @@ pub fn cover_title_bar(ui: &mut Ui, tall: f32) {
     if !OWN_FRAME || css::apple() {
         let a = ui.ctx.screen;
         ui.clip = a;
-        ui.interact(ui.make_id("title bar"), rect(a.left(), a.top(), a.width(), tall), Sense::Click);
+        ui.interact(
+            ui.make_id("title bar"),
+            rect(a.left(), a.top(), a.width(), tall),
+            Sense::Click,
+        );
     }
 }
 
@@ -608,7 +719,12 @@ unsafe extern "system" fn full_frame(
 
 /// Where the maximize button is, in pixels of the page.
 #[cfg(windows)]
-static MAXIMIZE: std::sync::Mutex<RECT> = std::sync::Mutex::new(RECT { left: 0, top: 0, right: 0, bottom: 0 });
+static MAXIMIZE: std::sync::Mutex<RECT> = std::sync::Mutex::new(RECT {
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+});
 
 /// The pointer is on that button.
 #[cfg(windows)]
@@ -621,7 +737,10 @@ static ON_MAXIMIZE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 unsafe fn maximize_button(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
     use std::sync::atomic::Ordering::Relaxed;
     const WM_MOUSELEAVE: u32 = 0x2a3;
-    let mut p = POINT { x: lp.0 as i16 as i32, y: (lp.0 >> 16) as i16 as i32 };
+    let mut p = POINT {
+        x: lp.0 as i16 as i32,
+        y: (lp.0 >> 16) as i16 as i32,
+    };
     let on = wp.0 == HTMAXBUTTON as usize;
     let leave = || {
         if ON_MAXIMIZE.swap(false, Relaxed) {
@@ -702,9 +821,15 @@ unsafe extern "system" fn test_frame(
                 } as isize);
             }
             // By the page itself: a window that fills the screen reaches beyond it.
-            let mut at = POINT { x: lp.0 as i16 as i32, y: (lp.0 >> 16) as i16 as i32 };
+            let mut at = POINT {
+                x: lp.0 as i16 as i32,
+                y: (lp.0 >> 16) as i16 as i32,
+            };
             let _ = ScreenToClient(hwnd, &mut at);
-            let part = LINE.with_borrow(|l| l.as_ref().map(|l| l.part(vec2(at.x as f32, at.y as f32) / l.pixels_per_point)));
+            let part = LINE.with_borrow(|l| {
+                l.as_ref()
+                    .map(|l| l.part(vec2(at.x as f32, at.y as f32) / l.pixels_per_point))
+            });
             match part {
                 Some(Part::Caption) => return LRESULT(HTCAPTION as isize),
                 Some(Part::Maximize) => return LRESULT(HTMAXBUTTON as isize),
@@ -845,7 +970,11 @@ pub fn strip(ctx: &mut Context, maximized: bool, native: bool) -> Option<Action>
     let mut action = if native {
         None
     } else {
-        frame(&mut ui, maximized, rect(0., 0., a.width() - CONTROLS, STRIP))
+        frame(
+            &mut ui,
+            maximized,
+            rect(0., 0., a.width() - CONTROLS, STRIP),
+        )
     };
     text(
         &mut ui,
@@ -946,13 +1075,21 @@ fn sign(ui: &mut Ui, kind: Action, m: Vec2, z: f32, square: f32, line: f32, c: C
 /// The window buttons of the Apple Music version, which look like those of Windows 11. They are in one line
 /// with the buttons of the page, and whatever that line has free moves the window. `active` is whether the
 /// window has the keyboard.
-pub fn strip_apple(ctx: &mut Context, maximized: bool, native: bool, active: bool) -> Option<Action> {
+pub fn strip_apple(
+    ctx: &mut Context,
+    maximized: bool,
+    native: bool,
+    active: bool,
+) -> Option<Action> {
     /// Red below the pointer, as Windows has it.
     const CLOSE: Color = Color::hex(0xc42b1c);
     let (a, id) = (ctx.screen, Id::new("chrome-apple"));
     let line = Line::of(ctx);
     let place = line.buttons;
-    let free = ctx.input.pointer.is_some_and(|p| line.part(p) == Part::Caption);
+    let free = ctx
+        .input
+        .pointer
+        .is_some_and(|p| line.part(p) == Part::Caption);
     LINE.set(Some(line));
     // Dialogs of a small window would lie on the buttons otherwise.
     let layer = ctx.layer(id, Order::Toast);
@@ -966,16 +1103,39 @@ pub fn strip_apple(ctx: &mut Context, maximized: bool, native: bool, active: boo
             ui.ctx.set(held.with("moves"), moves);
             ui.ctx.request_repaint()
         }
-        let bar = if moves { rect(a.left(), a.top(), place.left() - a.left(), apple::TOP) } else { Rect::default() };
+        let bar = if moves {
+            rect(a.left(), a.top(), place.left() - a.left(), apple::TOP)
+        } else {
+            Rect::default()
+        };
         action = frame(&mut ui, maximized, bar)
     }
-    let square = ui.ctx.animate_bool(id.with("max"), maximized, Tuning::SNAP).clamp(0., 1.);
+    let square = ui
+        .ctx
+        .animate_bool(id.with("max"), maximized, Tuning::SNAP)
+        .clamp(0., 1.);
     let unit = place.width() / (3. * BUTTON.x);
     let ink = Color::white(if active { 1. } else { 0.4 });
-    let largest = if maximized { tr("Restore window") } else { tr("Maximize window") };
-    for (n, (label, kind)) in [(tr("Minimize window"), Action::Minimize), (largest, Action::Maximize), (tr("Close window"), Action::Close)].into_iter().enumerate() {
+    let largest = if maximized {
+        tr("Restore window")
+    } else {
+        tr("Maximize window")
+    };
+    for (n, (label, kind)) in [
+        (tr("Minimize window"), Action::Minimize),
+        (largest, Action::Maximize),
+        (tr("Close window"), Action::Close),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let wide = place.width() / 3.;
-        let b = rect(place.left() + n as f32 * wide, place.top(), wide, place.height());
+        let b = rect(
+            place.left() + n as f32 * wide,
+            place.top(),
+            wide,
+            place.height(),
+        );
         let (r, h) = hit(&mut ui, n, b, label);
         let d = press(&mut ui, &r);
         // Windows has no hand there.
@@ -983,9 +1143,15 @@ pub fn strip_apple(ctx: &mut Context, maximized: bool, native: bool, active: boo
             ui.ctx.cursor = rust_glass::context::Cursor::Default
         }
         let (back, c) = if kind == Action::Close {
-            (CLOSE.fade(h * (1. - 0.1 * d)), ink.lerp(always_white(ui.ctx), h))
+            (
+                CLOSE.fade(h * (1. - 0.1 * d)),
+                ink.lerp(always_white(ui.ctx), h),
+            )
         } else {
-            (Color::white(lerp(0.075, 0.045, d) * h), ink.lerp(Color::WHITE, h))
+            (
+                Color::white(lerp(0.075, 0.045, d) * h),
+                ink.lerp(Color::WHITE, h),
+            )
         };
         ui.painter().fill(b, 0., back);
         sign(&mut ui, kind, b.center(), 5. * unit, square, unit, c);
@@ -1008,7 +1174,10 @@ pub fn no_controls() {
 /// Draws the window controls and carries out what they ask for.
 pub fn controls(ctx: &mut Context, w: &Window) {
     let zoom = ctx.pixels_per_point / w.scale_factor() as f32;
-    ZOOM.store((zoom * 100.).round() as u32, std::sync::atomic::Ordering::Relaxed);
+    ZOOM.store(
+        (zoom * 100.).round() as u32,
+        std::sync::atomic::Ordering::Relaxed,
+    );
     #[cfg(target_os = "macos")]
     if !ctx.input.down {
         // Below the title bar the window cannot be dragged anyway, and macOS fills the screen only with
@@ -1016,7 +1185,10 @@ pub fn controls(ctx: &mut Context, w: &Window) {
         const TITLE_BAR: f32 = 70.;
         let points = ctx.pixels_per_point / w.scale_factor() as f32;
         let above = ctx.input.pointer.is_some_and(|p| p.y * points < TITLE_BAR);
-        let free = !above || ctx.pressable_at_pointer().is_none_or(|o| o <= Order::Content);
+        let free = !above
+            || ctx
+                .pressable_at_pointer()
+                .is_none_or(|o| o <= Order::Content);
         title_bar_free(w, free, free);
     }
     if !OWN_FRAME || w.fullscreen().is_some() {
@@ -1025,10 +1197,21 @@ pub fn controls(ctx: &mut Context, w: &Window) {
     }
     #[cfg(windows)]
     {
-        let (b, k) = (if css::apple() { maximize_place(ctx) } else { button(ctx.screen, 1) }, ctx.pixels_per_point);
+        let (b, k) = (
+            if css::apple() {
+                maximize_place(ctx)
+            } else {
+                button(ctx.screen, 1)
+            },
+            ctx.pixels_per_point,
+        );
         let px = |v: f32| (v * k).round() as i32;
-        *MAXIMIZE.lock().unwrap_or_else(|e| e.into_inner()) =
-            RECT { left: px(b.left()), top: px(b.top()), right: px(b.right()), bottom: px(b.bottom()) };
+        *MAXIMIZE.lock().unwrap_or_else(|e| e.into_inner()) = RECT {
+            left: px(b.left()),
+            top: px(b.top()),
+            right: px(b.right()),
+            bottom: px(b.bottom()),
+        };
     }
     let action = if css::apple() {
         strip_apple(ctx, w.is_maximized(), cfg!(windows), w.has_focus())
@@ -1127,9 +1310,15 @@ mod tests {
         let mut c = Context::new();
         let at = |x, y| E::PointerMoved(vec2(x, y));
         frame_at(&mut c, 0., false, &[]);
-        assert_eq!(frame_at(&mut c, 1., false, &[at(300., 20.), E::PointerDown]), None);
+        assert_eq!(
+            frame_at(&mut c, 1., false, &[at(300., 20.), E::PointerDown]),
+            None
+        );
         assert_eq!(frame_at(&mut c, 1.1, false, &[at(302., 20.)]), None);
-        assert_eq!(frame_at(&mut c, 1.2, false, &[at(309., 22.)]), Some(Action::Move));
+        assert_eq!(
+            frame_at(&mut c, 1.2, false, &[at(309., 22.)]),
+            Some(Action::Move)
+        );
         // No release arrives: the compositor has it.
         assert!(!c.input.down && !c.any_active());
         assert_eq!(frame_at(&mut c, 1.3, false, &[at(330., 25.)]), None);
@@ -1138,7 +1327,10 @@ mod tests {
         // The next click works as usual.
         frame_at(&mut c, 2., false, &[at(713., 20.)]);
         frame_at(&mut c, 2.1, false, &[E::PointerDown]);
-        assert_eq!(frame_at(&mut c, 2.2, false, &[E::PointerUp]), Some(Action::Minimize));
+        assert_eq!(
+            frame_at(&mut c, 2.2, false, &[E::PointerUp]),
+            Some(Action::Minimize)
+        );
     }
 
     #[test]
@@ -1146,9 +1338,15 @@ mod tests {
         let mut c = Context::new();
         let at = |x, y| E::PointerMoved(vec2(x, y));
         frame_at(&mut c, 0., false, &[]);
-        assert_eq!(frame_at(&mut c, 1., false, &[at(300., 20.), E::PointerDown]), None);
+        assert_eq!(
+            frame_at(&mut c, 1., false, &[at(300., 20.), E::PointerDown]),
+            None
+        );
         frame_at(&mut c, 1.05, false, &[E::PointerUp]);
-        assert_eq!(frame_at(&mut c, 1.2, false, &[E::PointerDown]), Some(Action::Maximize));
+        assert_eq!(
+            frame_at(&mut c, 1.2, false, &[E::PointerDown]),
+            Some(Action::Maximize)
+        );
         assert_eq!(frame_at(&mut c, 1.25, true, &[at(320., 30.)]), None);
         frame_at(&mut c, 1.3, true, &[E::PointerUp]);
         assert_eq!(
@@ -1164,7 +1362,10 @@ mod tests {
         frame_at(&mut c, 0., false, &[]);
         frame_at(&mut c, 0.5, false, &press[..1]);
         assert_eq!(c.cursor, Cursor::ResizeNwSe);
-        assert_eq!(frame_at(&mut c, 1., false, &press), Some(Action::Resize(SouthEast)));
+        assert_eq!(
+            frame_at(&mut c, 1., false, &press),
+            Some(Action::Resize(SouthEast))
+        );
         assert!(!c.input.down && !c.any_active());
         let mut c = Context::new();
         frame_at(&mut c, 0., true, &[]);
@@ -1179,7 +1380,8 @@ mod tests {
         ctx.begin_frame(vec2(800., 600.), 1., time, ev);
         let mut on = |name: &str, order, a: Rect| {
             let layer = ctx.layer(Id::new(name), order);
-            ctx.interact(Id::new((name, 1)), a, a, layer, Sense::Click).clicked
+            ctx.interact(Id::new((name, 1)), a, a, layer, Sense::Click)
+                .clicked
         };
         on("song", Order::Content, rect(300., 30., 200., 40.));
         let tool = on("tool", Order::Bar, rect(560., 8., 36., 36.));
@@ -1219,8 +1421,18 @@ mod tests {
         apple_frame(&mut c, 2., &[at(450., 40.)]);
         apple_frame(&mut c, 2.1, &[]);
         apple_frame(&mut c, 2.2, &[E::PointerDown]);
-        assert_eq!(apple_frame(&mut c, 2.3, &[at(460., 40.)]).0, Some(Action::Move));
-        for (n, (x, want)) in [(685., Action::Minimize), (731., Action::Maximize), (777., Action::Close)].into_iter().enumerate() {
+        assert_eq!(
+            apple_frame(&mut c, 2.3, &[at(460., 40.)]).0,
+            Some(Action::Move)
+        );
+        for (n, (x, want)) in [
+            (685., Action::Minimize),
+            (731., Action::Maximize),
+            (777., Action::Close),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let t = 3. + n as f64;
             apple_frame(&mut c, t, &[at(x, 24.)]);
             apple_frame(&mut c, t + 0.1, &[E::PointerDown]);
@@ -1266,7 +1478,11 @@ mod tests {
             let before = w.inner_size();
             native_frame(&w, false);
             w.set_fullscreen(Some(Fullscreen::Borderless(None)));
-            assert_eq!(w.inner_size(), w.current_monitor().unwrap().size(), "maximized: {maximized}");
+            assert_eq!(
+                w.inner_size(),
+                w.current_monitor().unwrap().size(),
+                "maximized: {maximized}"
+            );
             native_frame(&w, true);
             w.set_fullscreen(None);
             assert_eq!((w.inner_size(), w.is_maximized()), (before, maximized));
@@ -1291,13 +1507,25 @@ mod tests {
         #[allow(deprecated)]
         let w = event_loop.create_window(attrs).unwrap();
         native_frame(&w, true);
-        let RawWindowHandle::Win32(raw) = w.window_handle().unwrap().as_raw() else { unreachable!() };
+        let RawWindowHandle::Win32(raw) = w.window_handle().unwrap().as_raw() else {
+            unreachable!()
+        };
         let hwnd = HWND(raw.hwnd.get() as _);
-        let state = || unsafe { (IsWindowVisible(hwnd).as_bool(), IsIconic(hwnd).as_bool(), IsZoomed(hwnd).as_bool()) };
+        let state = || unsafe {
+            (
+                IsWindowVisible(hwnd).as_bool(),
+                IsIconic(hwnd).as_bool(),
+                IsZoomed(hwnd).as_bool(),
+            )
+        };
 
         show_minimized(&w);
         assert_eq!(state(), (true, true, false));
-        assert_ne!(unsafe { GetForegroundWindow() }, hwnd, "it does not take the focus");
+        assert_ne!(
+            unsafe { GetForegroundWindow() },
+            hwnd,
+            "it does not take the focus"
+        );
         // As a click on the taskbar does.
         unsafe { SendMessageW(hwnd, WM_SYSCOMMAND, Some(WPARAM(SC_RESTORE as usize)), None) };
         assert_eq!(state(), (true, false, false));
@@ -1320,28 +1548,55 @@ mod tests {
         let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
         #[allow(deprecated)]
         let w = event_loop
-            .create_window(Window::default_attributes().with_title("Rustify button test").with_decorations(false))
+            .create_window(
+                Window::default_attributes()
+                    .with_title("Rustify button test")
+                    .with_decorations(false),
+            )
             .unwrap();
         native_frame(&w, true);
-        let RawWindowHandle::Win32(raw) = w.window_handle().unwrap().as_raw() else { unreachable!() };
+        let RawWindowHandle::Win32(raw) = w.window_handle().unwrap().as_raw() else {
+            unreachable!()
+        };
         let hwnd = HWND(raw.hwnd.get() as _);
         let mut ctx = Context::new();
-        for (skin, maximized) in [(Skin::Glass, false), (Skin::Glass, true), (Skin::Apple, true), (Skin::Apple, false)] {
+        for (skin, maximized) in [
+            (Skin::Glass, false),
+            (Skin::Glass, true),
+            (Skin::Apple, true),
+            (Skin::Apple, false),
+        ] {
             css::set_skin(skin);
             w.set_maximized(maximized);
             let (size, scale) = (w.inner_size(), w.scale_factor() as f32);
-            ctx.begin_frame(vec2(size.width as f32 / scale, size.height as f32 / scale), scale, 0., &[]);
+            ctx.begin_frame(
+                vec2(size.width as f32 / scale, size.height as f32 / scale),
+                scale,
+                0.,
+                &[],
+            );
             controls(&mut ctx, &w);
             ctx.end_frame();
             let hit = |n: usize| unsafe {
                 let b = buttons(&ctx, false);
-                let c = if css::apple() { vec2(b.left() + b.width() * (n as f32 + 0.5) / 3., b.center().y) } else { button(ctx.screen, n).center() } * scale;
-                let mut p = POINT { x: c.x as i32, y: c.y as i32 };
+                let c = if css::apple() {
+                    vec2(b.left() + b.width() * (n as f32 + 0.5) / 3., b.center().y)
+                } else {
+                    button(ctx.screen, n).center()
+                } * scale;
+                let mut p = POINT {
+                    x: c.x as i32,
+                    y: c.y as i32,
+                };
                 assert!(ClientToScreen(hwnd, &mut p).as_bool());
                 let at = LPARAM((p.y << 16 | p.x & 0xffff) as isize);
                 SendMessageW(hwnd, WM_NCHITTEST, None, Some(at)).0 as u32
             };
-            assert_eq!([hit(0), hit(1), hit(2)], [HTCLIENT, HTMAXBUTTON, HTCLIENT], "{skin:?}, maximized: {maximized}");
+            assert_eq!(
+                [hit(0), hit(1), hit(2)],
+                [HTCLIENT, HTMAXBUTTON, HTCLIENT],
+                "{skin:?}, maximized: {maximized}"
+            );
             no_controls();
             assert_eq!(hit(1), HTCLIENT);
         }
@@ -1368,7 +1623,11 @@ mod tests {
         let mut app = Demo(glow(&mut host.ctx), false);
         let mut shot = |maximized: bool, at: Option<Vec2>, down: bool, name: &str| {
             app.1 = maximized;
-            host.step(&mut app, 0.02, &[E::PointerUp, at.map_or(E::PointerLeft, E::PointerMoved)]);
+            host.step(
+                &mut app,
+                0.02,
+                &[E::PointerUp, at.map_or(E::PointerLeft, E::PointerMoved)],
+            );
             host.settle(&mut app, 1.);
             if down {
                 host.step(&mut app, 0.02, &[E::PointerDown]);

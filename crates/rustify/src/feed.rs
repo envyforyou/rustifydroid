@@ -59,7 +59,11 @@ impl Pull {
             return 0;
         }
         self.done = true;
-        if self.way < 0. { 1 } else { -1 }
+        if self.way < 0. {
+            1
+        } else {
+            -1
+        }
     }
     fn held(&self, now: f64) -> bool {
         !self.done && self.way != 0. && now - self.at < SWIPE_ENDS
@@ -79,7 +83,11 @@ impl Pull {
 fn place(d: f32, tall: bool, h: f32) -> (f32, Vec2) {
     let full = vec2(h * PLACE * 9. / 16., h * PLACE);
     let away = d.abs().min(1.);
-    let size = if tall { full } else { Vec2::splat(full.x * lerp(SMALL, 1., away)) };
+    let size = if tall {
+        full
+    } else {
+        Vec2::splat(full.x * lerp(SMALL, 1., away))
+    };
     let next = full.y * 0.5 + h * BETWEEN + if tall { full.y } else { full.x } * 0.5;
     let more = (d.abs() - 1.).max(0.) * h * (PLACE + BETWEEN);
     (d.signum() * (next * away + more), size)
@@ -120,7 +128,11 @@ impl Feed {
         self.songs.get(self.at)
     }
     fn go(&mut self, step: isize, now: f64) {
-        if let Some(to) = self.at.checked_add_signed(step).filter(|n| *n < self.songs.len()) {
+        if let Some(to) = self
+            .at
+            .checked_add_signed(step)
+            .filter(|n| *n < self.songs.len())
+        {
             (self.from, self.at, self.moved) = (self.at, to, now)
         }
     }
@@ -136,7 +148,8 @@ fn follow(ui: &mut Ui, x: f32, mid: f32, on: bool) -> bool {
     let w = ui.ctx.measure(label, 12.5, Weight::Semibold).x + 26.;
     let a = rect(x, mid - 14., w, 28.);
     let (r, h) = hit(ui, "follow", a, label);
-    ui.painter().stroke(a, Corner::Capsule, 1., Color::white(0.4 + 0.6 * h));
+    ui.painter()
+        .stroke(a, Corner::Capsule, 1., Color::white(0.4 + 0.6 * h));
     center(ui, a, label, 12.5, Weight::Semibold, WHITE);
     r.clicked()
 }
@@ -149,7 +162,14 @@ fn genres(ui: &mut Ui, a: Rect, tags: &[FeedTag]) -> Option<usize> {
         if x + w > a.right() {
             break;
         }
-        if chip(ui, ("tag", n), rect(x, a.top(), w, a.height()), &label, 13., false) {
+        if chip(
+            ui,
+            ("tag", n),
+            rect(x, a.top(), w, a.height()),
+            &label,
+            13.,
+            false,
+        ) {
             picked = Some(n)
         }
         x += w + 8.
@@ -162,15 +182,28 @@ fn waves(ui: &mut Ui, cover: Rect, playing: bool, shown: f32) {
     if moving {
         ui.ctx.request_repaint_after(Duration::from_millis(40))
     }
-    let time = if moving { (ui.ctx.time % 3600.) as f32 } else { 0. };
+    let time = if moving {
+        (ui.ctx.time % 3600.) as f32
+    } else {
+        0.
+    };
     let step = cover.width() * 0.05;
     for n in 0..6 {
         let k = n as f32;
-        let tall = cover.height() * (0.3 - 0.03 * k) * (0.55 + 0.45 * (time * 4.4 + k * 1.9).sin() * (time * 1.7 + k).cos());
+        let tall = cover.height()
+            * (0.3 - 0.03 * k)
+            * (0.55 + 0.45 * (time * 4.4 + k * 1.9).sin() * (time * 1.7 + k).cos());
         for side in [-1., 1.] {
             let x = cover.center().x + side * (cover.width() * 0.5 + step * (k + 1.));
-            let b = Rect::from_center_size(vec2(x, cover.center().y), vec2(step * 0.42, tall.max(step * 0.42)));
-            ui.painter().fill(b, Corner::Capsule, Color::white(0.3 * shown * (1. - k / 6.)))
+            let b = Rect::from_center_size(
+                vec2(x, cover.center().y),
+                vec2(step * 0.42, tall.max(step * 0.42)),
+            );
+            ui.painter().fill(
+                b,
+                Corner::Capsule,
+                Color::white(0.3 * shown * (1. - k / 6.)),
+            )
         }
     }
 }
@@ -182,11 +215,18 @@ impl Desk {
         let (r, h) = hit(ui, "previews", a, label);
         let d = press(ui, &r);
         let frame = Rect::from_center_size(a.center(), vec2(21., 27.) * (1. - 0.05 * d));
-        ui.painter().stroke(frame, 6., 1.4, Color::white(lerp(0.62, 1., h)));
+        ui.painter()
+            .stroke(frame, 6., 1.4, Color::white(lerp(0.62, 1., h)));
         let picture = frame.shrink(2.6);
         self.cropped(ui, picture, art, 3.8, 1.);
-        ui.painter().fill(picture, 3.8, Color::black(lerp(0.34, 0.2, h)));
-        ui.painter().icon(picture.center() + vec2(0.5, 0.), 10., Icon::Play, Color::WHITE);
+        ui.painter()
+            .fill(picture, 3.8, Color::black(lerp(0.34, 0.2, h)));
+        ui.painter().icon(
+            picture.center() + vec2(0.5, 0.),
+            10.,
+            Icon::Play,
+            Color::WHITE,
+        );
         if r.hovered {
             tooltip(ui.ctx, r.id, a, label)
         }
@@ -195,16 +235,31 @@ impl Desk {
     /// The middle of a picture over all of `a`, whatever shape that has.
     fn cropped(&mut self, ui: &mut Ui, a: Rect, art: &ImageSet, corner: f32, alpha: f32) {
         ui.painter().fill(a, corner, Color::white(0.08 * alpha));
-        let Some((id, born, aspect, _)) = self.art.picture(ui.ctx, &self.jobs, art, a.width().max(a.height()), self.extra.artwork) else {
+        let Some((id, born, aspect, _)) = self.art.picture(
+            ui.ctx,
+            &self.jobs,
+            art,
+            a.width().max(a.height()),
+            self.extra.artwork,
+        ) else {
             return;
         };
-        let seen = if ui.ctx.theme.reduce_motion || born == f64::NEG_INFINITY { 1. } else { ((ui.ctx.time - born) * 5.5 * motion::rate(Move::Covers)).clamp(0., 1.) as f32 };
+        let seen = if ui.ctx.theme.reduce_motion || born == f64::NEG_INFINITY {
+            1.
+        } else {
+            ((ui.ctx.time - born) * 5.5 * motion::rate(Move::Covers)).clamp(0., 1.) as f32
+        };
         if seen < 1. {
             ui.ctx.request_repaint()
         }
         let (aspect, target) = (aspect.max(0.01), a.width() / a.height().max(1.));
-        let uv = if aspect > target { rect((1. - target / aspect) * 0.5, 0., target / aspect, 1.) } else { rect(0., (1. - aspect / target) * 0.5, 1., aspect / target) };
-        ui.painter().image(a, corner, id, uv, Color::WHITE.fade(alpha * seen))
+        let uv = if aspect > target {
+            rect((1. - target / aspect) * 0.5, 0., target / aspect, 1.)
+        } else {
+            rect(0., (1. - aspect / target) * 0.5, 1., aspect / target)
+        };
+        ui.painter()
+            .image(a, corner, id, uv, Color::WHITE.fade(alpha * seen))
     }
 
     pub fn open_feed(&mut self, link: &FeedLink, title: &str, now: f64) {
@@ -258,8 +313,20 @@ impl Desk {
         }
     }
     /// Songs that arrived for the feed `uri` from `offset` on, and where the next ones begin.
-    pub fn feed_arrived(&mut self, uri: &str, offset: u64, result: Result<(Vec<Preview>, Option<u64>), &'static str>) {
-        let Some(f) = self.v.feed.as_mut().filter(|f| f.uri == uri && f.asked == Some(offset)) else { return };
+    pub fn feed_arrived(
+        &mut self,
+        uri: &str,
+        offset: u64,
+        result: Result<(Vec<Preview>, Option<u64>), &'static str>,
+    ) {
+        let Some(f) = self
+            .v
+            .feed
+            .as_mut()
+            .filter(|f| f.uri == uri && f.asked == Some(offset))
+        else {
+            return;
+        };
         f.asked = None;
         match result {
             Ok((songs, next)) => {
@@ -273,14 +340,25 @@ impl Desk {
     }
     pub fn clip_arrived(&mut self, url: String, data: Option<Vec<u8>>) {
         if let Some(f) = self.v.feed.as_mut() {
-            f.clips.insert(url, Some(Arc::new(data.unwrap_or_default())));
+            f.clips
+                .insert(url, Some(Arc::new(data.unwrap_or_default())));
         }
     }
     /// The frames of a video, if it is the one that is seen here.
     pub fn feed_movie(&mut self, uri: &str, token: u64, now: f64, frames: &mut Vec<Arc<Vec<u8>>>) {
-        if let Some(m) = self.v.feed.as_mut().map(|f| &mut f.movie).filter(|m| m.uri == uri && m.token == token && m.task.is_some()) {
+        if let Some(m) = self
+            .v
+            .feed
+            .as_mut()
+            .map(|f| &mut f.movie)
+            .filter(|m| m.uri == uri && m.token == token && m.task.is_some())
+        {
             m.task = None;
-            if frames.is_empty() { m.video_failed(now) } else { m.video_loaded(now, std::mem::take(frames)) }
+            if frames.is_empty() {
+                m.video_failed(now)
+            } else {
+                m.video_loaded(now, std::mem::take(frames))
+            }
         }
     }
 
@@ -298,10 +376,18 @@ impl Desk {
         }
         // Half a minute of sound each, so only those around are kept.
         if f.clips.len() > 12 {
-            let near: HashSet<&String> = f.songs.iter().skip(f.at.saturating_sub(3)).take(7).filter_map(|p| p.audio.as_ref()).collect();
+            let near: HashSet<&String> = f
+                .songs
+                .iter()
+                .skip(f.at.saturating_sub(3))
+                .take(7)
+                .filter_map(|p| p.audio.as_ref())
+                .collect();
             f.clips.retain(|url, _| near.contains(url))
         }
-        let Some(p) = f.preview().cloned() else { return };
+        let Some(p) = f.preview().cloned() else {
+            return;
+        };
         if f.heard.is_some_and(|n| n != f.at) {
             f.heard = None;
             self.player.send(PlayerCommand::StopClip)
@@ -309,7 +395,10 @@ impl Desk {
         if let (None, Some(Some(data))) = (f.heard, p.audio.as_ref().and_then(|u| f.clips.get(u))) {
             f.heard = Some(f.at);
             if !data.is_empty() {
-                self.player.send(PlayerCommand::PlayClip { data: data.clone(), muted: f.muted })
+                self.player.send(PlayerCommand::PlayClip {
+                    data: data.clone(),
+                    muted: f.muted,
+                })
             }
         }
         if f.movie.uri != p.track.uri {
@@ -318,14 +407,22 @@ impl Desk {
             f.movie.info = p.canvas.clone().filter(|c| c.kind.starts_with("VIDEO"))
         }
         let wanted = !ctx.software_renderer() && (!cfg!(windows) || self.extra.canvas);
-        if let (Some(info), true) = (f.movie.info.clone(), wanted && f.movie.frames.is_empty() && f.movie.task.is_none() && f.movie.video_due(ctx.time)) {
+        if let (Some(info), true) = (
+            f.movie.info.clone(),
+            wanted
+                && f.movie.frames.is_empty()
+                && f.movie.task.is_none()
+                && f.movie.video_due(ctx.time),
+        ) {
             let token = f.movie.next_token();
             f.movie.task = Some(self.jobs.movie(p.track.uri.clone(), info, token))
         }
     }
 
     pub fn feed_window(&mut self, ctx: &mut Context) {
-        let Some(mut f) = self.v.feed.take() else { return };
+        let Some(mut f) = self.v.feed.take() else {
+            return;
+        };
         let now = ctx.time;
         if !self.audio.is_on() {
             f.quiet = true
@@ -338,7 +435,13 @@ impl Desk {
         let closing = f.closing.is_some();
         let reduce = self.extra.reduce;
         let t = match f.closing {
-            _ if reduce => if closing { 0. } else { 1. },
+            _ if reduce => {
+                if closing {
+                    0.
+                } else {
+                    1.
+                }
+            }
             Some(closed) => 1. - stage::phase(now, closed, 0.26),
             None => stage::phase(now, f.opened, 0.3),
         }
@@ -352,12 +455,16 @@ impl Desk {
         let screen = ctx.screen;
         let w = (screen.width() * 0.85).min(screen.height() * 0.85 * 1.6);
         let need = w / 1.6 * SWIPE;
-        let covered = self.v.menu.is_some() || self.v.credits.is_some() || self.v.cover_view.is_some() || self.v.artist_modal.is_some();
+        let covered = self.v.menu.is_some()
+            || self.v.credits.is_some()
+            || self.v.cover_view.is_some()
+            || self.v.artist_modal.is_some();
         if !closing {
             self.feed_plays(ctx, &mut f);
             if !covered {
                 let mut step = f.pull.step(ctx.input.scroll.y, now, need);
-                step += ctx.input.take_key(Key::Down) as isize - ctx.input.take_key(Key::Up) as isize;
+                step +=
+                    ctx.input.take_key(Key::Down) as isize - ctx.input.take_key(Key::Up) as isize;
                 if step != 0 {
                     f.go(step, now)
                 }
@@ -369,81 +476,164 @@ impl Desk {
         }
 
         let light = ctx.set_negative(false);
-        let area = Rect::from_center_size(screen.center() - vec2(0., 20. * (1. - t)), vec2(w, w / 1.6));
+        let area =
+            Rect::from_center_size(screen.center() - vec2(0., 20. * (1. - t)), vec2(w, w / 1.6));
         let block = ctx.layer(Id::new("feed-scrim"), Order::Modal);
         ctx.interact(Id::new("feed-block"), screen, screen, block, Sense::Click);
-        ctx.painter(block, screen).fill(screen, 0., Color::black(0.55 * t));
+        ctx.painter(block, screen)
+            .fill(screen, 0., Color::black(0.55 * t));
         let mut close = !closing && !covered && ctx.pressed_outside(area);
         // The pictures follow the fingers, and roll on or back to the middle by themselves.
         let out = f.pull.out(now, need);
-        let edge = f.at.checked_add_signed(if out < 0. { -1 } else { 1 }).is_none_or(|n| n >= f.songs.len());
+        let edge =
+            f.at.checked_add_signed(if out < 0. { -1 } else { 1 })
+                .is_none_or(|n| n >= f.songs.len());
         let reach = SWIPE / (PLACE + BETWEEN) * if edge { 0.3 } else { 1. };
-        let tuning = if out != 0. { Tuning::new(0.1, 1.) } else { Tuning::new(0.46, 0.84) };
+        let tuning = if out != 0. {
+            Tuning::new(0.1, 1.)
+        } else {
+            Tuning::new(0.46, 0.84)
+        };
         if reduce {
             f.roll.set(f.at as f32)
-        } else if f.roll.step(f.at as f32 + out * reach, ctx.tuning(tuning), ctx.dt) || f.pull.held(now) {
+        } else if f
+            .roll
+            .step(f.at as f32 + out * reach, ctx.tuning(tuning), ctx.dt)
+            || f.pull.held(now)
+        {
             ctx.request_repaint()
         }
         let roll = f.roll.value;
         let ground = |d: &Self, n: usize| {
-            let hex = f.songs.get(n).and_then(|p| p.track.color.or_else(|| d.art.color(&p.track.art))).unwrap_or(0x3a3a3c);
+            let hex = f
+                .songs
+                .get(n)
+                .and_then(|p| p.track.color.or_else(|| d.art.color(&p.track.art)))
+                .unwrap_or(0x3a3a3c);
             let (hue, sat, value) = Color::hex(hex).to_hsv();
             Color::from_hsv(hue, sat.min(0.75), value.clamp(0.22, 0.42))
         };
         let last = f.songs.len().saturating_sub(1);
         let low = (roll.max(0.) as usize).min(last);
-        let glow = ground(self, low).lerp(ground(self, (low + 1).min(last)), (roll - low as f32).clamp(0., 1.));
+        let glow = ground(self, low).lerp(
+            ground(self, (low + 1).min(last)),
+            (roll - low as f32).clamp(0., 1.),
+        );
         ctx.clear_focus_list();
-        Panel::new(("feed", f.opened.to_bits()), area).presence(t).order(Order::Popup).padding(0.).corner(SHEET_CORNER).show(ctx, |ui| {
-            ui.opacity = t;
-            let full = ui.available();
-            ui.mask = ui.painter().add_mask(full, SHEET_CORNER, false, Feather::default());
-            ui.clip = full;
-            ui.painter().fill(full, 0., Color::hex(0x0c0c0e));
-            ui.painter().gradient(full, 0., glow.fade(0.12), glow, vec2(1., 0.));
-            if f.songs.is_empty() {
-                if f.asked.is_some() {
-                    spinner(ui, full.center(), t)
+        Panel::new(("feed", f.opened.to_bits()), area)
+            .presence(t)
+            .order(Order::Popup)
+            .padding(0.)
+            .corner(SHEET_CORNER)
+            .show(ctx, |ui| {
+                ui.opacity = t;
+                let full = ui.available();
+                ui.mask = ui
+                    .painter()
+                    .add_mask(full, SHEET_CORNER, false, Feather::default());
+                ui.clip = full;
+                ui.painter().fill(full, 0., Color::hex(0x0c0c0e));
+                ui.painter()
+                    .gradient(full, 0., glow.fade(0.12), glow, vec2(1., 0.));
+                if f.songs.is_empty() {
+                    if f.asked.is_some() {
+                        spinner(ui, full.center(), t)
+                    } else {
+                        let a =
+                            Rect::from_center_size(full.center(), vec2(full.width() - 80., 226.));
+                        let again = ui.in_rect("none", a, |ui| match f.error {
+                            Some(why) => state(
+                                ui,
+                                Icon::WifiOff,
+                                tr("Couldn’t open this page"),
+                                why,
+                                Some((tr("Try again"), Icon::Refresh)),
+                            ),
+                            None => state(ui, Icon::Music, tr("Nothing here"), "", None),
+                        });
+                        if again {
+                            (f.error, f.asked) = (None, Some(0));
+                            self.jobs.feed(f.uri.clone(), 0, Vec::new())
+                        }
+                    }
                 } else {
-                    let a = Rect::from_center_size(full.center(), vec2(full.width() - 80., 226.));
-                    let again = ui.in_rect("none", a, |ui| match f.error {
-                        Some(why) => state(ui, Icon::WifiOff, tr("Couldn’t open this page"), why, Some((tr("Try again"), Icon::Refresh))),
-                        None => state(ui, Icon::Music, tr("Nothing here"), "", None),
-                    });
-                    if again {
-                        (f.error, f.asked) = (None, Some(0));
-                        self.jobs.feed(f.uri.clone(), 0, Vec::new())
+                    for n in low.saturating_sub(1)..=(low + 2).min(last) {
+                        self.feed_picture(ui, &mut f, n, full)
+                    }
+                    close |= self.feed_words(ui, &mut f, full);
+                    self.feed_tools(ui, &f, full)
+                }
+                text(
+                    ui,
+                    sub(full, PAD, 16., full.width() * 0.45, 28.),
+                    &f.title,
+                    14.5,
+                    Weight::Semibold,
+                    WHITE,
+                );
+                let y = full.top() + 30.;
+                if !f.songs.is_empty() {
+                    let (i, label) = if f.muted {
+                        (Icon::VolumeX, tr("Unmute  ·  M"))
+                    } else {
+                        (Icon::Volume, tr("Mute  ·  M"))
+                    };
+                    if apple::glyph(
+                        ui,
+                        "mute",
+                        vec2(full.right() - PAD - 84., y),
+                        20.,
+                        i,
+                        label,
+                        0.85,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        f.muted = !f.muted;
+                        self.player.send(PlayerCommand::MuteClip(f.muted))
+                    }
+                    let heard = !f.muted && self.player_clip().is_some();
+                    bars_in(
+                        ui,
+                        vec2(full.right() - PAD - 43., y),
+                        17.,
+                        heard,
+                        Color::white(if heard { 0.95 } else { 0.5 }),
+                    );
+                    for (key, i, up, label, step) in [
+                        (
+                            "before",
+                            Icon::ChevronUp,
+                            42.,
+                            tr("Previous track"),
+                            -1isize,
+                        ),
+                        ("after", Icon::ChevronDown, 0., tr("Next track"), 1),
+                    ] {
+                        let there =
+                            f.at.checked_add_signed(step)
+                                .is_some_and(|n| n < f.songs.len());
+                        let at = vec2(full.right() - PAD, full.bottom() - PAD - up);
+                        if !there {
+                            ui.painter().icon(at, 20., i, Color::white(0.25))
+                        } else if apple::glyph(ui, key, at, 20., i, label, 0.85, false).clicked() {
+                            f.go(step, now)
+                        }
                     }
                 }
-            } else {
-                for n in low.saturating_sub(1)..=(low + 2).min(last) {
-                    self.feed_picture(ui, &mut f, n, full)
-                }
-                close |= self.feed_words(ui, &mut f, full);
-                self.feed_tools(ui, &f, full)
-            }
-            text(ui, sub(full, PAD, 16., full.width() * 0.45, 28.), &f.title, 14.5, Weight::Semibold, WHITE);
-            let y = full.top() + 30.;
-            if !f.songs.is_empty() {
-                let (i, label) = if f.muted { (Icon::VolumeX, tr("Unmute  ·  M")) } else { (Icon::Volume, tr("Mute  ·  M")) };
-                if apple::glyph(ui, "mute", vec2(full.right() - PAD - 84., y), 20., i, label, 0.85, false).clicked() {
-                    f.muted = !f.muted;
-                    self.player.send(PlayerCommand::MuteClip(f.muted))
-                }
-                let heard = !f.muted && self.player_clip().is_some();
-                bars_in(ui, vec2(full.right() - PAD - 43., y), 17., heard, Color::white(if heard { 0.95 } else { 0.5 }));
-                for (key, i, up, label, step) in [("before", Icon::ChevronUp, 42., tr("Previous track"), -1isize), ("after", Icon::ChevronDown, 0., tr("Next track"), 1)] {
-                    let there = f.at.checked_add_signed(step).is_some_and(|n| n < f.songs.len());
-                    let at = vec2(full.right() - PAD, full.bottom() - PAD - up);
-                    if !there {
-                        ui.painter().icon(at, 20., i, Color::white(0.25))
-                    } else if apple::glyph(ui, key, at, 20., i, label, 0.85, false).clicked() {
-                        f.go(step, now)
-                    }
-                }
-            }
-            close |= apple::glyph(ui, "close", vec2(full.right() - PAD, y), 17., Icon::Close, tr("Close"), 0.9, false).clicked()
-        });
+                close |= apple::glyph(
+                    ui,
+                    "close",
+                    vec2(full.right() - PAD, y),
+                    17.,
+                    Icon::Close,
+                    tr("Close"),
+                    0.9,
+                    false,
+                )
+                .clicked()
+            });
         ctx.set_negative(light);
         if close {
             self.end_feed(&mut f, now, true)
@@ -453,7 +643,9 @@ impl Desk {
 
     /// The picture of a song: the video, a still of it, or the cover.
     fn feed_picture(&mut self, ui: &mut Ui, f: &mut Feed, n: usize, a: Rect) {
-        let Some(p) = f.songs.get(n).cloned() else { return };
+        let Some(p) = f.songs.get(n).cloned() else {
+            return;
+        };
         let video = n == f.at && !f.movie.frames.is_empty();
         let tall = video || !p.still.sources.is_empty();
         let d = n as f32 - f.roll.value;
@@ -467,7 +659,12 @@ impl Desk {
             let playing = !f.muted && self.player_clip().is_some();
             waves(ui, b, playing, ((near - 0.7) / 0.3).clamp(0., 1.))
         }
-        ui.painter().shadow(b.translate(vec2(0., 4.)), 12., 30., Color::black(0.5 * near));
+        ui.painter().shadow(
+            b.translate(vec2(0., 4.)),
+            12.,
+            30.,
+            Color::black(0.5 * near),
+        );
         if video {
             f.movie.draw(ui, b, 12., true)
         } else {
@@ -479,10 +676,17 @@ impl Desk {
     /// Everything to the left of the pictures. When another song comes only its title goes up and fades, and
     /// what else is not the same. Returns whether something was opened that takes the place of the window.
     fn feed_words(&mut self, ui: &mut Ui, f: &mut Feed, a: Rect) -> bool {
-        let (Some(p), Some(old)) = (f.songs.get(f.at).cloned(), f.songs.get(f.from).cloned()) else { return false };
+        let (Some(p), Some(old)) = (f.songs.get(f.at).cloned(), f.songs.get(f.from).cloned())
+        else {
+            return false;
+        };
         let now = ui.ctx.time;
         // From 0, when the other song was picked, to 1.
-        let x = if self.extra.reduce { 1. } else { ((now - f.moved) / 0.32).clamp(0., 1.) as f32 };
+        let x = if self.extra.reduce {
+            1.
+        } else {
+            ((now - f.moved) / 0.32).clamp(0., 1.) as f32
+        };
         if x < 1. {
             ui.ctx.request_repaint()
         }
@@ -503,21 +707,41 @@ impl Desk {
 
         // The title stands on the line of the artist, with room for two lines, so that one does not move the other.
         let title = clamp(ui, &p.track.title, size, Weight::Bold, room, 3);
-        let two = ui.layout_text("A\nA", &TextStyle::new(size).weight(Weight::Bold)).size.y;
-        let high = ui.ctx.animate(ui.make_id("title-high"), title.size.y.max(two), Tuning::SMOOTH);
+        let two = ui
+            .layout_text("A\nA", &TextStyle::new(size).weight(Weight::Bold))
+            .size
+            .y;
+        let high = ui.ctx.animate(
+            ui.make_id("title-high"),
+            title.size.y.max(two),
+            Tuning::SMOOTH,
+        );
         let base = a.center().y - (high + 6. + 22. + 18. + thumb) * 0.5 + high;
         let base = (base * ui.ctx.pixels_per_point).round() / ui.ctx.pixels_per_point;
         let shown = ui.opacity;
         if x < 1. {
             let was = clamp(ui, &old.track.title, size, Weight::Bold, room, 3);
             ui.opacity = shown * gone;
-            ui.painter().text(vec2(left_edge, base - was.size.y + up * size * 1.1 * x), &was, WHITE);
+            ui.painter().text(
+                vec2(left_edge, base - was.size.y + up * size * 1.1 * x),
+                &was,
+                WHITE,
+            );
             ui.opacity = shown
         }
-        let b = rect(left_edge, base - title.size.y, title.size.x.min(room), title.size.y);
+        let b = rect(
+            left_edge,
+            base - title.size.y,
+            title.size.x.min(room),
+            title.size.y,
+        );
         let (r, hover) = hit(ui, "title", b, &p.track.title);
         ui.opacity = shown * seen;
-        ui.painter().text(b.min - vec2(0., up * size * 0.6 * (1. - x)), &title, Color::white(lerp(1., 0.8, hover)));
+        ui.painter().text(
+            b.min - vec2(0., up * size * 0.6 * (1. - x)),
+            &title,
+            Color::white(lerp(1., 0.8, hover)),
+        );
         ui.opacity = shown;
         if let (true, Some(album)) = (r.clicked(), &p.track.album) {
             left = true;
@@ -526,7 +750,8 @@ impl Desk {
 
         // Who made it.
         let y = base + 6.;
-        let same = p.track.explicit == old.track.explicit && p.track.artist_names == old.track.artist_names;
+        let same = p.track.explicit == old.track.explicit
+            && p.track.artist_names == old.track.artist_names;
         let mut by = |ui: &mut Ui, t: &Track, dy: f32, live: bool| {
             let mut x = left_edge;
             if t.explicit {
@@ -535,8 +760,19 @@ impl Desk {
                 center(ui, e, "E", 10., Weight::Bold, Color::hex(0x101012));
                 x += 23.
             }
-            let (enabled, id) = (std::mem::replace(&mut ui.enabled, live), ui.make_id(("artists", live)));
-            self.artist_line_in(ui, id, rect(x, y + dy, left_edge + room - x, 22.), t, 15., Weight::Medium, WHITE);
+            let (enabled, id) = (
+                std::mem::replace(&mut ui.enabled, live),
+                ui.make_id(("artists", live)),
+            );
+            self.artist_line_in(
+                ui,
+                id,
+                rect(x, y + dy, left_edge + room - x, 22.),
+                t,
+                15.,
+                Weight::Medium,
+                WHITE,
+            );
             ui.enabled = enabled
         };
         if !same && x < 1. {
@@ -544,13 +780,21 @@ impl Desk {
             by(ui, &old.track, up * 11. * x, false)
         }
         ui.opacity = shown * if same { 1. } else { seen };
-        by(ui, &p.track, if same { 0. } else { -up * 11. * (1. - x) }, true);
+        by(
+            ui,
+            &p.track,
+            if same { 0. } else { -up * 11. * (1. - x) },
+            true,
+        );
         ui.opacity = shown;
 
         // The cover, where the picture is that of a video, and how far the preview is.
         let y = y + 22. + 18.;
         let small = |p: &Preview| !p.still.sources.is_empty();
-        let beside = ui.ctx.animate_bool(ui.make_id("beside"), small(&p), Tuning::SMOOTH).clamp(0., 1.);
+        let beside = ui
+            .ctx
+            .animate_bool(ui.make_id("beside"), small(&p), Tuning::SMOOTH)
+            .clamp(0., 1.);
         for (p, k) in [(&old, gone), (&p, seen)] {
             if small(p) && k > 0. {
                 ui.opacity = shown * k;
@@ -559,14 +803,24 @@ impl Desk {
         }
         ui.opacity = shown;
         let from = left_edge + (thumb + 14.) * beside;
-        let line = rect(from, y + lerp(2., thumb * 0.5, beside) - 2., (room - (from - left_edge)).min(318. - (from - left_edge)), 4.);
+        let line = rect(
+            from,
+            y + lerp(2., thumb * 0.5, beside) - 2.,
+            (room - (from - left_edge)).min(318. - (from - left_edge)),
+            4.,
+        );
         if p.audio.is_some() {
             ui.painter().fill(line, Corner::Capsule, Color::white(0.22));
             if let Some(share) = share {
                 ui.ctx.request_repaint_after(Duration::from_millis(100));
                 // As a part of the whole line, so that both ends keep its shape.
                 let clip = ui.clip;
-                ui.clip = clip.intersect(rect(line.left(), line.top(), line.width() * share, line.height()));
+                ui.clip = clip.intersect(rect(
+                    line.left(),
+                    line.top(),
+                    line.width() * share,
+                    line.height(),
+                ));
                 ui.painter().fill(line, Corner::Capsule, Color::white(0.95));
                 ui.clip = clip
             }
@@ -574,7 +828,10 @@ impl Desk {
 
         // The artist at the bottom, with the genres below.
         let foot = a.bottom() - PAD + 16.;
-        let tags = ui.ctx.animate_bool(ui.make_id("tags"), !p.tags.is_empty(), Tuning::SMOOTH).clamp(0., 1.);
+        let tags = ui
+            .ctx
+            .animate_bool(ui.make_id("tags"), !p.tags.is_empty(), Tuning::SMOOTH)
+            .clamp(0., 1.);
         let y = foot - 16. - (TAGS + 14.) * tags;
         let lead = |p: &Preview| p.lead.as_ref().map(|l| l.artist.uri.clone());
         if lead(&old) == lead(&p) || x >= 1. {
@@ -582,7 +839,9 @@ impl Desk {
         } else {
             ui.opacity = shown * gone;
             let enabled = std::mem::replace(&mut ui.enabled, false);
-            ui.in_rect("lead-gone", a, |ui| self.feed_lead(ui, &old, y, left_edge, whole));
+            ui.in_rect("lead-gone", a, |ui| {
+                self.feed_lead(ui, &old, y, left_edge, whole)
+            });
             ui.enabled = enabled;
             ui.opacity = shown * seen;
             left |= self.feed_lead(ui, &p, y, left_edge, whole)
@@ -614,23 +873,53 @@ impl Desk {
         let face = rect(x, y - 16., 32., 32.);
         self.cropped(ui, face, &lead.art, 16., 1.);
         let x = face.right() + 12.;
-        let name = ui.ctx.measure(&lead.artist.name, 14., Weight::Semibold).x.min(room * 0.45) + 1.;
-        let left = link_text_ex(ui, "lead", rect(x, y - 11., name, 22.), &lead.artist.name, 14., Weight::Semibold, WHITE).0;
+        let name = ui
+            .ctx
+            .measure(&lead.artist.name, 14., Weight::Semibold)
+            .x
+            .min(room * 0.45)
+            + 1.;
+        let left = link_text_ex(
+            ui,
+            "lead",
+            rect(x, y - 11., name, 22.),
+            &lead.artist.name,
+            14.,
+            Weight::Semibold,
+            WHITE,
+        )
+        .0;
         if left {
             self.open(ui.ctx, &lead.artist.uri)
         }
         let mut x = x + name + 12.;
         if let Some(count) = lead.listeners.filter(|n| *n > 0) {
-            let count = tf("{count} monthly listeners", &[("count", &format_count(count))]);
+            let count = tf(
+                "{count} monthly listeners",
+                &[("count", &format_count(count))],
+            );
             let wide = ui.ctx.measure(&count, 12.5, Weight::Regular).x + 1.;
             if x + wide + 110. < end {
-                text(ui, rect(x, y - 11., wide, 22.), &count, 12.5, Weight::Regular, Color::white(0.7));
+                text(
+                    ui,
+                    rect(x, y - 11., wide, 22.),
+                    &count,
+                    12.5,
+                    Weight::Regular,
+                    Color::white(0.7),
+                );
                 x += wide + 14.
             }
         }
         let on = self.saved(&lead.artist.uri);
         if x + 60. < end && follow(ui, x, y, on) {
-            let item = LibraryItem { name: lead.artist.name.clone(), uri: lead.artist.uri.clone(), kind: LibraryKind::Artist, art: lead.art.clone(), ..Default::default() };
+            let item = LibraryItem {
+                name: lead.artist.name.clone(),
+                uri: lead.artist.uri.clone(),
+                kind: LibraryKind::Artist,
+                art: lead.art.clone(),
+                ..Default::default()
+            };
             self.change(ui.ctx, Change::Save(item, !on))
         }
         left
@@ -644,22 +933,64 @@ impl Desk {
         (f.uri, f.title) = (tag.uri.clone(), format!("#{}", tag.title));
         f.songs.clear();
         (f.next, f.asked, f.error, f.heard) = (None, Some(0), None, None);
-        (f.at, f.from, f.moved, f.roll, f.pull) = (0, 0, f64::NEG_INFINITY, Spring::new(0.), Pull::default())
+        (f.at, f.from, f.moved, f.roll, f.pull) =
+            (0, 0, f64::NEG_INFINITY, Spring::new(0.), Pull::default())
     }
     /// What can be done with the song in the middle.
     fn feed_tools(&mut self, ui: &mut Ui, f: &Feed, a: Rect) {
-        let Some(t) = f.preview().map(|p| p.track.clone()) else { return };
+        let Some(t) = f.preview().map(|p| p.track.clone()) else {
+            return;
+        };
         let at = |n: f32| vec2(a.right() - PAD, a.center().y + (n - 1.5) * 46.);
-        if apple::glyph(ui, "more", at(0.), 21., Icon::Ellipsis, tr("More options"), 0.85, false).clicked() {
+        if apple::glyph(
+            ui,
+            "more",
+            at(0.),
+            21.,
+            Icon::Ellipsis,
+            tr("More options"),
+            0.85,
+            false,
+        )
+        .clicked()
+        {
             self.popup(ui.ctx, Menu::Short(Box::new(t.clone()), None))
         }
         let b = Rect::from_center_size(at(1.), Vec2::splat(30.));
-        if apple::glyph(ui, "share", at(1.), 21., Icon::Share, tr("Share"), 0.85, false).clicked() {
-            self.v.share = Some(chrome::Share { uri: t.uri.clone(), name: t.title.clone(), art: t.art.clone(), from: b })
+        if apple::glyph(
+            ui,
+            "share",
+            at(1.),
+            21.,
+            Icon::Share,
+            tr("Share"),
+            0.85,
+            false,
+        )
+        .clicked()
+        {
+            self.v.share = Some(chrome::Share {
+                uri: t.uri.clone(),
+                name: t.title.clone(),
+                art: t.art.clone(),
+                from: b,
+            })
         }
-        if apple::glyph(ui, "queue", at(2.), 21., Icon::Queue, tr("Add to queue"), 0.85, false).clicked() {
+        if apple::glyph(
+            ui,
+            "queue",
+            at(2.),
+            21.,
+            Icon::Queue,
+            tr("Add to queue"),
+            0.85,
+            false,
+        )
+        .clicked()
+        {
             if self.track_blocked(&t) {
-                ui.ctx.toast(Some(Icon::Warning), tr("This artist is blocked."))
+                ui.ctx
+                    .toast(Some(Icon::Warning), tr("This artist is blocked."))
             } else {
                 self.queue_track_active(&t, false);
                 ui.ctx.toast(Some(Icon::Queue), tr("Added to queue"))
@@ -693,15 +1024,24 @@ mod tests {
         const NEED: f32 = 170.;
         let mut s = Pull::default();
         // Fast at first, then it runs out for a second.
-        let steps: Vec<isize> = (0..60).map(|n| s.step(-40. * 0.93f32.powi(n), 1. + n as f64 / 60., NEED)).collect();
+        let steps: Vec<isize> = (0..60)
+            .map(|n| s.step(-40. * 0.93f32.powi(n), 1. + n as f64 / 60., NEED))
+            .collect();
         assert_eq!((steps.iter().sum::<isize>(), steps[0]), (1, 0));
         // The next one goes the other way.
-        let back: isize = (0..20).map(|n| s.step(12., 3. + n as f64 / 60., NEED)).sum();
+        let back: isize = (0..20)
+            .map(|n| s.step(12., 3. + n as f64 / 60., NEED))
+            .sum();
         assert_eq!(back, -1);
         // A small one only pulls at the picture, which goes back once it is over.
-        let little: isize = (0..10).map(|n| s.step(-8., 5. + n as f64 / 60., NEED)).sum();
+        let little: isize = (0..10)
+            .map(|n| s.step(-8., 5. + n as f64 / 60., NEED))
+            .sum();
         let (held, over) = (s.out(5.16, NEED), s.out(5.5, NEED));
-        assert!(little == 0 && held > 0.2 && held < 80. / NEED && over == 0., "{little} {held} {over}");
+        assert!(
+            little == 0 && held > 0.2 && held < 80. / NEED && over == 0.,
+            "{little} {held} {over}"
+        );
         // A wheel with steps needs only one of them.
         assert_eq!((s.step(-56., 7., NEED), s.step(-56., 7.05, NEED)), (1, 0));
     }
@@ -717,7 +1057,10 @@ mod tests {
             for k in 0..=20 {
                 let d = k as f32 / 20.;
                 let ((a, s), (b, t)) = (place(-d, one, h), place(1. - d, two, h));
-                assert!(b - t.y * 0.5 - (a + s.y * 0.5) >= h * BETWEEN - 0.01, "{one} {two} {d}")
+                assert!(
+                    b - t.y * 0.5 - (a + s.y * 0.5) >= h * BETWEEN - 0.01,
+                    "{one} {two} {d}"
+                )
             }
         }
     }

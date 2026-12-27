@@ -126,7 +126,9 @@ impl Desk {
                 .is_some_and(|p| p.chars().count() > 500 || p.chars().any(char::is_control))
             {
                 self.dj.origin = None;
-                self.dj.thread.note(ctx.time, tr("Enter a request of up to 500 characters."));
+                self.dj
+                    .thread
+                    .note(ctx.time, tr("Enter a request of up to 500 characters."));
                 return;
             }
             let shown = match prompt.as_deref() {
@@ -443,7 +445,9 @@ impl Desk {
                     .get(index)
                     .is_some_and(|u| u.track.narration.is_some());
                 let from = self.dj.origin.take();
-                self.dj.thread.ask(ctx.time, tr(PICK), from, voice.then_some(true));
+                self.dj
+                    .thread
+                    .ask(ctx.time, tr(PICK), from, voice.then_some(true));
                 if !voice {
                     self.dj.thread.answer(ctx.time, tr("Your set is ready."));
                 }

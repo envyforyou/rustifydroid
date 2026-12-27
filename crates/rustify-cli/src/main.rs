@@ -1,4 +1,4 @@
-﻿use rustify_audio::{decode_audio, DecodedAudio};
+use rustify_audio::{decode_audio, DecodedAudio};
 use rustify_core::playplay::PlayPlayEngine;
 use rustify_core::{ApiClient, AuthSession, Pathfinder, SpClient};
 use rustify_proto::graphql;
@@ -52,9 +52,8 @@ fn play_ogg_bytes(data: &[u8], seconds: f64) -> Result<(), std::io::Error> {
         audio.frames(),
         audio.duration_ms()
     );
-    let player =
-        rustify_audio::Player::play(&audio.samples, audio.sample_rate, audio.channels)
-            .map_err(std::io::Error::other)?;
+    let player = rustify_audio::Player::play(&audio.samples, audio.sample_rate, audio.channels)
+        .map_err(std::io::Error::other)?;
     if seconds > 0.0 {
         std::thread::sleep(std::time::Duration::from_secs_f64(seconds));
         println!(
@@ -204,8 +203,7 @@ async fn main() {
                 match rustify_core::login::refresh_stored_session().await {
                     Ok(info) => println!(
                         "refresh_stored: ok expires_in={} rotated={} (persisted)",
-                        info.expires_in,
-                        info.rotated
+                        info.expires_in, info.rotated
                     ),
                     Err(e) => println!("refresh_stored: error {e}"),
                 }
@@ -323,7 +321,13 @@ async fn main() {
                     l.is_rtl
                 );
                 for line in &l.lines {
-                    let last = line.syllables.last().map_or(String::new(), |s| format!(" ({} words, last at {}ms)", line.syllables.len(), s.start_ms));
+                    let last = line.syllables.last().map_or(String::new(), |s| {
+                        format!(
+                            " ({} words, last at {}ms)",
+                            line.syllables.len(),
+                            s.start_ms
+                        )
+                    });
                     println!("  {}ms: {}{last}", line.start_ms, line.words);
                 }
                 Ok(())
@@ -335,11 +339,24 @@ async fn main() {
             let uri = args.get(1).cloned().unwrap_or_else(|| usage());
             let sp = SpClient::new(api.clone());
             let result: Result<(), rustify_core::SpotifyError> = async {
-                println!("tempo: {:?}", sp.tempos(std::slice::from_ref(&uri)).await?.get(&uri));
+                println!(
+                    "tempo: {:?}",
+                    sp.tempos(std::slice::from_ref(&uri)).await?.get(&uri)
+                );
                 let grid = sp.grid(&uri).await?;
                 let bars: Vec<_> = grid.beats.iter().filter(|b| b.1).map(|b| b.0).collect();
-                println!("beats: {} in {} bars, which begin at {:?} ms ... {:?} ms", grid.beats.len(), bars.len(), &bars[..bars.len().min(4)], bars.last());
-                println!("waveform: {} steps, loudest {:?}", grid.wave.len(), grid.wave.iter().flatten().max());
+                println!(
+                    "beats: {} in {} bars, which begin at {:?} ms ... {:?} ms",
+                    grid.beats.len(),
+                    bars.len(),
+                    &bars[..bars.len().min(4)],
+                    bars.last()
+                );
+                println!(
+                    "waveform: {} steps, loudest {:?}",
+                    grid.wave.len(),
+                    grid.wave.iter().flatten().max()
+                );
                 Ok(())
             }
             .await;
@@ -447,8 +464,14 @@ async fn main() {
                 .iter()
                 .map(|path| {
                     let full = std::path::absolute(path).unwrap_or_else(|_| path.into());
-                    let up = full.components().any(|c| c == std::path::Component::ParentDir);
-                    if up { full.canonicalize().unwrap_or(full) } else { full }
+                    let up = full
+                        .components()
+                        .any(|c| c == std::path::Component::ParentDir);
+                    if up {
+                        full.canonicalize().unwrap_or(full)
+                    } else {
+                        full
+                    }
                 })
                 .collect();
             if folders.is_empty() {
@@ -472,10 +495,7 @@ async fn main() {
                 for f in files.iter().take(5) {
                     println!(
                         "  {} — {} ({} ms) [{}]",
-                        f.artist,
-                        f.title,
-                        f.duration_ms,
-                        f.uri
+                        f.artist, f.title, f.duration_ms, f.uri
                     );
                 }
                 Ok(())
@@ -488,10 +508,7 @@ async fn main() {
             for f in files.iter().take(20) {
                 println!(
                     "  {} — {} ({} ms) [{}]",
-                    f.artist,
-                    f.title,
-                    f.duration_ms,
-                    f.uri
+                    f.artist, f.title, f.duration_ms, f.uri
                 );
             }
             return;
@@ -520,9 +537,13 @@ async fn main() {
             let pf = Pathfinder::new(api.clone());
             let result: Result<(), rustify_core::SpotifyError> = async {
                 let duration_hint = if uri.starts_with("spotify:episode:") {
-                    rustify_core::podcast::load_episode(&pf, uri).await?.duration_ms
+                    rustify_core::podcast::load_episode(&pf, uri)
+                        .await?
+                        .duration_ms
                 } else if uri.starts_with("spotify:track:") {
-                    rustify_core::catalog::load_track(&pf, uri).await?.duration_ms
+                    rustify_core::catalog::load_track(&pf, uri)
+                        .await?
+                        .duration_ms
                 } else {
                     0
                 };
@@ -727,13 +748,8 @@ async fn main() {
                 _ => rustify_core::actions::PlaylistPosition::Bottom,
             };
             let result: Result<(), rustify_core::SpotifyError> = async {
-                rustify_core::actions::move_playlist_items(
-                    &api,
-                    playlist,
-                    &[uid.to_string()],
-                    pos,
-                )
-                .await?;
+                rustify_core::actions::move_playlist_items(&api, playlist, &[uid.to_string()], pos)
+                    .await?;
                 println!("moved uid in {}", playlist);
                 Ok(())
             }
@@ -799,7 +815,8 @@ async fn main() {
                 usage();
             }
             let result: Result<(), rustify_core::SpotifyError> = async {
-                for (u, following) in rustify_core::actions::is_following_users(&api, &uris).await? {
+                for (u, following) in rustify_core::actions::is_following_users(&api, &uris).await?
+                {
                     println!("{} following={}", u, following);
                 }
                 Ok(())
@@ -922,20 +939,14 @@ async fn main() {
         }
         "play" => {
             let uri = args.get(1).map(String::as_str).unwrap_or_else(|| usage());
-            let seconds: f64 = args
-                .get(2)
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(0.0);
+            let seconds: f64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0.0);
             let sp = SpClient::new(api);
             let result: Result<(), rustify_core::SpotifyError> = async {
                 let (format, data) = fetch_decrypted_ogg(&sp, uri).await?;
                 eprintln!("fetched+decrypted format={} bytes={}", format, data.len());
                 if data.len() > 40 * 1024 * 1024 {
-                    let player = rustify_audio::Player::play_stream(
-                        std::sync::Arc::new(data),
-                        0,
-                    )
-                    .map_err(std::io::Error::other)?;
+                    let player = rustify_audio::Player::play_stream(std::sync::Arc::new(data), 0)
+                        .map_err(std::io::Error::other)?;
                     if seconds > 0.0 {
                         std::thread::sleep(std::time::Duration::from_secs_f64(seconds));
                         println!(
@@ -960,10 +971,7 @@ async fn main() {
         }
         "play-file" => {
             let path = args.get(1).map(String::as_str).unwrap_or_else(|| usage());
-            let seconds: f64 = args
-                .get(2)
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(0.0);
+            let seconds: f64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0.0);
             let result: Result<(), rustify_core::SpotifyError> = (|| {
                 let data = std::fs::read(path)?;
                 play_ogg_bytes(&data, seconds)?;
@@ -977,8 +985,12 @@ async fn main() {
             let result: Result<(), rustify_core::SpotifyError> = async {
                 let s = rustify_core::catalog::load_search(&pf, query).await?;
                 let top = match &s.top {
-                    Some(rustify_core::catalog::TopResult::Card(c)) => format!("{}: {}", "Entity", c.title),
-                    Some(rustify_core::catalog::TopResult::Track(t)) => format!("Track: {}", t.title),
+                    Some(rustify_core::catalog::TopResult::Card(c)) => {
+                        format!("{}: {}", "Entity", c.title)
+                    }
+                    Some(rustify_core::catalog::TopResult::Track(t)) => {
+                        format!("Track: {}", t.title)
+                    }
                     None => "none".into(),
                 };
                 println!(

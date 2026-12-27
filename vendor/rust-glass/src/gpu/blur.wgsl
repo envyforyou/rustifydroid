@@ -35,15 +35,18 @@ fn fs(in: VOut) -> @location(0) vec4f {
 // The picture of the bed as it is, see `Bed` in the renderer.
 @fragment
 fn copy(in: VOut) -> @location(0) vec4f {
-    return textureLoad(src, vec2i(in.pos.xy), 0);
+    let dims = vec2f(textureDimensions(src));
+    let uv = (floor(in.pos.xy) + vec2f(0.5)) / dims;
+    return textureSampleLevel(src, s, uv, 0.0);
 }
 
 // Copy to the swapchain with a dither from 10 to 8 bits. The window corners
 // are rounded by `corner` pixels, in premultiplied alpha.
 @fragment
 fn present(in: VOut) -> @location(0) vec4f {
-    let p = in.pos.xy + vec2f(in.x_off, 0.0);
-    let c = textureLoad(src, vec2i(p), 0);
+    let p = floor(in.pos.xy + vec2f(in.x_off, 0.0));
+    let dims = vec2f(textureDimensions(src));
+    let c = textureSampleLevel(src, s, (p + vec2f(0.5)) / dims, 0.0);
     let n = fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))) - 0.5;
     let color = vec4f(c.rgb + n / 255.0, c.a);
     if (in.corner <= 0.0) {

@@ -58,12 +58,18 @@ pub(crate) fn link(v: &Value) -> Option<FeedLink> {
         return None;
     }
     let picture = entry.pointer("/thumbnailImage/data");
-    let url = picture.and_then(|p| p.get("imageId")).and_then(Value::as_str).filter(|u| u.starts_with("https://"));
+    let url = picture
+        .and_then(|p| p.get("imageId"))
+        .and_then(Value::as_str)
+        .filter(|u| u.starts_with("https://"));
     let art = match url {
         Some(url) => image_set_from_sources(&json!([{ "url": url }])),
         None => picture.map(image_set_from_sources).unwrap_or_default(),
     };
-    Some(FeedLink { uri: uri.into(), art })
+    Some(FeedLink {
+        uri: uri.into(),
+        art,
+    })
 }
 
 fn preview(track: &Value) -> Option<Preview> {
@@ -71,44 +77,92 @@ fn preview(track: &Value) -> Option<Preview> {
     if !song.uri.starts_with("spotify:track:") {
         return None;
     }
-    let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
-    let clips = track.pointer("/previews/audioPreviews/items").and_then(Value::as_array);
+    let text = |v: &Value, key: &str| {
+        v.get(key)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
+    let clips = track
+        .pointer("/previews/audioPreviews/items")
+        .and_then(Value::as_array);
     let canvas = track.get("canvas").filter(|c| c.is_object());
-    let lead = track.pointer("/artists/items/0").zip(song.artists.first()).map(|(v, artist)| FeedArtist {
-        artist: artist.clone(),
-        art: v.pointer("/visuals/avatarImage").map(image_set_from_sources).unwrap_or_default(),
-        listeners: v.pointer("/stats/monthlyListeners").and_then(Value::as_u64),
-    });
-    let tags = track.get("discoveryFeedHashtags").and_then(Value::as_array).into_iter().flatten();
+    let lead = track
+        .pointer("/artists/items/0")
+        .zip(song.artists.first())
+        .map(|(v, artist)| FeedArtist {
+            artist: artist.clone(),
+            art: v
+                .pointer("/visuals/avatarImage")
+                .map(image_set_from_sources)
+                .unwrap_or_default(),
+            listeners: v.pointer("/stats/monthlyListeners").and_then(Value::as_u64),
+        });
+    let tags = track
+        .get("discoveryFeedHashtags")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
     Some(Preview {
-        tags: tags.filter_map(|t| Some(FeedTag { title: text(t, "title")?, uri: text(t, "uri").filter(|u| u.starts_with(TAG))? })).collect(),
+        tags: tags
+            .filter_map(|t| {
+                Some(FeedTag {
+                    title: text(t, "title")?,
+                    uri: text(t, "uri").filter(|u| u.starts_with(TAG))?,
+                })
+            })
+            .collect(),
         audio: clips.into_iter().flatten().find_map(|c| text(c, "url")),
-        still: canvas.and_then(|c| c.get("thumbnail")).map(image_set_from_sources).unwrap_or_default(),
-        canvas: canvas.filter(|c| text(c, "url").is_some()).map(|c| CanvasInfo {
-            uri: text(c, "uri").unwrap_or_default(),
-            kind: text(c, "type").unwrap_or_default(),
-            file_id: text(c, "fileId"),
-            url: text(c, "url"),
-        }),
+        still: canvas
+            .and_then(|c| c.get("thumbnail"))
+            .map(image_set_from_sources)
+            .unwrap_or_default(),
+        canvas: canvas
+            .filter(|c| text(c, "url").is_some())
+            .map(|c| CanvasInfo {
+                uri: text(c, "uri").unwrap_or_default(),
+                kind: text(c, "type").unwrap_or_default(),
+                file_id: text(c, "fileId"),
+                url: text(c, "url"),
+            }),
         lead,
         track: song,
     })
 }
 
 fn parse(v: &Value) -> (Vec<Preview>, Option<u64>) {
-    let feed = v.pointer("/data/getWatchFeedForEntity").unwrap_or(&Value::Null);
+    let feed = v
+        .pointer("/data/getWatchFeedForEntity")
+        .unwrap_or(&Value::Null);
     let items = feed.get("items").and_then(Value::as_array);
-    let songs = items.into_iter().flatten().filter_map(|i| preview(i.get("data")?)).collect();
-    (songs, feed.pointer("/pagingInfo/nextOffset").and_then(Value::as_u64))
+    let songs = items
+        .into_iter()
+        .flatten()
+        .filter_map(|i| preview(i.get("data")?))
+        .collect();
+    (
+        songs,
+        feed.pointer("/pagingInfo/nextOffset")
+            .and_then(Value::as_u64),
+    )
 }
 
 /// The answer of Spotify as it is, for reports.
 pub async fn raw(pf: &Pathfinder, uri: &str, offset: u64) -> Result<Value, SpotifyError> {
-    pf.persisted("watchFeedEntity", json!({ "watchFeedUri": uri, "limit": PAGE, "offset": offset })).await
+    pf.persisted(
+        "watchFeedEntity",
+        json!({ "watchFeedUri": uri, "limit": PAGE, "offset": offset }),
+    )
+    .await
 }
 
 /// The same for a genre. `seen` are the songs that came before.
-pub async fn raw_tag(pf: &Pathfinder, uri: &str, offset: u64, seen: &[String]) -> Result<Value, SpotifyError> {
+pub async fn raw_tag(
+    pf: &Pathfinder,
+    uri: &str,
+    offset: u64,
+    seen: &[String],
+) -> Result<Value, SpotifyError> {
     let variables = json!({
         "homeEndUserIntegration": "INTEGRATION_DESKTOP", "sp_t": "", "country": "",
         "discoveryFeedUri": uri, "uri": "spotify:section:0JQ5DABRtFWApcy61XJEvU", "firstItemUri": "",
@@ -117,12 +171,24 @@ pub async fn raw_tag(pf: &Pathfinder, uri: &str, offset: u64, seen: &[String]) -
     pf.persisted("watchFeedView", variables).await
 }
 fn parse_tag(v: &Value) -> (Vec<Preview>, Option<u64>) {
-    let sections = v.pointer("/data/homeSections/sections").and_then(Value::as_array);
+    let sections = v
+        .pointer("/data/homeSections/sections")
+        .and_then(Value::as_array);
     let (mut songs, mut next) = (Vec::new(), None);
-    for items in sections.into_iter().flatten().filter_map(|s| s.get("sectionItems")) {
-        let all = items.get("items").and_then(Value::as_array).into_iter().flatten();
+    for items in sections
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.get("sectionItems"))
+    {
+        let all = items
+            .get("items")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten();
         songs.extend(all.filter_map(|i| preview(i.pointer("/content/data")?)));
-        next = next.or(items.pointer("/pagingInfo/nextOffset").and_then(Value::as_u64))
+        next = next.or(items
+            .pointer("/pagingInfo/nextOffset")
+            .and_then(Value::as_u64))
     }
     (songs, next)
 }
@@ -138,19 +204,40 @@ pub async fn report(pf: &Pathfinder, uris: &[String]) -> Value {
             _ => pf.web("fetchPlaylist", json!({ "uri": uri, "offset": 0, "limit": 1, "enableWatchFeedEntrypoint": true, "includeEpisodeContentRatingsV2": false })).await,
         };
         let mut page = answer.unwrap_or_else(|e| json!({ "failed": e.to_string() }));
-        if let Some(page) = page.pointer_mut("/data").and_then(Value::as_object_mut).and_then(|d| d.values_mut().next()).and_then(Value::as_object_mut) {
-            for long in ["content", "tracksV2", "discography", "relatedContent", "goods", "visuals", "moreAlbumsByArtist"] {
+        if let Some(page) = page
+            .pointer_mut("/data")
+            .and_then(Value::as_object_mut)
+            .and_then(|d| d.values_mut().next())
+            .and_then(Value::as_object_mut)
+        {
+            for long in [
+                "content",
+                "tracksV2",
+                "discography",
+                "relatedContent",
+                "goods",
+                "visuals",
+                "moreAlbumsByArtist",
+            ] {
                 page.remove(long);
             }
         }
-        let entry = page.pointer("/data").and_then(Value::as_object).and_then(|d| d.values().next()).and_then(link);
+        let entry = page
+            .pointer("/data")
+            .and_then(Value::as_object)
+            .and_then(|d| d.values().next())
+            .and_then(link);
         let feed = match &entry {
-            Some(l) => raw(pf, &l.uri, 0).await.unwrap_or_else(|e| json!({ "failed": e.to_string() })),
+            Some(l) => raw(pf, &l.uri, 0)
+                .await
+                .unwrap_or_else(|e| json!({ "failed": e.to_string() })),
             None => Value::Null,
         };
         let tag = parse(&feed).0.into_iter().flat_map(|p| p.tags).next();
         let tag = match &tag {
-            Some(t) => json!({ "uri": t.uri, "feed": raw_tag(pf, &t.uri, 0, &[]).await.unwrap_or_else(|e| json!({ "failed": e.to_string() })) }),
+            Some(t) => {
+                json!({ "uri": t.uri, "feed": raw_tag(pf, &t.uri, 0, &[]).await.unwrap_or_else(|e| json!({ "failed": e.to_string() })) })
+            }
             None => Value::Null,
         };
         out.push(json!({ "uri": uri, "page": page, "feed": feed, "tag": tag }))
@@ -160,9 +247,18 @@ pub async fn report(pf: &Pathfinder, uris: &[String]) -> Value {
 
 /// The previews of the feed `uri` from `offset` on, and where the next ones begin. `seen` are the songs
 /// before that.
-pub async fn load_feed(pf: &Pathfinder, uri: &str, offset: u64, seen: &[String]) -> Result<(Vec<Preview>, Option<u64>), SpotifyError> {
+pub async fn load_feed(
+    pf: &Pathfinder,
+    uri: &str,
+    offset: u64,
+    seen: &[String],
+) -> Result<(Vec<Preview>, Option<u64>), SpotifyError> {
     let tag = uri.starts_with(TAG);
-    let v = if tag { raw_tag(pf, uri, offset, seen).await? } else { raw(pf, uri, offset).await? };
+    let v = if tag {
+        raw_tag(pf, uri, offset, seen).await?
+    } else {
+        raw(pf, uri, offset).await?
+    };
     let (songs, next) = if tag { parse_tag(&v) } else { parse(&v) };
     if songs.is_empty() {
         ensure_no_errors(&v)?
@@ -175,7 +271,10 @@ pub async fn load_feed(pf: &Pathfinder, uri: &str, offset: u64, seen: &[String])
 pub async fn load_preview(api: &ApiClient, url: &str) -> Result<Vec<u8>, SpotifyError> {
     let bytes = api.get_public_bytes(url, &[]).await?;
     if bytes.is_empty() || bytes.len() > MAX_AUDIO {
-        return Err(SpotifyError::Status { status: 0, body: format!("a preview of {} bytes", bytes.len()) });
+        return Err(SpotifyError::Status {
+            status: 0,
+            body: format!("a preview of {} bytes", bytes.len()),
+        });
     }
     Ok(bytes)
 }
@@ -188,19 +287,29 @@ mod tests {
     fn pages_say_whether_they_have_previews() {
         let page = |uri: &str| json!({ "watchFeedEntrypoint": { "entrypointUri": uri, "thumbnailImage": { "data": { "__typename": "ImageV2", "imageId": "https://i.scdn.co/image/a" } } } });
         let found = link(&page("spotify:watch-feed:album:1")).unwrap();
-        assert_eq!((found.uri.as_str(), found.art.pick(40).as_deref()), ("spotify:watch-feed:album:1", Some("https://i.scdn.co/image/a")));
+        assert_eq!(
+            (found.uri.as_str(), found.art.pick(40).as_deref()),
+            (
+                "spotify:watch-feed:album:1",
+                Some("https://i.scdn.co/image/a")
+            )
+        );
         // Those of podcasts have no songs in them.
         for uri in ["spotify:watch-feed:show:1", "spotify:album:1", ""] {
             assert!(link(&page(uri)).is_none(), "{uri}")
         }
-        assert!(link(&json!({ "watchFeedEntrypoint": null })).is_none() && link(&json!({})).is_none());
+        assert!(
+            link(&json!({ "watchFeedEntrypoint": null })).is_none() && link(&json!({})).is_none()
+        );
     }
     #[test]
     fn previews_keep_what_can_be_played() {
         let artist = json!({ "uri": "spotify:artist:a", "profile": { "name": "A" }, "visuals": { "avatarImage": { "sources": [{ "url": "https://x/a" }] } }, "stats": { "monthlyListeners": 33000 } });
         let song = |uri: &str, extra: Value| {
             let mut v = json!({ "uri": uri, "name": "S", "artists": { "items": [artist] }, "albumOfTrack": { "uri": "spotify:album:b", "name": "B" }, "contentRating": { "label": "EXPLICIT" } });
-            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            v.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
             json!({ "__typename": "TrackResponseWrapper", "data": v })
         };
         let full = json!({
@@ -217,17 +326,36 @@ mod tests {
         let (songs, next) = parse(&answer);
         assert_eq!((songs.len(), next), (2, Some(25)));
         let lead = songs[0].lead.as_ref().unwrap();
-        assert_eq!((lead.artist.name.as_str(), lead.listeners), ("A", Some(33000)));
-        assert_eq!(songs[0].audio.as_deref(), Some("https://p.scdn.co/mp3-preview/1"));
-        assert!(songs[0].canvas.is_some() && songs[0].track.explicit && !songs[0].still.sources.is_empty());
+        assert_eq!(
+            (lead.artist.name.as_str(), lead.listeners),
+            ("A", Some(33000))
+        );
+        assert_eq!(
+            songs[0].audio.as_deref(),
+            Some("https://p.scdn.co/mp3-preview/1")
+        );
+        assert!(
+            songs[0].canvas.is_some()
+                && songs[0].track.explicit
+                && !songs[0].still.sources.is_empty()
+        );
         assert!(songs[1].canvas.is_none() && songs[1].audio.is_none());
         assert!(parse(&json!({ "errors": [] })).0.is_empty());
-        let tag = FeedTag { title: "shoegaze".into(), uri: "spotify:watch-feed:discovery-feed:1".into() };
+        let tag = FeedTag {
+            title: "shoegaze".into(),
+            uri: "spotify:watch-feed:discovery-feed:1".into(),
+        };
         assert!(songs[0].tags.is_empty() && songs[1].tags == [tag]);
         // Those of a genre come as sections.
-        let items = answer.pointer("/data/getWatchFeedForEntity/items").unwrap().as_array().unwrap();
+        let items = answer
+            .pointer("/data/getWatchFeedForEntity/items")
+            .unwrap()
+            .as_array()
+            .unwrap();
         let items: Vec<Value> = items.iter().map(|i| json!({ "content": i })).collect();
-        let (songs, next) = parse_tag(&json!({ "data": { "homeSections": { "sections": [{ "sectionItems": { "items": items, "pagingInfo": { "nextOffset": 40 } } }] } } }));
+        let (songs, next) = parse_tag(
+            &json!({ "data": { "homeSections": { "sections": [{ "sectionItems": { "items": items, "pagingInfo": { "nextOffset": 40 } } }] } } }),
+        );
         assert_eq!((songs.len(), next), (2, Some(40)));
     }
 }

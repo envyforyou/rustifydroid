@@ -1,11 +1,11 @@
 //! `RegisterHotKey`.
 use super::*;
-use std::thread::JoinHandle;
 use ::windows::Win32::{
     Foundation::{LPARAM, WPARAM},
     System::Threading::GetCurrentThreadId,
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
+use std::thread::JoinHandle;
 
 pub struct Listener {
     thread: u32,
@@ -44,12 +44,19 @@ pub fn start(keys: Keys, report: Report) -> Option<Listener> {
             let mut taken = Vec::new();
             for (id, (action, s)) in keys.iter().enumerate() {
                 let mut mods = HOT_KEY_MODIFIERS(0);
-                for (held, m) in [(s.command, MOD_CONTROL), (s.alt, MOD_ALT), (s.shift, MOD_SHIFT), (!action.repeats(), MOD_NOREPEAT)] {
+                for (held, m) in [
+                    (s.command, MOD_CONTROL),
+                    (s.alt, MOD_ALT),
+                    (s.shift, MOD_SHIFT),
+                    (!action.repeats(), MOD_NOREPEAT),
+                ] {
                     if held {
                         mods |= m
                     }
                 }
-                if !code(s.key).is_some_and(|key| RegisterHotKey(None, id as i32, mods, key.into()).is_ok()) {
+                if !code(s.key)
+                    .is_some_and(|key| RegisterHotKey(None, id as i32, mods, key.into()).is_ok())
+                {
                     taken.push(*action)
                 }
             }
@@ -68,7 +75,10 @@ pub fn start(keys: Keys, report: Report) -> Option<Listener> {
             }
         })
         .ok()?;
-    Some(Listener { thread: ready.recv().ok()?, join: Some(join) })
+    Some(Listener {
+        thread: ready.recv().ok()?,
+        join: Some(join),
+    })
 }
 
 /// The virtual key.
@@ -103,18 +113,48 @@ mod tests {
 
     #[test]
     fn every_key_has_a_code_of_its_own() {
-        let codes: Vec<_> = all_keys().map(|k| code(k).unwrap_or_else(|| panic!("{k:?}"))).collect();
+        let codes: Vec<_> = all_keys()
+            .map(|k| code(k).unwrap_or_else(|| panic!("{k:?}")))
+            .collect();
         assert!((1..codes.len()).all(|n| !codes[..n].contains(&codes[n])));
     }
 
     #[test]
     #[ignore = "presses keys on this computer"]
     fn pressed_keys_arrive() {
-        let keys = || vec![(Action::GlobalPlay, Shortcut::parse("Ctrl+Alt+Shift+F24").unwrap()), (Action::GlobalMute, Shortcut::parse("Ctrl+Alt+Shift+;").unwrap())];
+        let keys = || {
+            vec![
+                (
+                    Action::GlobalPlay,
+                    Shortcut::parse("Ctrl+Alt+Shift+F24").unwrap(),
+                ),
+                (
+                    Action::GlobalMute,
+                    Shortcut::parse("Ctrl+Alt+Shift+;").unwrap(),
+                ),
+            ]
+        };
         let press = |key: u16| {
             let held = [VK_CONTROL, VK_MENU, VK_SHIFT, VIRTUAL_KEY(key)];
-            let event = |k: &VIRTUAL_KEY, up| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: *k, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } } };
-            let events: Vec<_> = held.iter().map(|k| event(k, false)).chain(held.iter().rev().map(|k| event(k, true))).collect();
+            let event = |k: &VIRTUAL_KEY, up| INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: *k,
+                        dwFlags: if up {
+                            KEYEVENTF_KEYUP
+                        } else {
+                            KEYBD_EVENT_FLAGS(0)
+                        },
+                        ..Default::default()
+                    },
+                },
+            };
+            let events: Vec<_> = held
+                .iter()
+                .map(|k| event(k, false))
+                .chain(held.iter().rev().map(|k| event(k, true)))
+                .collect();
             assert_eq!(unsafe { SendInput(&events, size_of::<INPUT>() as i32) }, 8);
         };
         let wait = |h: &Hotkeys| {
@@ -129,12 +169,20 @@ mod tests {
         for _ in 0..2 {
             let first = Hotkeys::start(keys(), None);
             assert_eq!(first.status(), Status::Ready { taken: vec![] });
-            for (key, action) in [(Key::F(24), Action::GlobalPlay), (Key::Char(';'), Action::GlobalMute)] {
+            for (key, action) in [
+                (Key::F(24), Action::GlobalPlay),
+                (Key::Char(';'), Action::GlobalMute),
+            ] {
                 press(code(key).unwrap());
                 assert_eq!(wait(&first), Some(action));
             }
             let second = Hotkeys::start(keys(), None);
-            assert_eq!(second.status(), Status::Ready { taken: vec![Action::GlobalPlay, Action::GlobalMute] });
+            assert_eq!(
+                second.status(),
+                Status::Ready {
+                    taken: vec![Action::GlobalPlay, Action::GlobalMute]
+                }
+            );
         }
     }
 }

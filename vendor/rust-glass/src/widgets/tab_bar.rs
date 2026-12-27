@@ -78,35 +78,57 @@ impl<'a> TabBar<'a> {
             d.lift.value = 0.31;
         }
         let target = drag.held.unwrap_or(at(*self.selected));
-        let follow =
-            if drag.held.is_some() && drag.moving { Tuning::new(0.12, 0.94) } else { Tuning::new(0.30, 0.90) };
+        let follow = if drag.held.is_some() && drag.moving {
+            Tuning::new(0.12, 0.94)
+        } else {
+            Tuning::new(0.30, 0.90)
+        };
         let flex = ThumbFlex::BLOB.liquid(ctx.theme.blob.liquidity);
         let f = d.step_flex(ctx, target, follow, r.held, pill, blob, flex);
         store_thumb(ctx, id, d);
         let lift = f.lift.clamp(0.0, 1.0);
 
         // The whole bar swells under the finger, contents included.
-        let press = ctx.animate_bool(id.with("press"), r.held, Tuning::new(0.30, 0.74)).max(0.0);
-        let (sx, sy) =
-            if ctx.theme.reduce_motion { (1.0, 1.0) } else { (1.0 + 0.040 * press, 1.0 + 0.030 * press) };
-        let body = if press > 0.0 { bar.scale_from_center(sx, sy) } else { bar };
+        let press = ctx
+            .animate_bool(id.with("press"), r.held, Tuning::new(0.30, 0.74))
+            .max(0.0);
+        let (sx, sy) = if ctx.theme.reduce_motion {
+            (1.0, 1.0)
+        } else {
+            (1.0 + 0.040 * press, 1.0 + 0.030 * press)
+        };
+        let body = if press > 0.0 {
+            bar.scale_from_center(sx, sy)
+        } else {
+            bar
+        };
         let to_x = |x: f32| center.x + (x - size.x * 0.5) * sx;
         let drop = thumb_rect(ctx, vec2(to_x(d.pos.value), center.y), &f);
         // Squeezed as a whole, so a tall blob keeps its flat top and bottom.
-        let round = Corner::Stretched { base: f.base, power: lerp(2.18, 2.3, lift) };
+        let round = Corner::Stretched {
+            base: f.base,
+            power: lerp(2.18, 2.3, lift),
+        };
 
         // Light under the finger, which stays where it was when let go and
         // fades there.
         let glow = ctx.animate(
             id.with("glow"),
             r.held as u32 as f32,
-            if r.held { Tuning::new(0.16, 1.0) } else { Tuning::new(0.5, 1.0) },
+            if r.held {
+                Tuning::new(0.16, 1.0)
+            } else {
+                Tuning::new(0.5, 1.0)
+            },
         );
         let mut glow_at: Vec2 = ctx.get(id.with("glow at"));
         if r.held
             && let Some(p) = r.pointer
         {
-            glow_at = vec2(p.x.clamp(body.min.x, body.max.x), p.y.clamp(body.min.y, body.max.y)) - center;
+            glow_at = vec2(
+                p.x.clamp(body.min.x, body.max.x),
+                p.y.clamp(body.min.y, body.max.y),
+            ) - center;
             ctx.set(id.with("glow at"), glow_at);
         }
         let glow_at = center + glow_at;
@@ -127,8 +149,9 @@ impl<'a> TabBar<'a> {
         m.dispersion *= 1.0 - 0.7 * veil;
         m.inner_glow += 0.10 * veil;
         // The lens stays clear on dark glass, where light would turn it milky.
-        let mut lens =
-            Glass::new(drop, round, m).presence(lift).glow(glow_at, glow * lerp(0.45, 0.12, a.darkness));
+        let mut lens = Glass::new(drop, round, m)
+            .presence(lift)
+            .glow(glow_at, glow * lerp(0.45, 0.12, a.darkness));
         lens.light_bend = f.bend;
         // The labels bend on their own, and only over the bar: the caps that
         // stand proud of it belong to the lens.
@@ -138,9 +161,15 @@ impl<'a> TabBar<'a> {
         let mut warp = Glass::new(drop, round, m).presence(lift);
         warp.light_bend = f.bend;
         let inside = body.expand(-3.5);
-        let milk = Color::WHITE.lerp(Color::gray(0.30), a.darkness).alpha(0.85 * veil * lift);
+        let milk = Color::WHITE
+            .lerp(Color::gray(0.30), a.darkness)
+            .alpha(0.85 * veil * lift);
         let small = TextStyle::new(10.5).weight(Weight::Semibold);
-        let labels: Vec<_> = self.tabs.iter().map(|t| ctx.text.layout(t.1, &small)).collect();
+        let labels: Vec<_> = self
+            .tabs
+            .iter()
+            .map(|t| ctx.text.layout(t.1, &small))
+            .collect();
 
         let mut p = ctx.painter(layer, Rect::EVERYTHING);
         p.glass(&g);
@@ -166,7 +195,12 @@ impl<'a> TabBar<'a> {
             inside,
             Corner::Capsule,
             false,
-            Feather { left: 6.0, top: 6.0, right: 6.0, bottom: 6.0 },
+            Feather {
+                left: 6.0,
+                top: 6.0,
+                right: 6.0,
+                bottom: 6.0,
+            },
         );
         p.with_mask(over, |p| p.glass(&warp));
         if ctx.theme.focus_ring && ctx.shows_focus(id) {

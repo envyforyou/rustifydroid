@@ -351,9 +351,7 @@ impl Publisher {
                 track
                     .metadata
                     .insert("context_uri".into(), context_uri.clone());
-                track
-                    .metadata
-                    .insert("requested_uri".into(), t.uri.clone());
+                track.metadata.insert("requested_uri".into(), t.uri.clone());
                 track.metadata.insert("track_player".into(), "audio".into());
                 track.metadata.insert("media.type".into(), "audio".into());
                 track
@@ -472,7 +470,13 @@ mod tests {
     fn a_change_of_the_private_session_is_sent_once() {
         let s = Arc::new(PlayerState::default());
         let mut state = Publisher::new("desk", s.clone());
-        assert!(state.registration(0.5).device.device_info.is_private_session);
+        assert!(
+            state
+                .registration(0.5)
+                .device
+                .device_info
+                .is_private_session
+        );
         assert!(!state.update(s.clone()));
         state.private.store(false, Ordering::Relaxed);
         assert!(state.update(s.clone()));
@@ -498,7 +502,10 @@ mod tests {
         assert!(state.update(Arc::new(s.clone())));
         let sent = |state: &Publisher| {
             let dev = &state.request.device;
-            (dev.device_info.is_private_session, dev.player_state.is_paused)
+            (
+                dev.device_info.is_private_session,
+                dev.player_state.is_paused,
+            )
         };
         let playback = |state: &Publisher| state.request.device.player_state.playback_id.clone();
         assert_eq!(sent(&state), (true, false));
@@ -507,7 +514,11 @@ mod tests {
         state.private.store(false, Ordering::Relaxed);
         assert!(state.update(Arc::new(s.clone())));
         assert_eq!(sent(&state), (false, false));
-        assert_ne!(playback(&state), hidden, "Discord ignores a playback that was private");
+        assert_ne!(
+            playback(&state),
+            hidden,
+            "Discord ignores a playback that was private"
+        );
         assert!(!state.update(Arc::new(s.clone())));
 
         let shown = playback(&state);
@@ -518,7 +529,13 @@ mod tests {
             assert_eq!(sent(&state), (false, true), "Discord hears of the pause");
             assert!(!state.update(Arc::new(s.clone())));
             // A new connection does not cut the pause short.
-            assert!(!state.registration(0.5).device.device_info.is_private_session);
+            assert!(
+                !state
+                    .registration(0.5)
+                    .device
+                    .device_info
+                    .is_private_session
+            );
             state.private.store(private, Ordering::Relaxed);
             state.switching = Instant::now().checked_sub(SWITCH_PAUSE);
             assert!(state.update(Arc::new(s.clone())));
@@ -649,10 +666,20 @@ mod tests {
         assert_eq!(flac24.hifi_status, 2);
         assert_eq!(flac24.playing_sample_rate_hz, 96_000);
         assert_eq!(flac24.playing_bit_depth, 24);
-        assert_eq!((flac24.target_bitrate_level, flac24.target_bitrate_available), (5, true));
+        assert_eq!(
+            (flac24.target_bitrate_level, flac24.target_bitrate_available),
+            (5, true)
+        );
 
         let vorbis = playback_quality(AudioQuality::High, Some(2), 44_100);
-        assert_eq!((vorbis.bitrate_level, vorbis.hifi_status, vorbis.playing_bit_depth), (4, 1, 0));
+        assert_eq!(
+            (
+                vorbis.bitrate_level,
+                vorbis.hifi_status,
+                vorbis.playing_bit_depth
+            ),
+            (4, 1, 0)
+        );
         assert_eq!(vorbis.playing_sample_rate_hz, 44_100);
         assert!(vorbis.target_bitrate_available);
 
@@ -665,7 +692,10 @@ mod tests {
         assert_eq!((local.bitrate_level, local.strategy), (0, 5));
 
         let unknown = playback_quality(AudioQuality::Auto, None, 0);
-        assert_eq!((unknown.bitrate_level, unknown.playing_sample_rate_hz), (0, 0));
+        assert_eq!(
+            (unknown.bitrate_level, unknown.playing_sample_rate_hz),
+            (0, 0)
+        );
     }
 
     #[test]
@@ -682,8 +712,17 @@ mod tests {
         };
         let mut state = Publisher::new("desk", Arc::new(PlayerState::default()));
         assert!(state.update(Arc::new(s)));
-        let q = state.request.device.player_state.playback_quality.as_ref().unwrap();
-        assert_eq!((q.bitrate_level, q.hifi_status, q.playing_bit_depth), (6, 2, 24));
+        let q = state
+            .request
+            .device
+            .player_state
+            .playback_quality
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            (q.bitrate_level, q.hifi_status, q.playing_bit_depth),
+            (6, 2, 24)
+        );
         assert_eq!(q.playing_sample_rate_hz, 96_000);
     }
 }

@@ -31,7 +31,17 @@ pub struct Slider<'a> {
 impl<'a> Slider<'a> {
     /// Creates a slider for `value` within `range`.
     pub fn new(value: &'a mut f32, range: RangeInclusive<f32>) -> Self {
-        Self { value, range, step: None, width: None, scale: 1.0, tint: None, knob: None, track: None, tracking: false }
+        Self {
+            value,
+            range,
+            step: None,
+            width: None,
+            scale: 1.0,
+            tint: None,
+            knob: None,
+            track: None,
+            tracking: false,
+        }
     }
     /// Follow a moving clock at the host's cadence without restarting the
     /// spring for every small update. Presses and large seeks still animate.
@@ -75,10 +85,16 @@ impl Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let k = self.scale;
         let flat = ui.ctx.theme.flat.is_some();
-        let rest = if flat { vec2(12.0, 12.0) } else { vec2(37.0, 24.0) * k };
+        let rest = if flat {
+            vec2(12.0, 12.0)
+        } else {
+            vec2(37.0, 24.0) * k
+        };
         let lifted = vec2(50.4, 34.6) * k;
         let track_h = if flat { 4.0 } else { 7.2 * k };
-        let w = self.width.unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
+        let w = self
+            .width
+            .unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
         let h = (rest.y + 8.0 * k).max(ui.ctx.theme.control_height.min(32.0));
         let mut r = ui.allocate_response(vec2(w, h), Sense::Drag);
         ui.focusable(r.id);
@@ -115,7 +131,12 @@ impl Widget for Slider<'_> {
             *self.value = (v as f32).clamp(lo, hi);
         }
         if let Some(n) = ui.access(r.id, Role::Slider, r.rect) {
-            n.numeric(*self.value as f64, lo as f64, hi as f64, self.step.map(|s| s as f64));
+            n.numeric(
+                *self.value as f64,
+                lo as f64,
+                hi as f64,
+                self.step.map(|s| s as f64),
+            );
         }
         r.changed = before != *self.value;
         if r.hovered || r.held {
@@ -139,15 +160,26 @@ impl Widget for Slider<'_> {
 
         let cy = r.rect.center().y;
         // It gives a little towards the pointer.
-        let near = ui.ctx.animate_bool(r.id.with("near"), ui.enabled && (r.hovered || r.held), Tuning::SNAP).clamp(0.0, 1.0);
+        let near = ui
+            .ctx
+            .animate_bool(
+                r.id.with("near"),
+                ui.enabled && (r.hovered || r.held),
+                Tuning::SNAP,
+            )
+            .clamp(0.0, 1.0);
         let track_h = track_h * (1.0 + 0.3 * near);
         // A flat slider shows its thumb and the accent only while it is in use.
         let used = r.hovered || r.held || r.focused;
-        let accent = self.tint.filter(|_| !flat || !used).unwrap_or(ui.ctx.theme.accent);
+        let accent = self
+            .tint
+            .filter(|_| !flat || !used)
+            .unwrap_or(ui.ctx.theme.accent);
         let track_c = self.track.unwrap_or(ui.surface.strong_fill_color());
         let knob = self.knob.unwrap_or(ui.surface.thumb_color());
         let track = Rect::from_center_size(r.rect.center(), vec2(w, track_h));
-        let thumb = thumb_rect(ui.ctx, vec2(px, cy), &f).expand(if flat { 0.0 } else { 2.4 * k * near });
+        let thumb =
+            thumb_rect(ui.ctx, vec2(px, cy), &f).expand(if flat { 0.0 } else { 2.4 * k * near });
         let glass = thumb_glass(ui.ctx, thumb, &f, knob, k);
         let step = self.step;
         let mut p = ui.painter();
@@ -161,11 +193,24 @@ impl Widget for Slider<'_> {
             fill_end(px, track, ox + x0, ox + x1)
         };
         if end - track.min.x >= track_h {
-            p.fill(Rect { min: track.min, max: vec2(end, track.max.y) }, Corner::Circular(track_h), accent);
+            p.fill(
+                Rect {
+                    min: track.min,
+                    max: vec2(end, track.max.y),
+                },
+                Corner::Circular(track_h),
+                accent,
+            );
         } else if end > track.min.x + 0.01 {
-            let cut = Rect { min: track.min - vec2(1.0, 1.0), max: vec2(end, track.max.y + 1.0) };
+            let cut = Rect {
+                min: track.min - vec2(1.0, 1.0),
+                max: vec2(end, track.max.y + 1.0),
+            };
             let m = p.add_mask(cut, 0.0, false, Feather::default());
-            let cap = Rect { min: track.min, max: vec2(track.min.x + track_h, track.max.y) };
+            let cap = Rect {
+                min: track.min,
+                max: vec2(track.min.x + track_h, track.max.y),
+            };
             p.with_mask(m, |p| p.fill(cap, Corner::Circular(track_h), accent));
         }
         if let Some(s) = step {
@@ -200,10 +245,18 @@ fn fill_end(c: f32, track: Rect, x0: f32, x1: f32) -> f32 {
         // travel. It is back in the center after a little more than twice that.
         let gap = x - end;
         let u = (c - x) / (gap * 2.4);
-        if gap.abs() < 0.01 || u >= 1.0 { c } else { c - gap * (1.0 - u.max(0.0)).powi(2) }
+        if gap.abs() < 0.01 || u >= 1.0 {
+            c
+        } else {
+            c - gap * (1.0 - u.max(0.0)).powi(2)
+        }
     };
     // A slider that is hardly wider than its thumb has no middle.
-    let e = if c - x0 < x1 - c { ease(c, x0, track.min.x) } else { ease(c, x1, track.max.x) };
+    let e = if c - x0 < x1 - c {
+        ease(c, x0, track.min.x)
+    } else {
+        ease(c, x1, track.max.x)
+    };
     e.max(track.min.x).min(track.max.x)
 }
 
@@ -219,7 +272,13 @@ pub struct DragValue<'a> {
 impl<'a> DragValue<'a> {
     /// Creates a field for `value`.
     pub fn new(value: &'a mut f32) -> Self {
-        Self { value, speed: 0.1, range: f32::MIN..=f32::MAX, decimals: 1, suffix: "" }
+        Self {
+            value,
+            speed: 0.1,
+            range: f32::MIN..=f32::MAX,
+            decimals: 1,
+            suffix: "",
+        }
     }
     /// Sets how much the value changes per point of pointer movement.
     pub fn speed(mut self, speed: f32) -> Self {
@@ -266,7 +325,13 @@ impl Widget for DragValue<'_> {
             *self.value = (v as f32).clamp(lo, hi);
         }
         if let Some(n) = ui.access(r.id, Role::SpinButton, r.rect) {
-            n.numeric(*self.value as f64, lo as f64, hi as f64, Some(self.speed as f64)).value(text.clone());
+            n.numeric(
+                *self.value as f64,
+                lo as f64,
+                hi as f64,
+                Some(self.speed as f64),
+            )
+            .value(text.clone());
         }
         r.changed = before != *self.value;
         let gel = crate::widgets::press::PressEffect::update(ui.ctx, &r, 0.6);
@@ -300,8 +365,14 @@ impl Widget for Stepper<'_> {
         let mut res = ui.interact(id, rect, Sense::Hover);
         ui.focusable(id);
         let mid = rect.center().x;
-        let l = Rect { min: rect.min, max: vec2(mid, rect.max.y) };
-        let rr = Rect { min: vec2(mid, rect.min.y), max: rect.max };
+        let l = Rect {
+            min: rect.min,
+            max: vec2(mid, rect.max.y),
+        };
+        let rr = Rect {
+            min: vec2(mid, rect.min.y),
+            max: rect.max,
+        };
         let a = ui.interact(id.with(0), l, Sense::Click);
         let b = ui.interact(id.with(1), rr, Sense::Click);
         let before = *self.value;
@@ -336,7 +407,10 @@ impl Widget for Stepper<'_> {
                 bar = bar.union(g.rect);
             }
         }
-        let can = (*self.value > *self.range.start(), *self.value < *self.range.end());
+        let can = (
+            *self.value > *self.range.start(),
+            *self.value < *self.range.end(),
+        );
         let mut color = ui.surface.text_color();
         if ui.surface.is_glass() {
             let c = ui.surface.fill_color();
@@ -344,9 +418,17 @@ impl Widget for Stepper<'_> {
         } else {
             let m = ui.ctx.theme.regular;
             let mut g = crate::material::Glass::new(bar, Corner::Capsule, m);
-            color = ui.ctx.prepare_glass(id, &mut g, true).surface().text_color();
+            color = ui
+                .ctx
+                .prepare_glass(id, &mut g, true)
+                .surface()
+                .text_color();
             g.brightness = 0.02 * ga.amount.max(gb.amount).max(0.0);
-            g.glow = ga.glow.into_iter().chain(gb.glow).max_by(|a, b| a.1.total_cmp(&b.1));
+            g.glow = ga
+                .glow
+                .into_iter()
+                .chain(gb.glow)
+                .max_by(|a, b| a.1.total_cmp(&b.1));
             ui.painter().glass(&g);
         }
         let sep = color.alpha(0.16);
@@ -363,7 +445,12 @@ impl Widget for Stepper<'_> {
             crate::icon::Icon::Plus,
             color.fade(if can.1 { 1.0 } else { 0.3 }),
         );
-        p.line(vec2(mid, rect.min.y + 8.0), vec2(mid, rect.max.y - 8.0), 1.0, sep);
+        p.line(
+            vec2(mid, rect.min.y + 8.0),
+            vec2(mid, rect.max.y - 8.0),
+            1.0,
+            sep,
+        );
         ui.focus_ring(id, bar, Corner::Capsule);
         res
     }
@@ -385,7 +472,12 @@ mod tests {
 
     fn frame(ctx: &mut Context, ev: &[Event], w: impl Widget) {
         ctx.begin_frame(vec2(200.0, 100.0), 1.0, ctx.time + 1.0 / 60.0, ev);
-        region(ctx, "page", crate::geometry::rect(0.0, 0.0, 200.0, 100.0), |ui| ui.add(w));
+        region(
+            ctx,
+            "page",
+            crate::geometry::rect(0.0, 0.0, 200.0, 100.0),
+            |ui| ui.add(w),
+        );
         ctx.end_frame();
     }
 
@@ -393,7 +485,10 @@ mod tests {
     fn the_fill_ends_under_the_middle_of_the_thumb_until_the_ends() {
         let track = Rect::from_min_size(vec2(0.0, 0.0), vec2(300.0, 7.2));
         let at = |c: f32| fill_end(c, track, 18.5, 281.5);
-        assert_eq!((at(18.5), at(281.5), at(0.0), at(300.0)), (0.0, 300.0, 0.0, 300.0));
+        assert_eq!(
+            (at(18.5), at(281.5), at(0.0), at(300.0)),
+            (0.0, 300.0, 0.0, 300.0)
+        );
         for c in [64.0, 150.0, 236.0] {
             assert_eq!(at(c), c);
         }
@@ -402,7 +497,10 @@ mod tests {
         for i in 1..=2630 {
             let c = 18.5 + i as f32 * 0.1;
             let e = at(c);
-            assert!(e >= last && e - last < 0.2 && (e - c).abs() <= 18.51, "{c}: {last} then {e}");
+            assert!(
+                e >= last && e - last < 0.2 && (e - c).abs() <= 18.51,
+                "{c}: {last} then {e}"
+            );
             last = e;
         }
     }
@@ -410,8 +508,17 @@ mod tests {
     #[test]
     fn a_slider_narrower_than_its_thumb_does_not_panic() {
         let (mut ctx, mut value) = (Context::new(), 0.5);
-        for ev in [Event::PointerMoved(vec2(10.0, 15.0)), Event::PointerDown, Event::PointerMoved(vec2(25.0, 15.0)), Event::PointerUp] {
-            frame(&mut ctx, &[ev], Slider::new(&mut value, 0.0..=1.0).width(30.0));
+        for ev in [
+            Event::PointerMoved(vec2(10.0, 15.0)),
+            Event::PointerDown,
+            Event::PointerMoved(vec2(25.0, 15.0)),
+            Event::PointerUp,
+        ] {
+            frame(
+                &mut ctx,
+                &[ev],
+                Slider::new(&mut value, 0.0..=1.0).width(30.0),
+            );
         }
         assert!((0.0..=1.0).contains(&value));
     }
@@ -419,8 +526,20 @@ mod tests {
     #[test]
     fn a_stepper_works_with_the_keyboard() {
         let (mut ctx, mut value) = (Context::new(), 1);
-        for (key, want) in [(Key::Right, 1), (Key::Tab, 1), (Key::Right, 2), (Key::Up, 3), (Key::Up, 3), (Key::Left, 2), (Key::Down, 1)] {
-            frame(&mut ctx, &[Event::Key(key)], Stepper::new(&mut value, 0..=3));
+        for (key, want) in [
+            (Key::Right, 1),
+            (Key::Tab, 1),
+            (Key::Right, 2),
+            (Key::Up, 3),
+            (Key::Up, 3),
+            (Key::Left, 2),
+            (Key::Down, 1),
+        ] {
+            frame(
+                &mut ctx,
+                &[Event::Key(key)],
+                Stepper::new(&mut value, 0..=3),
+            );
             assert_eq!(value, want, "{key:?}");
         }
     }

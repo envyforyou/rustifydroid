@@ -39,7 +39,11 @@ pub enum Event {
     Page(Route, u64, Result<Arc<Page>, &'static str>),
     /// `Err(true)` if the server does not have the picture. The bool is true
     /// when the bytes came from a local/disk cache and should show without a fade.
-    Art(String, Result<(u32, u32, Vec<u8>, u32, Vec<u8>), bool>, bool),
+    Art(
+        String,
+        Result<(u32, u32, Vec<u8>, u32, Vec<u8>), bool>,
+        bool,
+    ),
     SearchMore(Route, SearchGroup, u64, Result<SearchData, &'static str>),
     Canvas(String, u64, Result<Option<canvas::CanvasInfo>, ()>),
     Movie(String, u64, Vec<Arc<Vec<u8>>>),
@@ -65,7 +69,11 @@ pub enum Event {
     LibraryFolder(String, u64, Result<Vec<LibraryItem>, &'static str>),
     Credits(String, Result<TrackCredits, &'static str>),
     /// A feed of previews, from which song on, and those with the place of the next ones.
-    Feed(String, u64, Result<(Vec<rustify_core::feed::Preview>, Option<u64>), &'static str>),
+    Feed(
+        String,
+        u64,
+        Result<(Vec<rustify_core::feed::Preview>, Option<u64>), &'static str>,
+    ),
     /// The sound of a preview by its address.
     Clip(String, Option<Vec<u8>>),
     Readings(String, Vec<rustify_core::readings::LineReading>),
@@ -111,9 +119,19 @@ impl Jobs {
         let j = self.clone();
         tokio::spawn(async move {
             let sp = SpClient::new(j.api.clone());
-            let (hidden, blocked) = tokio::join!(in_time(sp.activity_hidden(&username)), in_time(sp.is_blocking(&j.user, &username)));
+            let (hidden, blocked) = tokio::join!(
+                in_time(sp.activity_hidden(&username)),
+                in_time(sp.is_blocking(&j.user, &username))
+            );
             let known = hidden.is_some() && blocked.is_some();
-            j.send(Event::Person(username, Person { hidden: hidden.flatten(), blocked: blocked.unwrap_or(false), known }));
+            j.send(Event::Person(
+                username,
+                Person {
+                    hidden: hidden.flatten(),
+                    blocked: blocked.unwrap_or(false),
+                    known,
+                },
+            ));
         });
     }
     /// Asks for the `chips` above the liked songs, and for the tags of these songs.
@@ -155,7 +173,8 @@ impl Jobs {
             if lab::fixture::active() {
                 return j.send(Event::IgnoreChanged(uri, ignore, true));
             }
-            let done = in_time(SpClient::new(j.api.clone()).ignore_song(&j.user, &uri, ignore)).await;
+            let done =
+                in_time(SpClient::new(j.api.clone()).ignore_song(&j.user, &uri, ignore)).await;
             j.send(Event::IgnoreChanged(uri, ignore, done.is_some()));
         });
     }
@@ -165,7 +184,9 @@ impl Jobs {
             let sp = SpClient::new(j.api.clone());
             let done = match change {
                 PersonChange::Hide(hide) => in_time(sp.hide_activity(&username, hide)).await,
-                PersonChange::Block(block) => in_time(sp.block_user(&j.user, &username, block)).await,
+                PersonChange::Block(block) => {
+                    in_time(sp.block_user(&j.user, &username, block)).await
+                }
             };
             j.send(Event::PersonChanged(username, name, change, done.is_some()));
         });
@@ -229,7 +250,9 @@ impl Jobs {
         if let Some(page) = lab::fixture::page(r).await {
             return page.map(|mut page| {
                 if let Page::Show(show, tracks) = &mut page {
-                    if show.show.is_podcast && self.episode_sort(&show.show.uri) == EpisodeSort::Newest {
+                    if show.show.is_podcast
+                        && self.episode_sort(&show.show.uri) == EpisodeSort::Newest
+                    {
                         show.episodes.reverse();
                         tracks.reverse();
                     }
@@ -267,10 +290,23 @@ impl Jobs {
             Route::Home(f) if f == WHATS_NEW => {
                 let cards = load_whats_new(&pf).await?.into_iter().map(|(c, stamp)| {
                     let day = pages::day(&stamp, false);
-                    Card { subtitle: [c.subtitle.as_str(), &day].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · "), ..c }
+                    Card {
+                        subtitle: [c.subtitle.as_str(), &day]
+                            .into_iter()
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join(" · "),
+                        ..c
+                    }
                 });
-                let all = HomeSection { cards: cards.collect(), ..Default::default() };
-                Page::Home(HomeData { sections: vec![all], ..Default::default() })
+                let all = HomeSection {
+                    cards: cards.collect(),
+                    ..Default::default()
+                };
+                Page::Home(HomeData {
+                    sections: vec![all],
+                    ..Default::default()
+                })
             }
             Route::Home(f) => {
                 #[cfg(feature = "lab")]
@@ -281,9 +317,7 @@ impl Jobs {
             }
             Route::Search(q) if q.is_empty() => Page::Browse(load_browse(&pf).await?),
             Route::Genre(u) => Page::Genre(load_genre(&pf, u).await?),
-            Route::Search(q) => {
-                Page::Search(load_search(&pf, q).await?)
-            }
+            Route::Search(q) => Page::Search(load_search(&pf, q).await?),
             Route::Library(f) => Page::Library(if f.is_empty() {
                 load_library_v3(&pf, user).await?
             } else {
@@ -294,7 +328,9 @@ impl Jobs {
                 Some("artist") => Page::Artist(load_artist(&pf, u).await?),
                 Some("show") => {
                     let p = match self.episode_sort(u) {
-                        EpisodeSort::Oldest => podcast::load_show_oldest(&pf, u, *offset, 40).await?,
+                        EpisodeSort::Oldest => {
+                            podcast::load_show_oldest(&pf, u, *offset, 40).await?
+                        }
                         EpisodeSort::Newest => podcast::load_show(&pf, u, *offset, 40).await?,
                     };
                     let tracks = p.episodes.iter().map(|e| e.as_track()).collect();
@@ -338,11 +374,21 @@ impl Jobs {
             Route::Author(u) => Page::Genre(load_author(&sp, &pf, u).await?),
             Route::Section(u) => {
                 let s = load_home_section(&pf, u).await?;
-                Page::Cards(CardPage { title: s.title, subtitle: s.subtitle, cards: s.cards, cut: s.cut, from: None })
+                Page::Cards(CardPage {
+                    title: s.title,
+                    subtitle: s.subtitle,
+                    cards: s.cards,
+                    cut: s.cut,
+                    from: None,
+                })
             }
             Route::Shelf(u, shelf) => {
                 let (name, cards) = load_artist_shelf(&pf, u, *shelf).await?;
-                Page::Cards(CardPage { title: pages::shelf_title(*shelf, &name), cards, ..Default::default() })
+                Page::Cards(CardPage {
+                    title: pages::shelf_title(*shelf, &name),
+                    cards,
+                    ..Default::default()
+                })
             }
             Route::Cards(_) | Route::Themes | Route::Theme(_) => {
                 return Err(SpotifyError::Status {
@@ -382,26 +428,27 @@ impl Jobs {
                 };
                 Some(slot)
             };
-            let (data, gone, cached) = if let Some(bytes) = themes::bundled(&url).or_else(|| local_cover_bytes(&url)) {
-                (Some(bytes), false, true)
-            } else if let Some(bytes) = cover_cache::load(&url) {
-                (Some(bytes), false, true)
-            } else {
-                let data = tokio::time::timeout(
-                    Duration::from_secs(14),
-                    j.api
-                        .get_public_bytes(&url, &[("User-Agent", "Spotify/1.3.14.3042")]),
-                )
-                .await;
-                let gone = matches!(&data, Ok(Err(SpotifyError::Status { status: 404, .. })));
-                let data = data.ok().and_then(Result::ok);
-                if let Some(bytes) = &data {
-                    cover_cache::store(&url, bytes);
-                }
-                #[cfg(feature = "lab")]
-                let data = data.or_else(|| lab::fixture::image(&url));
-                (data, gone, false)
-            };
+            let (data, gone, cached) =
+                if let Some(bytes) = themes::bundled(&url).or_else(|| local_cover_bytes(&url)) {
+                    (Some(bytes), false, true)
+                } else if let Some(bytes) = cover_cache::load(&url) {
+                    (Some(bytes), false, true)
+                } else {
+                    let data = tokio::time::timeout(
+                        Duration::from_secs(14),
+                        j.api
+                            .get_public_bytes(&url, &[("User-Agent", "Spotify/1.3.14.3042")]),
+                    )
+                    .await;
+                    let gone = matches!(&data, Ok(Err(SpotifyError::Status { status: 404, .. })));
+                    let data = data.ok().and_then(Result::ok);
+                    if let Some(bytes) = &data {
+                        cover_cache::store(&url, bytes);
+                    }
+                    #[cfg(feature = "lab")]
+                    let data = data.or_else(|| lab::fixture::image(&url));
+                    (data, gone, false)
+                };
             let img = tokio::task::spawn_blocking(move || {
                 let data = data?;
                 let img = image::load_from_memory(&data).ok()?;
@@ -480,7 +527,9 @@ impl Jobs {
         tokio::task::spawn_blocking(move || {
             let paths: Vec<_> = dirs.into_iter().map(PathBuf::from).collect();
             let done = local_files::scan_and_register(&paths);
-            j.send(Event::Scanned(done.is_ok_and(|(_, missed)| missed.is_none())));
+            j.send(Event::Scanned(
+                done.is_ok_and(|(_, missed)| missed.is_none()),
+            ));
         });
     }
     pub fn pick_folder(&self) {
@@ -489,11 +538,15 @@ impl Jobs {
     }
     pub fn pick_download_folder(&self) {
         let j = self.clone();
-        tokio::task::spawn_blocking(move || j.send(Event::PickedDownloadFolder(native::pick_folder())));
+        tokio::task::spawn_blocking(move || {
+            j.send(Event::PickedDownloadFolder(native::pick_download_folder()))
+        });
     }
     pub fn pick_cover(&self, playlist: String) {
         let j = self.clone();
-        tokio::task::spawn_blocking(move || j.send(Event::PickedCover(playlist, native::pick_image())));
+        tokio::task::spawn_blocking(move || {
+            j.send(Event::PickedCover(playlist, native::pick_image()))
+        });
     }
     pub fn export_tracks(
         &self,
@@ -563,8 +616,19 @@ impl Jobs {
                 return j.send(Event::Suggestions(found));
             }
             let pf = Pathfinder::new(j.api.clone());
-            let found = tokio::time::timeout(Duration::from_secs(15), rustify_core::catalog::load_suggestions(&pf, &query)).await;
-            j.send(Event::Suggestions(found.ok().and_then(Result::ok).unwrap_or_else(|| rustify_core::catalog::Suggestions { query, ..Default::default() })))
+            let found = tokio::time::timeout(
+                Duration::from_secs(15),
+                rustify_core::catalog::load_suggestions(&pf, &query),
+            )
+            .await;
+            j.send(Event::Suggestions(
+                found.ok().and_then(Result::ok).unwrap_or_else(|| {
+                    rustify_core::catalog::Suggestions {
+                        query,
+                        ..Default::default()
+                    }
+                }),
+            ))
         });
     }
     pub fn remove_recent_searches(&self, uris: Vec<String>) {
@@ -589,7 +653,11 @@ impl Jobs {
                 return j.send(Event::Radio(seed, request, Ok(lab::fixture::RADIO.into())));
             }
             let list = in_time(SpClient::new(j.api.clone()).radio_playlist(&seed)).await;
-            j.send(Event::Radio(seed, request, list.ok_or(tr("Couldn't start radio. Try again."))));
+            j.send(Event::Radio(
+                seed,
+                request,
+                list.ok_or(tr("Couldn't start radio. Try again.")),
+            ));
         });
     }
     pub fn library_folder(&self, folder: String, request: u64) {
@@ -612,7 +680,9 @@ impl Jobs {
     }
     pub fn readings(&self, uri: String, lines: Vec<String>) {
         let j = self.clone();
-        tokio::task::spawn_blocking(move || j.send(Event::Readings(uri, rustify_core::readings::read(&lines))));
+        tokio::task::spawn_blocking(move || {
+            j.send(Event::Readings(uri, rustify_core::readings::read(&lines)))
+        });
     }
     pub fn transcript(&self, uri: String, url: String) {
         let j = self.clone();
@@ -621,10 +691,13 @@ impl Jobs {
             if lab::fixture::active() {
                 return j.send(Event::Transcript(uri, Ok(lab::fixture::transcript())));
             }
-            let result = tokio::time::timeout(Duration::from_secs(40), podcast::load_transcript(&j.api, &url))
-                .await
-                .map_err(|_| tr("Request timed out. Try again."))
-                .and_then(|x| x.map_err(|_| tr("Couldn't load the transcript.")));
+            let result = tokio::time::timeout(
+                Duration::from_secs(40),
+                podcast::load_transcript(&j.api, &url),
+            )
+            .await
+            .map_err(|_| tr("Request timed out. Try again."))
+            .and_then(|x| x.map_err(|_| tr("Couldn't load the transcript.")));
             j.send(Event::Transcript(uri, result));
         });
     }
@@ -637,10 +710,13 @@ impl Jobs {
                 return j.send(Event::Feed(uri, offset, Ok(lab::fixture::previews(offset))));
             }
             let pf = Pathfinder::new(j.api.clone());
-            let result = tokio::time::timeout(Duration::from_secs(40), rustify_core::feed::load_feed(&pf, &uri, offset, &seen))
-                .await
-                .map_err(|_| tr("Request timed out. Try again."))
-                .and_then(|x| x.map_err(|e| friendly(&e.to_string())));
+            let result = tokio::time::timeout(
+                Duration::from_secs(40),
+                rustify_core::feed::load_feed(&pf, &uri, offset, &seen),
+            )
+            .await
+            .map_err(|_| tr("Request timed out. Try again."))
+            .and_then(|x| x.map_err(|e| friendly(&e.to_string())));
             j.send(Event::Feed(uri, offset, result));
         });
     }
@@ -652,7 +728,11 @@ impl Jobs {
             if lab::fixture::active() {
                 return j.send(Event::Clip(url, lab::fixture::sound()));
             }
-            let data = tokio::time::timeout(Duration::from_secs(40), rustify_core::feed::load_preview(&j.api, &url)).await;
+            let data = tokio::time::timeout(
+                Duration::from_secs(40),
+                rustify_core::feed::load_preview(&j.api, &url),
+            )
+            .await;
             j.send(Event::Clip(url, data.ok().and_then(Result::ok)));
         });
     }
@@ -664,13 +744,11 @@ impl Jobs {
                 return j.send(Event::Credits(uri.clone(), Ok(lab::fixture::credits(&uri))));
             }
             let pf = Pathfinder::new(j.api.clone());
-            let result = tokio::time::timeout(
-                Duration::from_secs(40),
-                load_track_credits(&pf, &uri),
-            )
-            .await
-            .map_err(|_| tr("Request timed out. Try again."))
-            .and_then(|x| x.map_err(|_| tr("Couldn't load credits.")));
+            let result =
+                tokio::time::timeout(Duration::from_secs(40), load_track_credits(&pf, &uri))
+                    .await
+                    .map_err(|_| tr("Request timed out. Try again."))
+                    .and_then(|x| x.map_err(|_| tr("Couldn't load credits.")));
             j.send(Event::Credits(uri, result));
         });
     }
@@ -755,7 +833,10 @@ impl Jobs {
         tokio::spawn(async move {
             let cache = AudioCache::default_dir();
             let result = download_playlist_job(&j, &uri, snapshot, &cache, &cancel, quality).await;
-            if matches!(result, DownloadOutcome::Cancelled | DownloadOutcome::Failed(_)) {
+            if matches!(
+                result,
+                DownloadOutcome::Cancelled | DownloadOutcome::Failed(_)
+            ) {
                 OfflineManifest::cleanup_unsaved(&OfflineManifest::default_path(), &cache);
             }
             j.send(Event::DownloadDone(uri, result));
@@ -763,10 +844,7 @@ impl Jobs {
     }
 }
 
-async fn wait_or_cancel<F: std::future::Future>(
-    fut: F,
-    cancel: &AtomicBool,
-) -> Option<F::Output> {
+async fn wait_or_cancel<F: std::future::Future>(fut: F, cancel: &AtomicBool) -> Option<F::Output> {
     tokio::pin!(fut);
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -796,11 +874,17 @@ async fn download_playlist_job(
                 async {
                     if uri.starts_with("spotify:album:") {
                         let pf = Pathfinder::new(j.api.clone());
-                        load_album(&pf, uri).await.map(|a| OfflinePlaylist::from_album(&a))
+                        load_album(&pf, uri)
+                            .await
+                            .map(|a| OfflinePlaylist::from_album(&a))
                     } else if uri == LIKED {
-                        load_liked_songs_for(&sp, &j.api, viewer).await.map(|p| OfflinePlaylist::from(&p))
+                        load_liked_songs_for(&sp, &j.api, viewer)
+                            .await
+                            .map(|p| OfflinePlaylist::from(&p))
                     } else {
-                        load_playlist_for(&sp, &j.api, uri, viewer).await.map(|p| OfflinePlaylist::from(&p))
+                        load_playlist_for(&sp, &j.api, uri, viewer)
+                            .await
+                            .map(|p| OfflinePlaylist::from(&p))
                     }
                 },
                 cancel,
@@ -866,6 +950,54 @@ async fn export_tracks_job(
     cancel: &AtomicBool,
     quality: AudioQuality,
 ) -> ExportOutcome {
+    if folder.starts_with("content://") {
+        #[cfg(target_os = "android")]
+        {
+            if tracks
+                .iter()
+                .any(|track| !track.playable || !local_files::is_local_uri(&track.uri))
+            {
+                return ExportOutcome::Failed(tr("No playable tracks to download.").into());
+            }
+            let paths: Option<Vec<_>> = tracks
+                .iter()
+                .map(|track| local_files::path_for_uri(&track.uri))
+                .collect();
+            let Some(paths) = paths else {
+                return ExportOutcome::Failed(
+                    tr("Couldn't download this track. Check your connection and try again.").into(),
+                );
+            };
+            if cancel.load(Ordering::Relaxed) {
+                return ExportOutcome::Cancelled;
+            }
+            j.send(Event::ExportProgress(id, String::new(), 0, paths.len()));
+            let copied = crate::android_bridge::copy_local_files_to_tree(folder, &paths);
+            if copied {
+                let last = tracks
+                    .last()
+                    .map_or_else(String::new, |track| track.title.clone());
+                j.send(Event::ExportProgress(
+                    id,
+                    last.clone(),
+                    paths.len(),
+                    paths.len(),
+                ));
+                return ExportOutcome::Done(ExportSummary {
+                    saved: paths.len(),
+                    failed: 0,
+                    last,
+                });
+            }
+            return ExportOutcome::Failed(
+                tr("Couldn't download this track. Check your connection and try again.").into(),
+            );
+        }
+        #[cfg(not(target_os = "android"))]
+        return ExportOutcome::Failed(
+            tr("Couldn't create the download folder: {error}").replace("{error}", "unavailable"),
+        );
+    }
     let dir = PathBuf::from(folder);
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return ExportOutcome::Failed(tf(
@@ -924,6 +1056,23 @@ async fn export_track(
     track: &Track,
     dir: &std::path::Path,
 ) -> Result<PathBuf, SpotifyError> {
+    if local_files::is_local_uri(&track.uri) {
+        let source = local_files::path_for_uri(&track.uri).ok_or_else(|| {
+            SpotifyError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "local file is missing",
+            ))
+        })?;
+        let name = source.file_name().ok_or_else(|| {
+            SpotifyError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "local file has no name",
+            ))
+        })?;
+        let target = dir.join(name);
+        std::fs::copy(source, &target)?;
+        return Ok(target);
+    }
     if !track.playable
         || track.uri.is_empty()
         || !track.uri.starts_with("spotify:")
@@ -938,9 +1087,11 @@ async fn export_track(
         .resolved_track_uri(&track.uri)
         .await
         .unwrap_or_else(|| track.uri.clone());
-    let cached = cache
-        .get(&track.uri)
-        .or_else(|| (resolved != track.uri).then(|| cache.get(&resolved)).flatten());
+    let cached = cache.get(&track.uri).or_else(|| {
+        (resolved != track.uri)
+            .then(|| cache.get(&resolved))
+            .flatten()
+    });
     let (format, data) = match cached {
         Some(v) => v,
         None => sp.fetch_decrypted_ogg(&resolved).await?,
@@ -978,15 +1129,27 @@ async fn download_track(
         .await
         .unwrap_or_else(|| track_uri.to_string());
     if let Some((format, data)) = cache.get(track_uri) {
-        return cache.put_pinned(track_uri, format, rustify_core::downloads::playable_ogg(&data));
+        return cache.put_pinned(
+            track_uri,
+            format,
+            rustify_core::downloads::playable_ogg(&data),
+        );
     }
     if resolved != track_uri {
         if let Some((format, data)) = cache.get(&resolved) {
-            return cache.put_pinned(track_uri, format, rustify_core::downloads::playable_ogg(&data));
+            return cache.put_pinned(
+                track_uri,
+                format,
+                rustify_core::downloads::playable_ogg(&data),
+            );
         }
     }
     let (format, data) = sp.fetch_decrypted_ogg(&resolved).await?;
-    cache.put_pinned(track_uri, format, rustify_core::downloads::playable_ogg(&data))
+    cache.put_pinned(
+        track_uri,
+        format,
+        rustify_core::downloads::playable_ogg(&data),
+    )
 }
 
 fn download_error(e: &SpotifyError) -> String {
@@ -1012,8 +1175,8 @@ mod tests {
     #[test]
     fn covers_come_in_three_formats() {
         let webp = [
-            82, 73, 70, 70, 34, 0, 0, 0, 87, 69, 66, 80, 86, 80, 56, 32, 22, 0, 0, 0, 48, 1, 0, 157, 1, 42, 1, 0, 1, 0, 14, 192, 254, 37, 164, 0, 3, 112,
-            0, 0, 0, 0,
+            82, 73, 70, 70, 34, 0, 0, 0, 87, 69, 66, 80, 86, 80, 56, 32, 22, 0, 0, 0, 48, 1, 0,
+            157, 1, 42, 1, 0, 1, 0, 14, 192, 254, 37, 164, 0, 3, 112, 0, 0, 0, 0,
         ];
         assert!(image::load_from_memory(&webp).is_ok());
         for format in [image::ImageFormat::Jpeg, image::ImageFormat::Png] {

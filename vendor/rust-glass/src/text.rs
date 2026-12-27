@@ -7,8 +7,8 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use cosmic_text::{
-    Align as CtAlign, Attrs, Buffer, CacheKey, CacheKeyFlags, Fallback, Family, FontSystem, Metrics,
-    PlatformFallback, Shaping, SwashCache, SwashContent, Weight as CtWeight, Wrap, fontdb,
+    Align as CtAlign, Attrs, Buffer, CacheKey, CacheKeyFlags, Fallback, Family, FontSystem,
+    Metrics, PlatformFallback, Shaping, SwashCache, SwashContent, Weight as CtWeight, Wrap, fontdb,
 };
 use unicode_script::{Script, UnicodeScript};
 
@@ -19,6 +19,18 @@ pub(crate) const ATLAS_SIZE: u32 = 2048;
 /// The glyph atlas grows to this size before it is ever cleared.
 pub(crate) const MAX_ATLAS_SIZE: u32 = 4096;
 pub(crate) const SPRITE_ATLAS_SIZE: u32 = 1024;
+
+/// Creates the scratch buffer without shaping while there are no fonts yet.
+/// On Android the system fonts are not in fontdb, so `Buffer::new` would shape
+/// an empty line with no font available before the app adds its own.
+fn make_buffer(fonts: &mut FontSystem) -> Buffer {
+    let metrics = Metrics::new(16.0, 20.0);
+    if fonts.db().is_empty() {
+        Buffer::new_empty(metrics)
+    } else {
+        Buffer::new(fonts, metrics)
+    }
+}
 
 fn is_cyrillic(c: char) -> bool {
     matches!(
@@ -57,13 +69,18 @@ fn han_language(text: &str, locale: &str) -> &'static str {
     if has(&[Script::Hangul]) {
         return "ko";
     }
-    ["ja", "ko", "zh-HK", "zh-TW"].into_iter().find(|l| locale.starts_with(l)).unwrap_or("zh-CN")
+    ["ja", "ko", "zh-HK", "zh-TW"]
+        .into_iter()
+        .find(|l| locale.starts_with(l))
+        .unwrap_or("zh-CN")
 }
 
 /// Cuts `text` where another font draws it. Marks and punctuation of other scripts stay with their letters.
 fn parts(text: &str, locale: &str) -> Vec<(std::ops::Range<usize>, Part)> {
     let mut han = None;
-    let belongs = |c: char| matches!(c as u32, 0x0590..=0x1FFF | 0x2E80..=0xFFEF) && c.script() == Script::Common;
+    let belongs = |c: char| {
+        matches!(c as u32, 0x0590..=0x1FFF | 0x2E80..=0xFFEF) && c.script() == Script::Common
+    };
     let mut out: Vec<(std::ops::Range<usize>, Part)> = Vec::new();
     for (i, c) in text.char_indices() {
         let end = i + c.len_utf8();
@@ -75,12 +92,17 @@ fn parts(text: &str, locale: &str) -> Vec<(std::ops::Range<usize>, Part)> {
             match c.script() {
                 Script::Hiragana | Script::Katakana => Part::Other((Script::Han, "ja")),
                 Script::Hangul => Part::Other((Script::Hangul, "ko")),
-                Script::Han | Script::Bopomofo => {
-                    Part::Other((Script::Han, *han.get_or_insert_with(|| han_language(text, locale))))
-                }
+                Script::Han | Script::Bopomofo => Part::Other((
+                    Script::Han,
+                    *han.get_or_insert_with(|| han_language(text, locale)),
+                )),
                 Script::Latin | Script::Unknown => Part::Own,
                 Script::Common | Script::Inherited => match out.last() {
-                    Some((_, p @ Part::Other(_))) if c.script() == Script::Inherited || belongs(c) => p.clone(),
+                    Some((_, p @ Part::Other(_)))
+                        if c.script() == Script::Inherited || belongs(c) =>
+                    {
+                        p.clone()
+                    }
                     _ => Part::Own,
                 },
                 script => Part::Other((script, "")),
@@ -107,11 +129,40 @@ fn parts(text: &str, locale: &str) -> Vec<(std::ops::Range<usize>, Part)> {
 /// Families for such letters, the best first. The names of all systems are together: only its own are there.
 fn families((script, language): Letters, locale: &str) -> Vec<&'static str> {
     let good: &[&str] = match (script, language) {
-        (Script::Han, "ja") => &["Yu Gothic UI", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans JP"],
-        (Script::Han, "ko") | (Script::Hangul, _) => &["Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic"],
-        (Script::Han, "zh-HK") => &["Microsoft JhengHei UI", "PingFang HK", "Noto Sans CJK HK", "Noto Sans HK", "Noto Sans CJK TC"],
-        (Script::Han, "zh-TW") => &["Microsoft JhengHei UI", "PingFang TC", "Noto Sans CJK TC", "Noto Sans TC"],
-        (Script::Han, _) => &["Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "WenQuanYi Micro Hei"],
+        (Script::Han, "ja") => &[
+            "Yu Gothic UI",
+            "Hiragino Sans",
+            "Noto Sans CJK JP",
+            "Noto Sans JP",
+            "Source Han Sans JP",
+        ],
+        (Script::Han, "ko") | (Script::Hangul, _) => &[
+            "Malgun Gothic",
+            "Apple SD Gothic Neo",
+            "Noto Sans CJK KR",
+            "Noto Sans KR",
+            "NanumGothic",
+        ],
+        (Script::Han, "zh-HK") => &[
+            "Microsoft JhengHei UI",
+            "PingFang HK",
+            "Noto Sans CJK HK",
+            "Noto Sans HK",
+            "Noto Sans CJK TC",
+        ],
+        (Script::Han, "zh-TW") => &[
+            "Microsoft JhengHei UI",
+            "PingFang TC",
+            "Noto Sans CJK TC",
+            "Noto Sans TC",
+        ],
+        (Script::Han, _) => &[
+            "Microsoft YaHei UI",
+            "PingFang SC",
+            "Noto Sans CJK SC",
+            "Noto Sans SC",
+            "WenQuanYi Micro Hei",
+        ],
         (Script::Arabic, _) => &["Segoe UI", "Geeza Pro", "Noto Sans Arabic"],
         (Script::Hebrew, _) => &["Segoe UI", "Arial Hebrew", "Noto Sans Hebrew"],
         (Script::Thai, _) => &["Leelawadee UI", "Thonburi", "Noto Sans Thai"],
@@ -120,8 +171,16 @@ fn families((script, language): Letters, locale: &str) -> Vec<&'static str> {
         _ => &[],
     };
     let platform = PlatformFallback;
-    let locale = if language.is_empty() { locale } else { language };
-    good.iter().chain(platform.script_fallback(script, locale)).chain(platform.common_fallback()).copied().collect()
+    let locale = if language.is_empty() {
+        locale
+    } else {
+        language
+    };
+    good.iter()
+        .chain(platform.script_fallback(script, locale))
+        .chain(platform.common_fallback())
+        .copied()
+        .collect()
 }
 
 /// Font weight.
@@ -184,7 +243,14 @@ pub struct TextStyle {
 impl TextStyle {
     /// Creates a regular, unwrapped style of `size` points.
     pub fn new(size: f32) -> Self {
-        Self { size, weight: Weight::Regular, mono: false, wrap: None, align: TextAlign::Left, leading: 1.0 }
+        Self {
+            size,
+            weight: Weight::Regular,
+            mono: false,
+            wrap: None,
+            align: TextAlign::Left,
+            leading: 1.0,
+        }
     }
     /// Sets the weight.
     pub fn weight(mut self, weight: Weight) -> Self {
@@ -240,7 +306,11 @@ pub(crate) struct Cell {
 impl Cell {
     /// Where the caret is before the letters and after them.
     fn edges(&self) -> (f32, f32) {
-        if self.rtl { (self.right, self.left) } else { (self.left, self.right) }
+        if self.rtl {
+            (self.right, self.left)
+        } else {
+            (self.left, self.right)
+        }
     }
 }
 
@@ -259,7 +329,14 @@ pub(crate) struct Line {
 
 impl Line {
     fn empty(top: f32, height: f32, at: usize) -> Self {
-        Self { top, height, start: at, end: at, cells: Vec::new(), rtl: false }
+        Self {
+            top,
+            height,
+            start: at,
+            end: at,
+            cells: Vec::new(),
+            rtl: false,
+        }
     }
     /// Where the caret before byte `index` is.
     fn caret(&self, index: usize) -> f32 {
@@ -303,8 +380,14 @@ impl TextLayout {
 
     /// Left and right end of what lies between two bytes, on the line the first of them is on.
     pub fn span(&self, start: usize, end: usize) -> Option<(f32, f32)> {
-        let line = self.lines.iter().find(|l| l.start <= start && start < l.end)?;
-        let cells = line.cells.iter().filter(|c| (start..end).contains(&c.start));
+        let line = self
+            .lines
+            .iter()
+            .find(|l| l.start <= start && start < l.end)?;
+        let cells = line
+            .cells
+            .iter()
+            .filter(|c| (start..end).contains(&c.start));
         cells.fold(None, |found, c| {
             let (a, b) = found.unwrap_or((f32::MAX, f32::MIN));
             Some((a.min(c.left), b.max(c.right)))
@@ -317,7 +400,11 @@ impl TextLayout {
         let mut out: Vec<(f32, f32, f32, f32)> = Vec::new();
         for l in &self.lines {
             let from = out.len();
-            let mut cells: Vec<&Cell> = l.cells.iter().filter(|c| c.start < end && start < c.end).collect();
+            let mut cells: Vec<&Cell> = l
+                .cells
+                .iter()
+                .filter(|c| c.start < end && start < c.end)
+                .collect();
             cells.sort_by(|a, b| a.left.total_cmp(&b.left));
             for c in cells {
                 match out[from..].last_mut() {
@@ -331,21 +418,38 @@ impl TextLayout {
 
     /// Whether the paragraph around byte `index` starts on the right.
     pub(crate) fn rtl(&self, index: usize) -> bool {
-        self.lines.iter().rev().find(|l| l.start <= index).is_some_and(|l| l.rtl)
+        self.lines
+            .iter()
+            .rev()
+            .find(|l| l.start <= index)
+            .is_some_and(|l| l.rtl)
     }
 
     /// Returns the byte index closest to `point`.
     pub fn hit(&self, point: Vec2) -> usize {
         let p = point;
-        let Some(line) = self.lines.iter().find(|l| p.y < l.top + l.height).or(self.lines.last()) else {
+        let Some(line) = self
+            .lines
+            .iter()
+            .find(|l| p.y < l.top + l.height)
+            .or(self.lines.last())
+        else {
             return 0;
         };
         let distance = |c: &Cell| (c.left - p.x).max(p.x - c.right).max(0.0);
-        let Some(c) = line.cells.iter().min_by(|a, b| distance(a).total_cmp(&distance(b))) else {
+        let Some(c) = line
+            .cells
+            .iter()
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+        else {
             return line.start;
         };
         let (before, after) = c.edges();
-        if (before - p.x).abs() <= (after - p.x).abs() { c.start } else { c.end }
+        if (before - p.x).abs() <= (after - p.x).abs() {
+            c.start
+        } else {
+            c.end
+        }
     }
 }
 
@@ -376,7 +480,12 @@ struct Shelf {
 
 impl Shelf {
     fn new(size: u32) -> Self {
-        Self { size, x: 1, y: 1, row: 0 }
+        Self {
+            size,
+            x: 1,
+            y: 1,
+            row: 0,
+        }
     }
     fn allocate(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
         if self.x + w + 1 > self.size {
@@ -470,10 +579,12 @@ impl TextEngine {
     pub fn new() -> Self {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
-        let has =
-            |db: &fontdb::Database, name: &str| db.faces().any(|f| f.families.iter().any(|x| x.0 == name));
-        let pick =
-            |db: &fontdb::Database, names: &[&str]| names.iter().find(|n| has(db, n)).map(|n| n.to_string());
+        let has = |db: &fontdb::Database, name: &str| {
+            db.faces().any(|f| f.families.iter().any(|x| x.0 == name))
+        };
+        let pick = |db: &fontdb::Database, names: &[&str]| {
+            names.iter().find(|n| has(db, n)).map(|n| n.to_string())
+        };
         // The platform's own interface font, so text matches other native apps.
         let sans = pick(
             &db,
@@ -492,11 +603,18 @@ impl TextEngine {
         .unwrap_or_else(|| "sans-serif".into());
         let mono = pick(
             &db,
-            &["SF Mono", "Cascadia Mono", "Consolas", "JetBrains Mono", "Menlo", "DejaVu Sans Mono"],
+            &[
+                "SF Mono",
+                "Cascadia Mono",
+                "Consolas",
+                "JetBrains Mono",
+                "Menlo",
+                "DejaVu Sans Mono",
+            ],
         )
         .unwrap_or_else(|| "monospace".into());
         let mut fonts = FontSystem::new_with_locale_and_db("en-US".into(), db);
-        let buffer = Buffer::new(&mut fonts, Metrics::new(16.0, 20.0));
+        let buffer = make_buffer(&mut fonts);
         Self {
             fonts,
             swash: SwashCache::new(),
@@ -541,14 +659,17 @@ impl TextEngine {
         let empty = FontSystem::new_with_locale_and_db(String::new(), fontdb::Database::new());
         let (_, db) = std::mem::replace(&mut self.fonts, empty).into_locale_and_db();
         self.fonts = FontSystem::new_with_locale_and_db(locale.into(), db);
-        self.buffer = Buffer::new(&mut self.fonts, Metrics::new(16.0, 20.0));
+        self.buffer = make_buffer(&mut self.fonts);
         self.others.clear();
         self.layouts.clear();
     }
 
     /// Whether there is a font family of this name.
     pub fn has_family(&mut self, name: &str) -> bool {
-        self.fonts.db().faces().any(|f| f.families.iter().any(|x| x.0 == name))
+        self.fonts
+            .db()
+            .faces()
+            .any(|f| f.families.iter().any(|x| x.0 == name))
     }
 
     /// Switches the interface to one family for text and titles in every script. `all_weights`
@@ -567,8 +688,17 @@ impl TextEngine {
     }
 
     /// Switches to a family with a separate one for titles, and others for Cyrillic.
-    pub fn set_families(&mut self, sans: &str, title: &str, sans_cyrillic: &str, title_cyrillic: &str) {
-        let same = self.sans == sans && self.title == title && self.sans_cyrillic == sans_cyrillic && self.title_cyrillic == title_cyrillic;
+    pub fn set_families(
+        &mut self,
+        sans: &str,
+        title: &str,
+        sans_cyrillic: &str,
+        title_cyrillic: &str,
+    ) {
+        let same = self.sans == sans
+            && self.title == title
+            && self.sans_cyrillic == sans_cyrillic
+            && self.title_cyrillic == title_cyrillic;
         if same && !self.all_weights {
             return;
         }
@@ -598,7 +728,7 @@ impl TextEngine {
         let empty = FontSystem::new_with_locale_and_db(String::new(), fontdb::Database::new());
         let (locale, db) = std::mem::replace(&mut self.fonts, empty).into_locale_and_db();
         self.fonts = FontSystem::new_with_locale_and_db(locale, db);
-        self.buffer = Buffer::new(&mut self.fonts, Metrics::new(16.0, 20.0));
+        self.buffer = make_buffer(&mut self.fonts);
         self.swash = SwashCache::new();
         self.layouts = HashMap::new();
         self.atlas = HashMap::new();
@@ -630,8 +760,13 @@ impl TextEngine {
             let (f, now, keep) = (self.frame, self.time, self.retention);
             // A budget keeps text that changes all the time, such as a clock,
             // from filling memory while the time limit has not passed.
-            let keep = if self.layouts.len() > 20_000 { 0.0 } else { keep };
-            self.layouts.retain(|_, v| f - v.1 < 240 || now - v.2 < keep);
+            let keep = if self.layouts.len() > 20_000 {
+                0.0
+            } else {
+                keep
+            };
+            self.layouts
+                .retain(|_, v| f - v.1 < 240 || now - v.2 < keep);
         }
     }
 
@@ -659,19 +794,35 @@ impl TextEngine {
     /// The font for letters such as `c` and the weight it has nearest to `weight`. Nothing where `own`, the
     /// interface font, has them itself. cosmic-text only takes fonts of exactly the weight asked for, and any
     /// font there is when the good ones do not have it.
-    fn font_for(&mut self, letters: Letters, c: char, own: &str, weight: u16, display: bool) -> Option<(Rc<str>, u16)> {
+    fn font_for(
+        &mut self,
+        letters: Letters,
+        c: char,
+        own: &str,
+        weight: u16,
+        display: bool,
+    ) -> Option<(Rc<str>, u16)> {
         if let Some(known) = self.others.get(&(letters, weight, display)) {
             return known.clone();
         }
         let names = families(letters, self.fonts.locale());
         let found = std::iter::once(own).chain(names).find_map(|name| {
-            let of_family = |f: &&fontdb::FaceInfo| f.style == fontdb::Style::Normal && f.families.iter().any(|x| x.0 == name);
+            let of_family = |f: &&fontdb::FaceInfo| {
+                f.style == fontdb::Style::Normal && f.families.iter().any(|x| x.0 == name)
+            };
             let mut faces: Vec<_> = self
                 .fonts
                 .db()
                 .faces()
                 .filter(of_family)
-                .map(|f| (f.stretch.to_number().abs_diff(5), f.weight.0.abs_diff(weight), f.weight.0, f.id))
+                .map(|f| {
+                    (
+                        f.stretch.to_number().abs_diff(5),
+                        f.weight.0.abs_diff(weight),
+                        f.weight.0,
+                        f.id,
+                    )
+                })
                 .collect();
             faces.sort_unstable_by_key(|f| (f.0, f.1, f.2));
             faces.into_iter().find_map(|(_, _, has, id)| {
@@ -680,12 +831,22 @@ impl TextEngine {
                 if font.charmap().map(c) == 0 {
                     return None;
                 }
-                let axis = font.variations().find(|v| v.tag() == u32::from_be_bytes(*b"wght"));
-                Some((name, axis.map_or(has, |v| weight.clamp(v.min_value() as u16, v.max_value() as u16))))
+                let axis = font
+                    .variations()
+                    .find(|v| v.tag() == u32::from_be_bytes(*b"wght"));
+                Some((
+                    name,
+                    axis.map_or(has, |v| {
+                        weight.clamp(v.min_value() as u16, v.max_value() as u16)
+                    }),
+                ))
             })
         });
-        let found = found.filter(|(name, _)| *name != own).map(|(name, weight)| (name.into(), weight));
-        self.others.insert((letters, weight, display), found.clone());
+        let found = found
+            .filter(|(name, _)| *name != own)
+            .map(|(name, weight)| (name.into(), weight));
+        self.others
+            .insert((letters, weight, display), found.clone());
         found
     }
 
@@ -713,7 +874,9 @@ impl TextEngine {
             Weight::Black => 700,
             w => w.value(),
         };
-        let mut attrs = Attrs::new().family(Family::Name(&family)).weight(CtWeight(weight));
+        let mut attrs = Attrs::new()
+            .family(Family::Name(&family))
+            .weight(CtWeight(weight));
         if display && st.weight == Weight::Black && !self.all_weights {
             // Spotify's large display headings use tighter tracking.
             attrs = attrs.letter_spacing(-0.04);
@@ -727,15 +890,23 @@ impl TextEngine {
         };
         let cyrillic = cyrillic.to_string();
         let plain = st.mono || text.chars().all(|c| (c as u32) < 0x0370);
-        let parts = if plain { Vec::new() } else { parts(text, self.fonts.locale()) };
+        let parts = if plain {
+            Vec::new()
+        } else {
+            parts(text, self.fonts.locale())
+        };
         let parts: Vec<_> = parts
             .into_iter()
             .map(|(range, part)| {
                 let font = match part {
                     Part::Own => None,
-                    Part::Cyrillic => (!cyrillic.is_empty()).then(|| (Rc::from(cyrillic.as_str()), weight)),
+                    Part::Cyrillic => {
+                        (!cyrillic.is_empty()).then(|| (Rc::from(cyrillic.as_str()), weight))
+                    }
                     Part::Other(letters) => {
-                        let first = text[range.clone()].chars().find(|c| !matches!(c.script(), Script::Common | Script::Inherited));
+                        let first = text[range.clone()]
+                            .chars()
+                            .find(|c| !matches!(c.script(), Script::Common | Script::Inherited));
                         first.and_then(|c| self.font_for(letters, c, &family, weight, display))
                     }
                 };
@@ -758,7 +929,9 @@ impl TextEngine {
             let spans = parts.iter().map(|(range, cyrillic, font)| {
                 let attrs = match font {
                     // The tight tracking is made for Latin and Cyrillic. Arabic letters would run into another.
-                    Some((name, w)) if !cyrillic => Attrs::new().family(Family::Name(name)).weight(CtWeight(*w)),
+                    Some((name, w)) if !cyrillic => {
+                        Attrs::new().family(Family::Name(name)).weight(CtWeight(*w))
+                    }
                     Some((name, _)) => attrs.clone().family(Family::Name(name)),
                     None => attrs.clone(),
                 };
@@ -805,20 +978,35 @@ impl TextEngine {
                         c.end = c.end.max(base + g.end);
                         (c.left, c.right) = (c.left.min(left), c.right.max(right));
                     }
-                    _ => cells.push(Cell { start: base + g.start, end: base + g.end, left, right, rtl: g.level.is_rtl() }),
+                    _ => cells.push(Cell {
+                        start: base + g.start,
+                        end: base + g.end,
+                        left,
+                        right,
+                        rtl: g.level.is_rtl(),
+                    }),
                 }
                 start = start.min(base + g.start);
                 end = end.max(base + g.end);
             }
             // Glyphs that are read from the right come in that order too.
-            let (first_x, last_x) = cells.iter().fold((0f32, 0f32), |(a, b), c| (a.min(c.left), b.max(c.right)));
+            let (first_x, last_x) = cells
+                .iter()
+                .fold((0f32, 0f32), |(a, b), c| (a.min(c.left), b.max(c.right)));
             if start == usize::MAX {
                 start = base;
                 end = base;
             }
             cells.sort_by_key(|c| c.start);
             width = width.max(last_x - first_x);
-            lines.push(Line { top: run.line_top / ppp, height: run.line_height / ppp, start, end, cells, rtl: run.rtl });
+            lines.push(Line {
+                top: run.line_top / ppp,
+                height: run.line_height / ppp,
+                start,
+                end,
+                cells,
+                rtl: run.rtl,
+            });
         }
         // cosmic-text lays out the empty line after a final newline itself;
         // add it only when it did not.
@@ -834,7 +1022,11 @@ impl TextEngine {
         } else if lines.iter().any(|l| l.rtl) {
             // Wrapped text that is read from the right hugs the right of the room it has. Its
             // block starts at the left like any other, no wider than its longest line.
-            let left = lines.iter().flat_map(|l| &l.cells).map(|c| c.left).fold(f32::MAX, f32::min);
+            let left = lines
+                .iter()
+                .flat_map(|l| &l.cells)
+                .map(|c| c.left)
+                .fold(f32::MAX, f32::min);
             if left > 0.0 && left < width {
                 width -= left;
                 glyphs.iter_mut().for_each(|g| g.pos.x -= left);
@@ -860,11 +1052,36 @@ impl TextEngine {
         let px = l.font_size * self.ppp;
         let mut out = Vec::with_capacity(l.glyphs.len());
         for g in &l.glyphs {
-            let (family, weight) = self.fonts.db().face(g.font).map(|f| (f.families.first().map_or(String::new(), |x| x.0.clone()), f.weight.0)).unwrap_or_default();
+            let (family, weight) = self
+                .fonts
+                .db()
+                .face(g.font)
+                .map(|f| {
+                    (
+                        f.families.first().map_or(String::new(), |x| x.0.clone()),
+                        f.weight.0,
+                    )
+                })
+                .unwrap_or_default();
             let key = CacheKey::new(g.font, g.glyph, px, (0.0, 0.0), g.weight, g.flags).0;
-            let ink = self.swash.get_image_uncached(&mut self.fonts, key).map(|i| i.placement).filter(|p| p.height > 0);
-            let ink = ink.map(|p| (g.pos.y - p.top as f32 / self.ppp, g.pos.y + (p.height as f32 - p.top as f32) / self.ppp));
-            out.push(Face { start: g.start, missing: g.glyph == 0, family, weight, ink });
+            let ink = self
+                .swash
+                .get_image_uncached(&mut self.fonts, key)
+                .map(|i| i.placement)
+                .filter(|p| p.height > 0);
+            let ink = ink.map(|p| {
+                (
+                    g.pos.y - p.top as f32 / self.ppp,
+                    g.pos.y + (p.height as f32 - p.top as f32) / self.ppp,
+                )
+            });
+            out.push(Face {
+                start: g.start,
+                missing: g.glyph == 0,
+                family,
+                weight,
+                ink,
+            });
         }
         out
     }
@@ -881,18 +1098,29 @@ impl TextEngine {
         if let Some(e) = self.atlas.get(&k) {
             return e.map(|e| (e, origin));
         }
-        let entry = self.swash.get_image_uncached(&mut self.fonts, key).and_then(|img| {
-            let p = img.placement;
-            if p.width == 0 || p.height == 0 {
-                return None;
-            }
-            let color = matches!(img.content, SwashContent::Color);
-            let data = match img.content {
-                SwashContent::SubpixelMask => img.data.as_chunks::<4>().0.iter().map(|c| c[1]).collect(),
-                _ => img.data,
-            };
-            self.insert(color, p.width, p.height, &data, vec2(p.left as f32, -p.top as f32))
-        });
+        let entry = self
+            .swash
+            .get_image_uncached(&mut self.fonts, key)
+            .and_then(|img| {
+                let p = img.placement;
+                if p.width == 0 || p.height == 0 {
+                    return None;
+                }
+                let color = matches!(img.content, SwashContent::Color);
+                let data = match img.content {
+                    SwashContent::SubpixelMask => {
+                        img.data.as_chunks::<4>().0.iter().map(|c| c[1]).collect()
+                    }
+                    _ => img.data,
+                };
+                self.insert(
+                    color,
+                    p.width,
+                    p.height,
+                    &data,
+                    vec2(p.left as f32, -p.top as f32),
+                )
+            });
         self.atlas.insert(k, entry);
         entry.map(|e| (e, origin))
     }
@@ -920,13 +1148,28 @@ impl TextEngine {
         entry
     }
 
-    fn insert(&mut self, color: bool, w: u32, h: u32, data: &[u8], offset: Vec2) -> Option<AtlasEntry> {
-        let mut place = if color { self.sprite_shelf.allocate(w, h) } else { self.shelf.allocate(w, h) };
+    fn insert(
+        &mut self,
+        color: bool,
+        w: u32,
+        h: u32,
+        data: &[u8],
+        offset: Vec2,
+    ) -> Option<AtlasEntry> {
+        let mut place = if color {
+            self.sprite_shelf.allocate(w, h)
+        } else {
+            self.shelf.allocate(w, h)
+        };
         if place.is_none() && !color && self.atlas_size < MAX_ATLAS_SIZE {
             self.grow_atlas();
             place = self.shelf.allocate(w, h);
         }
-        let size = if color { SPRITE_ATLAS_SIZE } else { self.atlas_size } as f32;
+        let size = if color {
+            SPRITE_ATLAS_SIZE
+        } else {
+            self.atlas_size
+        } as f32;
         let Some((x, y)) = place else {
             // Starting over makes room, except for a glyph larger than the
             // whole atlas, which would start it over in every frame.
@@ -940,14 +1183,27 @@ impl TextEngine {
         let row = w as usize * channels;
         let stride = row + 2 * channels;
         let mut padded = vec![0; stride * (h as usize + 2)];
-        for (src, dst) in data.chunks_exact(row).zip(padded[stride..].chunks_exact_mut(stride)) {
+        for (src, dst) in data
+            .chunks_exact(row)
+            .zip(padded[stride..].chunks_exact_mut(stride))
+        {
             dst[channels..channels + row].copy_from_slice(src);
         }
         self.uploads.push(AtlasUpload {
-            color, x: x - 1, y: y - 1, w: w + 2, h: h + 2, data: padded,
+            color,
+            x: x - 1,
+            y: y - 1,
+            w: w + 2,
+            h: h + 2,
+            data: padded,
         });
         Some(AtlasEntry {
-            uv: [x as f32 / size, y as f32 / size, (x + w) as f32 / size, (y + h) as f32 / size],
+            uv: [
+                x as f32 / size,
+                y as f32 / size,
+                (x + w) as f32 / size,
+                (y + h) as f32 / size,
+            ],
             offset,
             size: vec2(w as f32, h as f32),
             color,
@@ -990,10 +1246,14 @@ mod tests {
         impl App for Buttons {
             fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
                 if self.0 {
-                    ctx.text.insert(false, 128, 24, &[255; 128 * 24], Vec2::ZERO);
+                    ctx.text
+                        .insert(false, 128, 24, &[255; 128 * 24], Vec2::ZERO);
                     return;
                 }
-                for (i, glyph) in [Icon::Play, Icon::Pause, Icon::ChevronLeft].into_iter().enumerate() {
+                for (i, glyph) in [Icon::Play, Icon::Pause, Icon::ChevronLeft]
+                    .into_iter()
+                    .enumerate()
+                {
                     let at = vec2(20.25 + 40. * i as f32, 20.25);
                     ctx.background().icon(at, 18.7, glyph, Color::WHITE);
                 }
@@ -1007,41 +1267,86 @@ mod tests {
         host.step(&mut Buttons(true), 0.016, &[]);
         host.ctx.text.full = true;
         host.step(&mut Buttons(false), 0.016, &[]);
-        let changed = host.pixels().iter().zip(&clean).filter(|(a, b)| a != b).count();
+        let changed = host
+            .pixels()
+            .iter()
+            .zip(&clean)
+            .filter(|(a, b)| a != b)
+            .count();
         assert_eq!(changed, 0, "neighbor pixels leaked into the filtered icon");
     }
 
     #[test]
     fn a_text_is_cut_where_another_font_draws_it() {
         let cut = |s: &str, locale: &str| -> Vec<(String, Part)> {
-            parts(s, locale).into_iter().map(|(r, p)| (s[r].to_string(), p)).collect()
+            parts(s, locale)
+                .into_iter()
+                .map(|(r, p)| (s[r].to_string(), p))
+                .collect()
         };
         let han = |l| Part::Other((Script::Han, l));
-        assert_eq!(cut("Ода 2", "en-US"), [("Ода".into(), Part::Cyrillic), (" 2".into(), Part::Own)]);
+        assert_eq!(
+            cut("Ода 2", "en-US"),
+            [("Ода".into(), Part::Cyrillic), (" 2".into(), Part::Own)]
+        );
         // Kana tells that the characters next to it are Japanese, whatever the language of the interface is.
-        assert_eq!(cut("東京タワー", "zh-CN"), [("東京タワー".into(), han("ja"))]);
+        assert_eq!(
+            cut("東京タワー", "zh-CN"),
+            [("東京タワー".into(), han("ja"))]
+        );
         assert_eq!(cut("東京", "ja"), [("東京".into(), han("ja"))]);
         assert_eq!(cut("東京", "en-US"), [("東京".into(), han("zh-CN"))]);
         // Brackets and marks stay with their letters, spaces and digits have the font of the interface.
-        assert_eq!(cut("Mix「東京」。 5", "ja"), [("Mix".into(), Part::Own), ("「東京」。".into(), han("ja")), (" 5".into(), Part::Own)]);
-        assert_eq!(cut("ที่", "th"), [("ที่".into(), Part::Other((Script::Thai, "")))]);
+        assert_eq!(
+            cut("Mix「東京」。 5", "ja"),
+            [
+                ("Mix".into(), Part::Own),
+                ("「東京」。".into(), han("ja")),
+                (" 5".into(), Part::Own)
+            ]
+        );
+        assert_eq!(
+            cut("ที่", "th"),
+            [("ที่".into(), Part::Other((Script::Thai, "")))]
+        );
         assert_eq!(cut("“a” – …", "en-US").len(), 1);
     }
 
     /// Before, large titles in these scripts got any font that had the weight, sometimes two for one word.
     #[test]
     fn a_large_title_has_one_font_in_every_script() {
-        for (locale, s) in [("ja", "東京タワー"), ("ja", "別々の音楽"), ("ko", "서울의밤"), ("zh-CN", "上一个"), ("zh-TW", "什麼"), ("el", "Ελλάδα"), ("he", "שלום"), ("ar", "مرحبا"), ("th", "สวัสดี"), ("hi", "नमस्ते")] {
+        for (locale, s) in [
+            ("ja", "東京タワー"),
+            ("ja", "別々の音楽"),
+            ("ko", "서울의밤"),
+            ("zh-CN", "上一个"),
+            ("zh-TW", "什麼"),
+            ("el", "Ελλάδα"),
+            ("he", "שלום"),
+            ("ar", "مرحبا"),
+            ("th", "สวัสดี"),
+            ("hi", "नमस्ते"),
+        ] {
             let mut t = TextEngine::new();
             t.set_locale(locale);
             let usual = t.layout(s, &TextStyle::new(14.0));
             let title = t.layout(s, &TextStyle::new(60.0).weight(Weight::Black));
-            if usual.glyphs.iter().chain(&title.glyphs).any(|g| g.glyph == 0) {
+            if usual
+                .glyphs
+                .iter()
+                .chain(&title.glyphs)
+                .any(|g| g.glyph == 0)
+            {
                 // No font on this system has it.
                 continue;
             }
             let family = |g: &Glyph| t.fonts.db().face(g.font).unwrap().families[0].0.clone();
-            let mut all: Vec<String> = usual.glyphs.iter().chain(&title.glyphs).map(family).collect();
+            let mut all: Vec<String> = usual
+                .glyphs
+                .iter()
+                .chain(&title.glyphs)
+                .map(family)
+                .collect();
             all.dedup();
             assert_eq!(all.len(), 1, "{s} in {all:?}");
         }
@@ -1075,7 +1380,10 @@ mod tests {
     fn the_caret_follows_the_direction_of_the_text() {
         let mut t = TextEngine::new();
         let l = t.layout("\u{5d0}", &TextStyle::new(16.0));
-        assert!(l.rtl(0) && l.caret(0).0 > l.caret(2).0, "one letter starts on its right");
+        assert!(
+            l.rtl(0) && l.caret(0).0 > l.caret(2).0,
+            "one letter starts on its right"
+        );
         let l = t.layout("\u{5e9}\u{5dc}\u{5d5}\u{5dd}", &TextStyle::new(16.0));
         for i in [0, 2, 4, 6, 8] {
             let (x, top, h) = l.caret(i);
@@ -1088,7 +1396,11 @@ mod tests {
         let l = t.layout("ab \u{5d0}\u{5d1} cd", &TextStyle::new(16.0));
         assert!(!l.rtl(0));
         assert_eq!(l.pieces(0, l.lines[0].end).len(), 1);
-        assert_eq!(l.pieces(0, 5).len(), 2, "the first Hebrew letter is not next to the Latin ones");
+        assert_eq!(
+            l.pieces(0, 5).len(),
+            2,
+            "the first Hebrew letter is not next to the Latin ones"
+        );
         let (left, right) = l.span(3, 5).unwrap();
         assert_eq!(l.hit(vec2(right - 0.5, 1.0)), 3);
         assert_eq!(l.hit(vec2(left + 0.5, 1.0)), 5);
@@ -1099,37 +1411,74 @@ mod tests {
         let mut t = TextEngine::new();
         let ends = |l: &TextLayout| {
             let cells = || l.lines.iter().flat_map(|l| &l.cells);
-            (cells().map(|c| c.left).fold(f32::MAX, f32::min), cells().map(|c| c.right).fold(0.0, f32::max))
+            (
+                cells().map(|c| c.left).fold(f32::MAX, f32::min),
+                cells().map(|c| c.right).fold(0.0, f32::max),
+            )
         };
         for text in ["שלום עולם", "مرحبا بالعالم", "שלום Spotify 320"] {
             let st = TextStyle::new(16.0);
             let one = t.layout(text, &st);
             assert!(one.size.x > 60.0, "{text}: {:?}", one.size);
-            assert!(ends(&one).0.abs() < 0.5 && (ends(&one).1 - one.size.x).abs() < 0.5, "{text}: {:?}", ends(&one));
+            assert!(
+                ends(&one).0.abs() < 0.5 && (ends(&one).1 - one.size.x).abs() < 0.5,
+                "{text}: {:?}",
+                ends(&one)
+            );
             // With more room than it needs it is the same, and starts at the left as well.
             let roomy = t.layout(text, &st.wrap(500.0));
-            assert!((roomy.size.x - one.size.x).abs() < 1.0 && ends(&roomy).0.abs() < 0.5, "{text}: {:?}", ends(&roomy));
+            assert!(
+                (roomy.size.x - one.size.x).abs() < 1.0 && ends(&roomy).0.abs() < 0.5,
+                "{text}: {:?}",
+                ends(&roomy)
+            );
             // Its lines keep to the right of each other.
             let two = t.layout(text, &st.wrap(one.size.x * 0.75));
             let right = |l: &Line| l.cells.iter().map(|c| c.right).fold(0.0, f32::max);
-            assert!(two.lines.len() == 2 && (right(&two.lines[0]) - right(&two.lines[1])).abs() < 6.0, "{text}");
+            assert!(
+                two.lines.len() == 2 && (right(&two.lines[0]) - right(&two.lines[1])).abs() < 6.0,
+                "{text}"
+            );
             let right = t.layout(text, &st.wrap(500.0).align(TextAlign::Right));
-            assert!(right.size.x == 500.0 && (ends(&right).1 - 500.0).abs() < 1.0, "{text}");
+            assert!(
+                right.size.x == 500.0 && (ends(&right).1 - 500.0).abs() < 1.0,
+                "{text}"
+            );
         }
     }
 
     #[test]
     fn no_letter_is_lost_in_text_of_two_directions() {
         let mut t = TextEngine::new();
-        for text in ["34 שירים • 2 שע", "34 شيء", "7 34 שיר", "2026", "Album • שלום 3", "שלום 34 abc", "12 abc שלום 5", "(34) שלום!"] {
+        for text in [
+            "34 שירים • 2 שע",
+            "34 شيء",
+            "7 34 שיר",
+            "2026",
+            "Album • שלום 3",
+            "שלום 34 abc",
+            "12 abc שלום 5",
+            "(34) שלום!",
+        ] {
             let l = t.layout(text, &TextStyle::new(14.0));
-            let mut at: Vec<_> = l.lines.iter().flat_map(|l| &l.cells).map(|c| (c.start, c.end)).collect();
+            let mut at: Vec<_> = l
+                .lines
+                .iter()
+                .flat_map(|l| &l.cells)
+                .map(|c| (c.start, c.end))
+                .collect();
             at.sort_unstable();
-            let whole = at.windows(2).all(|w| w[0].1 == w[1].0) && at[0].0 == 0 && at.last().unwrap().1 == text.len();
+            let whole = at.windows(2).all(|w| w[0].1 == w[1].0)
+                && at[0].0 == 0
+                && at.last().unwrap().1 == text.len();
             assert!(whole && l.lines.len() == 1, "{text}: {at:?}");
         }
         let long = "34 שלום ".repeat(200);
-        assert_eq!(t.layout(&long, &TextStyle::new(14.0)).lines.len(), 1, "it does not wrap on its own");
+        assert_eq!(
+            t.layout(&long, &TextStyle::new(14.0)).lines.len(),
+            1,
+            "it does not wrap on its own"
+        );
     }
 
     #[test]
@@ -1158,7 +1507,10 @@ mod tests {
         let (st, faces) = (TextStyle::new(16.0), t.fonts.db().len());
         let wide = t.layout("Title 骨", &st).size.x;
         t.set_locale("ja");
-        assert_eq!((t.fonts.locale(), t.fonts.db().len(), t.cached_layouts()), ("ja", faces, 0));
+        assert_eq!(
+            (t.fonts.locale(), t.fonts.db().len(), t.cached_layouts()),
+            ("ja", faces, 0)
+        );
         assert!((t.layout("Title 骨", &st).size.x - wide).abs() < 4.0);
         t.set_locale("ja");
         assert_eq!(t.cached_layouts(), 1, "the same one changes nothing");

@@ -5,9 +5,13 @@
 use super::*;
 pub(crate) mod audit;
 use crate::menus::Menu;
-use rustify_player::{EqBlend, FilterBlend, VolumeBlend};
 use fixture::{BAD_EMPTY, BAD_ENDLESS, BAD_FIELDS, BAD_HUGE, BAD_OFFLINE};
-use rust_glass::{accessibility::{Node, Role}, headless::Headless, input::{Event as E, Modifiers}};
+use rust_glass::{
+    accessibility::{Node, Role},
+    headless::Headless,
+    input::{Event as E, Modifiers},
+};
+use rustify_player::{EqBlend, FilterBlend, VolumeBlend};
 
 const NORMAL: (u32, u32) = (1340, 844);
 const SMALL: (u32, u32) = (760, 540);
@@ -43,7 +47,7 @@ impl App for Small<'_> {
 struct Still<'a>(&'a mut Demo);
 impl App for Still<'_> {
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
-        self.0.0.shell(ctx, self.0.1);
+        self.0 .0.shell(ctx, self.0 .1);
     }
 }
 struct Walk {
@@ -66,7 +70,10 @@ impl Walk {
     }
     async fn hosted(size: (u32, u32), mut host: Headless) -> Self {
         std::env::set_var("SPOTIFY_ACCESS_TOKEN", "fixture");
-        assert!(fixture::active(), "set RUSTIFY_FIXTURE, or this test would sign in for real");
+        assert!(
+            fixture::active(),
+            "set RUSTIFY_FIXTURE, or this test would sign in for real"
+        );
         // The same look as `Rustify::setup`.
         host.ctx.theme.dark = true;
         host.ctx.theme.accent = ACCENT;
@@ -82,7 +89,12 @@ impl Walk {
         let glow = glow(&mut host.ctx);
         let out = PathBuf::from(std::env::var("LAB_OUT").unwrap_or("target/ui-lab/shots".into()));
         std::fs::create_dir_all(&out).expect("output folder");
-        let mut walk = Self { host, app: Demo(desk, glow, f32::MAX), size, out };
+        let mut walk = Self {
+            host,
+            app: Demo(desk, glow, f32::MAX),
+            size,
+            out,
+        };
         walk.events(&[E::Focus(true)]);
         walk.wait().await;
         walk
@@ -115,10 +127,18 @@ impl Walk {
             tokio::time::sleep(Duration::from_millis(15)).await;
             let d = &self.app.0;
             let loading = d.loading.keys().any(|r| r.uri() != BAD_ENDLESS);
-            if start.elapsed().as_millis() > 450 && !loading && d.art.idle() && !d.audio.audio_loading {
+            if start.elapsed().as_millis() > 450
+                && !loading
+                && d.art.idle()
+                && !d.audio.audio_loading
+            {
                 break;
             }
-            assert!(start.elapsed().as_secs() < 20, "still loading: {:?}", d.loading.keys());
+            assert!(
+                start.elapsed().as_secs() < 20,
+                "still loading: {:?}",
+                d.loading.keys()
+            );
         }
         self.host.settle(&mut self.app, 1.2);
     }
@@ -142,14 +162,22 @@ impl Walk {
         self.wait().await;
         self.app.0.player.seek_ms(ms);
         self.wait().await;
-        assert!(self.app.0.audio.now_playing.is_some(), "playback did not start: {:?}", self.app.0.audio.error);
+        assert!(
+            self.app.0.audio.now_playing.is_some(),
+            "playback did not start: {:?}",
+            self.app.0.audio.error
+        );
         if paused {
             self.app.0.player.send(PlayerCommand::SetPaused(true));
             self.wait().await;
         }
     }
     fn node(&self, label: &str) -> Option<&Node> {
-        self.host.ctx.access_nodes().iter().rev().find(|n| n.label == label && n.role != Role::Heading && self.host.ctx.screen.contains(n.rect.center()))
+        self.host.ctx.access_nodes().iter().rev().find(|n| {
+            n.label == label
+                && n.role != Role::Heading
+                && self.host.ctx.screen.contains(n.rect.center())
+        })
     }
     /// Center of the topmost widget with this accessible name. The player is drawn after the page.
     fn find(&self, label: &str) -> Option<Vec2> {
@@ -158,8 +186,15 @@ impl Walk {
     /// Center of the uppermost widget with this name.
     fn top(&self, label: &str) -> Vec2 {
         // What is scrolled out of view does not count.
-        let all = self.host.ctx.access_nodes().iter().filter(|n| n.label == label && n.role != Role::Heading && n.rect.center().y > 0.);
-        all.map(|n| n.rect.center()).min_by(|a, b| a.y.total_cmp(&b.y)).unwrap_or_else(|| panic!("no widget named {label:?}"))
+        let all = self
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == label && n.role != Role::Heading && n.rect.center().y > 0.);
+        all.map(|n| n.rect.center())
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap_or_else(|| panic!("no widget named {label:?}"))
     }
     fn at(&mut self, p: Vec2) {
         self.events(&[E::PointerMoved(p)]);
@@ -175,11 +210,21 @@ impl Walk {
         self.frames(2);
     }
     fn click(&mut self, label: &str) {
-        let p = self.find(label).unwrap_or_else(|| panic!("no widget named {label:?}"));
+        let p = self
+            .find(label)
+            .unwrap_or_else(|| panic!("no widget named {label:?}"));
         self.press(p);
     }
     fn key(&mut self, key: Key, command: bool, shift: bool) {
-        self.events(&[E::Modifiers(Modifiers { ctrl: command && !cfg!(target_os = "macos"), command, shift, ..Default::default() }), E::Key(key)]);
+        self.events(&[
+            E::Modifiers(Modifiers {
+                ctrl: command && !cfg!(target_os = "macos"),
+                command,
+                shift,
+                ..Default::default()
+            }),
+            E::Key(key),
+        ]);
         self.events(&[E::Modifiers(Modifiers::default())]);
     }
     fn tap(&mut self, key: Key) {
@@ -199,34 +244,74 @@ impl Walk {
     /// The width of the page, as the line above it.
     fn page(&self) -> Rect {
         let [_, back, _, me, _] = self.app.0.v.floating;
-        Rect { min: back.min, max: me.max }
+        Rect {
+            min: back.min,
+            max: me.max,
+        }
     }
     /// Names in the library column, in reading order.
     fn shelf(&mut self) -> Vec<String> {
-        let names: HashSet<String> = self.desk().library().iter().map(|i| i.name.clone()).collect();
+        let names: HashSet<String> = self
+            .desk()
+            .library()
+            .iter()
+            .map(|i| i.name.clone())
+            .collect();
         let (edge, player) = (self.desk().v.library_edge, self.desk().v.floating[0]);
-        let mut out: Vec<_> = self.host.ctx.access_nodes().iter().filter(|n| n.rect.right() <= edge.right() && !player.contains(n.rect.center()) && names.contains(&n.label)).map(|n| (n.rect.top() as i32, n.rect.left() as i32, n.label.clone())).collect();
+        let mut out: Vec<_> = self
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| {
+                n.rect.right() <= edge.right()
+                    && !player.contains(n.rect.center())
+                    && names.contains(&n.label)
+            })
+            .map(|n| (n.rect.top() as i32, n.rect.left() as i32, n.label.clone()))
+            .collect();
         out.sort();
         out.dedup();
         out.into_iter().map(|n| n.2).collect()
     }
     /// The edge of the page, where no slider takes the wheel.
     fn margin(&self) -> Vec2 {
-        vec2(if css::spotify() { self.app.0.v.library_edge.right() + 14. } else if css::apple() { apple::SIDE + apple::PAD + 10. } else { self.page().left() + 2. }, 200.)
+        vec2(
+            if css::spotify() {
+                self.app.0.v.library_edge.right() + 14.
+            } else if css::apple() {
+                apple::SIDE + apple::PAD + 10.
+            } else {
+                self.page().left() + 2.
+            },
+            200.,
+        )
     }
     /// Scrolls the page until the control is `y` below the top of the window.
     async fn scroll_to(&mut self, label: &str, y: f32) {
         self.at(self.margin());
         // What is far below is not drawn yet.
         for _ in 0..20 {
-            if self.host.ctx.access_nodes().iter().any(|n| n.label == label) {
+            if self
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .any(|n| n.label == label)
+            {
                 break;
             }
             self.events(&[E::Scroll(vec2(0., -300.))]);
             self.frames(30);
         }
         let nodes = self.host.ctx.access_nodes();
-        let top = nodes.iter().rev().find(|n| n.label == label).unwrap_or_else(|| panic!("no widget named {label:?}")).rect.top();
+        let top = nodes
+            .iter()
+            .rev()
+            .find(|n| n.label == label)
+            .unwrap_or_else(|| panic!("no widget named {label:?}"))
+            .rect
+            .top();
         self.events(&[E::Scroll(vec2(0., y - top))]);
         self.wait().await;
         self.at(Vec2::ZERO);
@@ -243,7 +328,14 @@ impl Walk {
     /// Name of what the keyboard is on.
     fn on(&self) -> String {
         let id = self.host.ctx.key_focus();
-        self.host.ctx.access_nodes().iter().rev().find(|n| Some(n.id) == id).map(|n| n.label.clone()).unwrap_or_default()
+        self.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .rev()
+            .find(|n| Some(n.id) == id)
+            .map(|n| n.label.clone())
+            .unwrap_or_default()
     }
     fn text(&mut self, s: &str) {
         self.events(&[E::Text(s.into())]);
@@ -252,28 +344,45 @@ impl Walk {
         self.desk().route.uri().to_owned()
     }
     fn save(&self, name: &str) {
-        let image = image::RgbaImage::from_raw(self.size.0, self.size.1, self.host.pixels()).expect("a full frame");
-        image.save(self.out.join(format!("{name}.png"))).expect("a writable folder");
+        let image = image::RgbaImage::from_raw(self.size.0, self.size.1, self.host.pixels())
+            .expect("a full frame");
+        image
+            .save(self.out.join(format!("{name}.png")))
+            .expect("a writable folder");
     }
     /// What is seen in this place, in every `step`th of so many frames, one next to the other. Returns
     /// how many of the pictures differ from the one before.
     fn strip(&mut self, name: &str, at: Rect, frames: usize, step: usize) -> usize {
         let k = self.size.0 as f32 / self.host.ctx.screen.width();
-        let (x, y, w, h) = ((at.left() * k) as u32, (at.top() * k) as u32, (at.width() * k) as u32, (at.height() * k) as u32);
+        let (x, y, w, h) = (
+            (at.left() * k) as u32,
+            (at.top() * k) as u32,
+            (at.width() * k) as u32,
+            (at.height() * k) as u32,
+        );
         let mut all: Vec<image::RgbaImage> = Vec::new();
         for n in 0..frames {
             self.frames(1);
             if n % step == 0 {
-                let image = image::RgbaImage::from_raw(self.size.0, self.size.1, self.host.pixels()).expect("a full frame");
+                let image =
+                    image::RgbaImage::from_raw(self.size.0, self.size.1, self.host.pixels())
+                        .expect("a full frame");
                 all.push(image::imageops::crop_imm(&image, x, y, w, h).to_image());
             }
         }
         let row = 12;
-        let mut out = image::RgbaImage::new((w + 4) * row, (h + 4) * (all.len() as u32).div_ceil(row));
+        let mut out =
+            image::RgbaImage::new((w + 4) * row, (h + 4) * (all.len() as u32).div_ceil(row));
         for (n, i) in all.iter().enumerate() {
-            image::imageops::replace(&mut out, i, ((n as u32 % row) * (w + 4)) as i64, ((n as u32 / row) * (h + 4)) as i64)
+            image::imageops::replace(
+                &mut out,
+                i,
+                ((n as u32 % row) * (w + 4)) as i64,
+                ((n as u32 / row) * (h + 4)) as i64,
+            )
         }
-        out.save(self.out.join(format!("{name}.png"))).expect("a writable folder");
+        out.save(self.out.join(format!("{name}.png")))
+            .expect("a writable folder");
         all.windows(2).filter(|p| p[0] != p[1]).count()
     }
     /// Named rows that start left of `x` and react to the pointer at both their top and bottom
@@ -323,7 +432,10 @@ async fn every_page() {
         ("15-browse", Route::Search(String::new())),
         ("15-genre", Route::Genre("spotify:genre:water".into())),
         ("16-recents", Route::Recents(0)),
-        ("17-folder", Route::Library("spotify:user:mira:folder:trips".into())),
+        (
+            "17-folder",
+            Route::Library("spotify:user:mira:folder:trips".into()),
+        ),
         ("18-listener", Route::User("spotify:user:loop".into())),
         ("19-files", Route::Files),
         ("20-settings", Route::Settings),
@@ -332,11 +444,26 @@ async fn every_page() {
         w.go(route).await;
         w.save(name);
         let mut ids = HashSet::new();
-        let twice = w.host.ctx.access_nodes().iter().find(|n| !ids.insert(n.id)).map(|n| n.label.clone());
-        assert!(twice.is_none(), "{name}: two widgets share the state of {twice:?}");
+        let twice = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| !ids.insert(n.id))
+            .map(|n| n.label.clone());
+        assert!(
+            twice.is_none(),
+            "{name}: two widgets share the state of {twice:?}"
+        );
     }
     w.go(Route::home()).await;
-    for (name, pane) in [("22-queue", Pane::Queue), ("23-lyrics", Pane::Lyrics), ("24-details", Pane::Details), ("25-devices", Pane::Connect), ("26-output", Pane::AudioOutput)] {
+    for (name, pane) in [
+        ("22-queue", Pane::Queue),
+        ("23-lyrics", Pane::Lyrics),
+        ("24-details", Pane::Details),
+        ("25-devices", Pane::Connect),
+        ("26-output", Pane::AudioOutput),
+    ] {
         w.desk().v.pane = pane;
         w.wait().await;
         w.save(name);
@@ -345,8 +472,18 @@ async fn every_page() {
     w.play("harbor", 1, 74_000, true).await;
     w.save("27-light-cover");
     // Everything that can be pressed has a name for a screen reader.
-    let nameless: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.role.clickable() && n.label.is_empty()).map(|n| n.rect).collect();
-    assert!(nameless.is_empty(), "controls without a name at {nameless:?}");
+    let nameless: Vec<_> = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| n.role.clickable() && n.label.is_empty())
+        .map(|n| n.rect)
+        .collect();
+    assert!(
+        nameless.is_empty(),
+        "controls without a name at {nameless:?}"
+    );
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
@@ -357,7 +494,12 @@ async fn every_language() {
         i18n::set(language);
         w.desk().extra.language = Some(language);
         let tag = format!("70-{:02}-{language:?}", language.index());
-        for (name, route) in [("home", Route::home()), ("playlist", list("m_road")), ("album", Route::item("spotify:album:water")), ("settings", Route::Settings)] {
+        for (name, route) in [
+            ("home", Route::home()),
+            ("playlist", list("m_road")),
+            ("album", Route::item("spotify:album:water")),
+            ("settings", Route::Settings),
+        ] {
             w.go(route).await;
             w.save(&format!("{tag}-{name}"));
         }
@@ -368,10 +510,24 @@ async fn every_language() {
         w.save(&format!("{tag}-picker"));
         let nodes = w.host.ctx.access_nodes();
         let items: Vec<_> = nodes.iter().filter(|n| n.role == Role::MenuItem).collect();
-        let (first, last) = (items.first().unwrap().rect.top(), items.last().unwrap().rect.bottom());
-        let on = items.iter().find(|n| n.label == name).unwrap_or_else(|| panic!("no {name} in the list")).rect;
-        let button = nodes.iter().find(|n| n.role == Role::ComboBox && n.label == name).unwrap().rect;
-        assert!((on.center().y - button.center().y).abs() < 260., "{name} is out of sight: {on:?}, {first} to {last}, {button:?}");
+        let (first, last) = (
+            items.first().unwrap().rect.top(),
+            items.last().unwrap().rect.bottom(),
+        );
+        let on = items
+            .iter()
+            .find(|n| n.label == name)
+            .unwrap_or_else(|| panic!("no {name} in the list"))
+            .rect;
+        let button = nodes
+            .iter()
+            .find(|n| n.role == Role::ComboBox && n.label == name)
+            .unwrap()
+            .rect;
+        assert!(
+            (on.center().y - button.center().y).abs() < 260.,
+            "{name} is out of sight: {on:?}, {first} to {last}, {button:?}"
+        );
         w.tap(Key::Escape);
         w.wait().await;
     }
@@ -382,12 +538,21 @@ async fn every_language() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn every_size() {
     let titles: HashSet<String> = fixture::all_tracks().into_iter().map(|t| t.title).collect();
-    for (size, tag, rows) in [(SMALL, "small", 2), ((1000, 640), "medium", 4), (NORMAL, "normal", 9), (WIDE, "wide", 13), ((2560, 1400), "huge", 21)] {
+    for (size, tag, rows) in [
+        (SMALL, "small", 2),
+        ((1000, 640), "medium", 4),
+        (NORMAL, "normal", 9),
+        (WIDE, "wide", 13),
+        ((2560, 1400), "huge", 21),
+    ] {
         let mut w = Walk::playing(size).await;
         w.save(&format!("30-{tag}-home"));
         w.go(list("m_road")).await;
         let seen = w.seen(&titles, f32::MAX);
-        assert!(seen >= rows, "{tag}: {seen} tracks are in view, {rows} have to be");
+        assert!(
+            seen >= rows,
+            "{tag}: {seen} tracks are in view, {rows} have to be"
+        );
         w.at(Vec2::ZERO);
         w.save(&format!("31-{tag}-playlist"));
         w.desk().v.pane = Pane::Queue;
@@ -396,7 +561,10 @@ async fn every_size() {
         // Somebody else's playlist has the most buttons in its head.
         w.go(list("m_rain")).await;
         let more = w.node("More options").expect("the menu of the page").rect;
-        assert!(more.right() <= size.0 as f32 - w.desk().look.side - w.desk().look.gap, "{tag}: the menu of the page is under the queue");
+        assert!(
+            more.right() <= size.0 as f32 - w.desk().look.side - w.desk().look.gap,
+            "{tag}: the menu of the page is under the queue"
+        );
         w.save(&format!("39-{tag}-someones-playlist"));
         w.desk().v.pane = Pane::None;
         w.go(Route::item("spotify:artist:juno")).await;
@@ -427,27 +595,60 @@ async fn every_size() {
 async fn mix_stands_with_the_buttons() {
     use crate::i18n;
     for language in [i18n::Language::English, i18n::Language::Russian] {
-        for (skin, size, tag) in [(Skin::Spotify, NORMAL, "sp"), (Skin::Spotify, SMALL, "sp-small"), (Skin::Glass, NORMAL, "glass"), (Skin::Glass, SMALL, "glass-small")] {
+        for (skin, size, tag) in [
+            (Skin::Spotify, NORMAL, "sp"),
+            (Skin::Spotify, SMALL, "sp-small"),
+            (Skin::Glass, NORMAL, "glass"),
+            (Skin::Glass, SMALL, "glass-small"),
+        ] {
             let mut w = Walk::new(size).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
             i18n::set(language);
-            for (name, route) in [("liked", Route::item(LIKED)), ("own", list("m_road")), ("other", list("m_rain")), ("show", Route::item("spotify:show:pod_city"))] {
+            for (name, route) in [
+                ("liked", Route::item(LIKED)),
+                ("own", list("m_road")),
+                ("other", list("m_rain")),
+                ("show", Route::item("spotify:show:pod_city")),
+            ] {
                 w.go(route).await;
                 w.wait().await;
                 w.save(&format!("mix-row-{tag}-{name}-{language:?}"));
-                let page = |w: &Walk, labels: [&str; 2]| w.host.ctx.access_nodes().iter().filter(|n| labels.contains(&n.label.as_str()) && n.rect.left() > 60.).map(|n| n.rect).collect::<Vec<_>>();
+                let page = |w: &Walk, labels: [&str; 2]| {
+                    w.host
+                        .ctx
+                        .access_nodes()
+                        .iter()
+                        .filter(|n| labels.contains(&n.label.as_str()) && n.rect.left() > 60.)
+                        .map(|n| n.rect)
+                        .collect::<Vec<_>>()
+                };
                 if name != "show" {
                     let mix = page(&w, [i18n::tr("Mix"); 2]);
                     assert_eq!(mix.len(), 1, "{tag} {name}: {mix:?}");
                     let dots = page(&w, [i18n::tr("More options"); 2]);
-                    let beside = dots.iter().any(|d| (d.center().y - mix[0].center().y).abs() < 1. && d.right() <= mix[0].left());
-                    assert!(skin != Skin::Spotify || size != NORMAL || beside, "{tag} {name}: {mix:?} and {dots:?}");
+                    let beside = dots.iter().any(|d| {
+                        (d.center().y - mix[0].center().y).abs() < 1. && d.right() <= mix[0].left()
+                    });
+                    assert!(
+                        skin != Skin::Spotify || size != NORMAL || beside,
+                        "{tag} {name}: {mix:?} and {dots:?}"
+                    );
                 }
-                let combos: Vec<Rect> = w.host.ctx.access_nodes().iter().filter(|n| matches!(n.role, rust_glass::accessibility::Role::ComboBox)).map(|n| n.rect).collect();
+                let combos: Vec<Rect> = w
+                    .host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .filter(|n| matches!(n.role, rust_glass::accessibility::Role::ComboBox))
+                    .map(|n| n.rect)
+                    .collect();
                 let arrows = page(&w, [i18n::tr("Descending"), i18n::tr("Ascending")]);
                 let mix = page(&w, [i18n::tr("Mix"); 2]);
                 for c in &combos {
-                    assert!(arrows.iter().chain(&mix).all(|a| !a.intersects(c)), "{tag} {name}: {c:?} lies on {arrows:?} or {mix:?}")
+                    assert!(
+                        arrows.iter().chain(&mix).all(|a| !a.intersects(c)),
+                        "{tag} {name}: {c:?} lies on {arrows:?} or {mix:?}"
+                    )
                 }
             }
         }
@@ -481,13 +682,21 @@ async fn albums_can_mix_in_every_theme() {
         let transition = w.top("Transition: Auto");
         w.press(transition);
         w.wait().await;
-        assert_eq!(w.desk().mixer.editor.as_ref().map(|e| e.list.as_str()), Some(album));
+        assert_eq!(
+            w.desk().mixer.editor.as_ref().map(|e| e.list.as_str()),
+            Some(album)
+        );
     }
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn songs_are_mixed() {
-    for (skin, size, tag) in [(Skin::Spotify, NORMAL, "sp"), (Skin::Glass, NORMAL, "glass"), (Skin::Spotify, SMALL, "sp-small"), (Skin::Glass, SMALL, "glass-small")] {
+    for (skin, size, tag) in [
+        (Skin::Spotify, NORMAL, "sp"),
+        (Skin::Glass, NORMAL, "glass"),
+        (Skin::Spotify, SMALL, "sp-small"),
+        (Skin::Glass, SMALL, "glass-small"),
+    ] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.desk().extra.mixes.remove("spotify:playlist:m_road");
@@ -518,17 +727,46 @@ async fn songs_are_mixed() {
         w.press(rise);
         w.wait().await;
         let t = current(&mut w).unwrap_or_else(|| panic!("{tag}: a draft transition"));
-        assert_eq!((t.volume, t.eq, t.filter, t.shift), (VolumeBlend::Overlap, EqBlend::BassSwap, FilterBlend::None, [0, 0]));
+        assert_eq!(
+            (t.volume, t.eq, t.filter, t.shift),
+            (
+                VolumeBlend::Overlap,
+                EqBlend::BassSwap,
+                FilterBlend::None,
+                [0, 0]
+            )
+        );
         w.click("Save");
         w.wait().await;
-        let stored = |w: &mut Walk| w.desk().extra.mixes.get("spotify:playlist:m_road").and_then(|m| m.pairs.values().next().copied());
-        assert_eq!(stored(&mut w).map(|t| (t.volume, t.eq, t.filter)), Some((VolumeBlend::Overlap, EqBlend::BassSwap, FilterBlend::None)), "{tag}");
+        let stored = |w: &mut Walk| {
+            w.desk()
+                .extra
+                .mixes
+                .get("spotify:playlist:m_road")
+                .and_then(|m| m.pairs.values().next().copied())
+        };
+        assert_eq!(
+            stored(&mut w).map(|t| (t.volume, t.eq, t.filter)),
+            Some((VolumeBlend::Overlap, EqBlend::BassSwap, FilterBlend::None)),
+            "{tag}"
+        );
         w.save(&format!("mix-43-{tag}-rise"));
         // A line that is pointed at can be changed, which its control says in the same color.
-        let wave = w.host.ctx.access_nodes().iter().find(|n| n.role == Role::Slider && n.rect.height() > 40. && n.rect.width() > 100.).expect("a waveform").rect;
+        let wave = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.role == Role::Slider && n.rect.height() > 40. && n.rect.width() > 100.)
+            .expect("a waveform")
+            .rect;
         let found = (0..wave.height() as u32).any(|y| {
             w.at(vec2(wave.center().x, wave.top() + y as f32));
-            w.desk().mixer.editor.as_ref().is_some_and(|e| e.hover_curve.is_some())
+            w.desk()
+                .mixer
+                .editor
+                .as_ref()
+                .is_some_and(|e| e.hover_curve.is_some())
         });
         assert!(found, "{tag}: no line in {wave:?}");
         w.frames(30);
@@ -541,7 +779,11 @@ async fn songs_are_mixed() {
         let lane = nodes
             .iter()
             .find(|n| n.role == rust_glass::accessibility::Role::Slider && n.label == song)
-            .or_else(|| nodes.iter().find(|n| n.role == rust_glass::accessibility::Role::Slider && n.rect.height() > 40.))
+            .or_else(|| {
+                nodes.iter().find(|n| {
+                    n.role == rust_glass::accessibility::Role::Slider && n.rect.height() > 40.
+                })
+            })
             .expect("a waveform")
             .rect;
         // Beside the card: in the middle of it a press takes the curve of the volume.
@@ -557,7 +799,11 @@ async fn songs_are_mixed() {
         w.events(&[E::PointerUp]);
         w.wait().await;
         let start = current(&mut w).and_then(|t| t.start_ms[0]);
-        assert!(start.is_some_and(|ms| ms < prior.leave_ms), "{start:?} after {}", prior.leave_ms);
+        assert!(
+            start.is_some_and(|ms| ms < prior.leave_ms),
+            "{start:?} after {}",
+            prior.leave_ms
+        );
         w.key(Key::Char('z'), true, false);
         w.wait().await;
         assert_eq!(current(&mut w), Some(t));
@@ -585,8 +831,16 @@ async fn songs_are_mixed() {
         let edited = w.desk().planned(before.each_ref(), Some(&moved)).unwrap();
         let grid = w.desk().grid(&before[0].uri).unwrap();
         let expected = if prior.bars > 0 {
-            grid.beats.iter().rev().filter(|b| u64::from(b.0) < prior.leave_ms).nth(3).unwrap().0 as u64
-        } else { prior.leave_ms - 4000 };
+            grid.beats
+                .iter()
+                .rev()
+                .filter(|b| u64::from(b.0) < prior.leave_ms)
+                .nth(3)
+                .unwrap()
+                .0 as u64
+        } else {
+            prior.leave_ms - 4000
+        };
         assert_eq!(edited.leave_ms, expected);
         assert_eq!(edited.enter_ms, prior.enter_ms);
         assert_eq!(stored(&mut w), Some(t));
@@ -601,11 +855,24 @@ async fn songs_are_mixed() {
         w.click("Save");
         w.wait().await;
         w.save(&format!("mix-42-{tag}-custom"));
-        let nameless: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.role.clickable() && n.label.is_empty()).map(|n| n.rect).collect();
-        assert!(nameless.is_empty(), "{tag}: controls without a name at {nameless:?}");
+        let nameless: Vec<_> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.role.clickable() && n.label.is_empty())
+            .map(|n| n.rect)
+            .collect();
+        assert!(
+            nameless.is_empty(),
+            "{tag}: controls without a name at {nameless:?}"
+        );
         w.tap(Key::Escape);
         w.wait().await;
-        assert!(w.find("Transition: Custom").is_some() && w.desk().route == list("m_road"), "{tag}: only the panel closes");
+        assert!(
+            w.find("Transition: Custom").is_some() && w.desk().route == list("m_road"),
+            "{tag}: only the panel closes"
+        );
         let custom = w.top("Transition: Custom");
         w.press(custom);
         w.wait().await;
@@ -614,7 +881,15 @@ async fn songs_are_mixed() {
         w.wait().await;
         w.click("Save");
         w.wait().await;
-        assert_eq!(w.desk().extra.mixes.get("spotify:playlist:m_road").and_then(|m| m.pairs.values().next().copied()), None, "{tag}: nothing is kept for an automatic transition");
+        assert_eq!(
+            w.desk()
+                .extra
+                .mixes
+                .get("spotify:playlist:m_road")
+                .and_then(|m| m.pairs.values().next().copied()),
+            None,
+            "{tag}: nothing is kept for an automatic transition"
+        );
         w.tap(Key::Escape);
         w.wait().await;
         assert!(w.find("Transition: Auto").is_some());
@@ -636,13 +911,30 @@ async fn a_mix_plays_through() {
     let (label, uri, tracks) = page.playback().expect("a playable page");
     w.desk().extra.mixes.remove(uri);
     w.desk().toggle_mix(uri);
-    let short = rustify_core::mix::Transition { bars: 2, ..Default::default() };
-    w.desk().extra.mixes.get_mut(uri).unwrap().pairs.insert(format!("{} {}", tracks[0].uri, tracks[1].uri), short);
+    let short = rustify_core::mix::Transition {
+        bars: 2,
+        ..Default::default()
+    };
+    w.desk()
+        .extra
+        .mixes
+        .get_mut(uri)
+        .unwrap()
+        .pairs
+        .insert(format!("{} {}", tracks[0].uri, tracks[1].uri), short);
     w.desk().start(label, uri, tracks, 0);
     w.wait().await;
-    let (_, songs, blend) = w.desk().mixer.sent.clone().expect("the player knows how the first song ends");
+    let (_, songs, blend) = w
+        .desk()
+        .mixer
+        .sent
+        .clone()
+        .expect("the player knows how the first song ends");
     assert_eq!(songs, [tracks[0].uri.clone(), tracks[1].uri.clone()]);
-    assert!(blend.length_ms > 3_000 && blend.length_ms < 4_500, "{blend:?}");
+    assert!(
+        blend.length_ms > 3_000 && blend.length_ms < 4_500,
+        "{blend:?}"
+    );
     w.desk().player.seek_ms(blend.leave_ms - 3_000);
     let (start, mut mixed) = (Instant::now(), false);
     loop {
@@ -650,14 +942,29 @@ async fn a_mix_plays_through() {
         tokio::time::sleep(Duration::from_millis(10)).await;
         let a = w.desk().local.clone();
         mixed |= a.mixing;
-        assert!(!a.audio_loading || !mixed, "the next song has to be there already");
-        if a.now_playing.as_ref().is_some_and(|t| t.uri == tracks[1].uri) {
+        assert!(
+            !a.audio_loading || !mixed,
+            "the next song has to be there already"
+        );
+        if a.now_playing
+            .as_ref()
+            .is_some_and(|t| t.uri == tracks[1].uri)
+        {
             assert!(mixed, "the songs were never heard together");
             // The incoming song becomes current as soon as it starts over the outgoing tail.
-            assert!(a.position_ms.abs_diff(blend.enter_ms) < 400, "at {} instead of {}", a.position_ms, blend.enter_ms);
+            assert!(
+                a.position_ms.abs_diff(blend.enter_ms) < 400,
+                "at {} instead of {}",
+                a.position_ms,
+                blend.enter_ms
+            );
             break;
         }
-        assert!(start.elapsed().as_secs() < 15, "still at {} of the first song, blend {blend:?}", a.position_ms);
+        assert!(
+            start.elapsed().as_secs() < 15,
+            "still at {} of the first song, blend {blend:?}",
+            a.position_ms
+        );
     }
     // The bar has switched to B, yet the editor for A -> B must still change
     // the sounding overlap. A separate preview would pause the main clock.
@@ -675,11 +982,20 @@ async fn a_mix_plays_through() {
         loop {
             w.frames(1);
             let a = w.desk().local.clone();
-            assert!(start.elapsed().as_secs() < 15 && a.mixing && a.is_playing() && a.mix_preview.is_none(), "lost the live mix while setting {expected:?}");
+            assert!(
+                start.elapsed().as_secs() < 15
+                    && a.mixing
+                    && a.is_playing()
+                    && a.mix_preview.is_none(),
+                "lost the live mix while setting {expected:?}"
+            );
             assert_eq!(a.playback_generation, before.playback_generation);
             assert_eq!(a.finished_serial, before.finished_serial);
-            if a.mixing_from.as_ref().is_some_and(|(from, b)| from == &tracks[0].uri && b.eq == expected)
-                && a.position_ms > before.position_ms {
+            if a.mixing_from
+                .as_ref()
+                .is_some_and(|(from, b)| from == &tracks[0].uri && b.eq == expected)
+                && a.position_ms > before.position_ms
+            {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -688,12 +1004,23 @@ async fn a_mix_plays_through() {
             w.save("mix-50-playing");
         }
     }
-    assert_eq!(w.desk().chosen(uri, &tracks[0].uri, &tracks[1].uri), Some(short));
+    assert_eq!(
+        w.desk().chosen(uri, &tracks[0].uri, &tracks[1].uri),
+        Some(short)
+    );
     w.wait().await;
-    let next = w.desk().mixer.sent.clone().expect("and how the second one does").1;
+    let next = w
+        .desk()
+        .mixer
+        .sent
+        .clone()
+        .expect("and how the second one does")
+        .1;
     assert_eq!(next, [tracks[1].uri.clone(), tracks[2].uri.clone()]);
     // Whoever wants to fall asleep at the end of a song gets to hear that.
-    w.desk().v.sleep = Some(SleepTimer::EndOfTrack { uri: tracks[1].uri.clone() });
+    w.desk().v.sleep = Some(SleepTimer::EndOfTrack {
+        uri: tracks[1].uri.clone(),
+    });
     w.wait().await;
     assert!(w.desk().mixer.sent.is_none());
     w.desk().v.sleep = None;
@@ -701,8 +1028,14 @@ async fn a_mix_plays_through() {
     w.desk().start(label, uri, tracks, tracks.len() - 1);
     w.wait().await;
     assert_eq!(w.desk().local.repeat, RepeatMode::Context);
-    assert_eq!(w.desk().local.duration_ms, tracks.last().unwrap().duration_ms);
-    assert!(w.desk().mixer.sent.is_none(), "repeat does not invent a transition back to the first row");
+    assert_eq!(
+        w.desk().local.duration_ms,
+        tracks.last().unwrap().duration_ms
+    );
+    assert!(
+        w.desk().mixer.sent.is_none(),
+        "repeat does not invent a transition back to the first row"
+    );
     w.desk().player.set_repeat(RepeatMode::Off);
     w.desk().toggle_mix(uri);
 }
@@ -741,17 +1074,42 @@ async fn spotify_version() {
         w.go(route).await;
         w.save(&format!("sp-{name}"));
         let mut ids = HashSet::new();
-        let twice = w.host.ctx.access_nodes().iter().find(|n| !ids.insert(n.id)).map(|n| n.label.clone());
-        assert!(twice.is_none(), "{name}: two widgets share the state of {twice:?}");
+        let twice = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| !ids.insert(n.id))
+            .map(|n| n.label.clone());
+        assert!(
+            twice.is_none(),
+            "{name}: two widgets share the state of {twice:?}"
+        );
     }
     w.go(list("m_road")).await;
-    for (name, pane) in [("22-queue", Pane::Queue), ("23-lyrics", Pane::Lyrics), ("24-details", Pane::Details), ("25-devices", Pane::Connect), ("26-output", Pane::AudioOutput)] {
+    for (name, pane) in [
+        ("22-queue", Pane::Queue),
+        ("23-lyrics", Pane::Lyrics),
+        ("24-details", Pane::Details),
+        ("25-devices", Pane::Connect),
+        ("26-output", Pane::AudioOutput),
+    ] {
         w.desk().v.pane = pane;
         w.wait().await;
         w.save(&format!("sp-{name}"));
     }
-    let nameless: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.role.clickable() && n.label.is_empty()).map(|n| n.rect).collect();
-    assert!(nameless.is_empty(), "controls without a name at {nameless:?}");
+    let nameless: Vec<_> = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| n.role.clickable() && n.label.is_empty())
+        .map(|n| n.rect)
+        .collect();
+    assert!(
+        nameless.is_empty(),
+        "controls without a name at {nameless:?}"
+    );
     // Opening a page closes the lyrics that lie over it.
     w.desk().v.pane = Pane::Lyrics;
     w.go(Route::home()).await;
@@ -802,11 +1160,26 @@ async fn apple_version() {
         w.go(route).await;
         w.save(&format!("am-{name}"));
         let mut ids = HashSet::new();
-        let twice = w.host.ctx.access_nodes().iter().find(|n| !ids.insert(n.id)).map(|n| n.label.clone());
-        assert!(twice.is_none(), "{name}: two widgets share the state of {twice:?}");
+        let twice = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| !ids.insert(n.id))
+            .map(|n| n.label.clone());
+        assert!(
+            twice.is_none(),
+            "{name}: two widgets share the state of {twice:?}"
+        );
     }
     w.go(Route::item("spotify:album:water")).await;
-    for (name, pane) in [("22-queue", Pane::Queue), ("23-lyrics", Pane::Lyrics), ("24-details", Pane::Details), ("25-devices", Pane::Connect), ("26-output", Pane::AudioOutput)] {
+    for (name, pane) in [
+        ("22-queue", Pane::Queue),
+        ("23-lyrics", Pane::Lyrics),
+        ("24-details", Pane::Details),
+        ("25-devices", Pane::Connect),
+        ("26-output", Pane::AudioOutput),
+    ] {
         w.desk().v.pane = pane;
         w.wait().await;
         w.save(&format!("am-{name}"));
@@ -821,8 +1194,18 @@ async fn apple_version() {
     w.desk().v.pane = Pane::Queue;
     w.wait().await;
     w.save("am-32-stage-queue");
-    let nameless: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.role.clickable() && n.label.is_empty()).map(|n| n.rect).collect();
-    assert!(nameless.is_empty(), "controls without a name at {nameless:?}");
+    let nameless: Vec<_> = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| n.role.clickable() && n.label.is_empty())
+        .map(|n| n.rect)
+        .collect();
+    assert!(
+        nameless.is_empty(),
+        "controls without a name at {nameless:?}"
+    );
     // In a light window, where pages in the color of a cover stay as they are.
     (w.desk().v.pane, w.desk().v.expanded) = (Pane::None, false);
     w.desk().extra.appearance = Appearance::Light;
@@ -862,15 +1245,23 @@ async fn apple_version() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn apple_version_at_every_size() {
     let titles: HashSet<String> = fixture::all_tracks().into_iter().map(|t| t.title).collect();
-    for (size, tag, rows) in [(SMALL, "small", 2), ((1000, 640), "medium", 3), (WIDE, "wide", 9), ((2560, 1400), "huge", 16)] {
+    for (size, tag, rows) in [
+        (SMALL, "small", 2),
+        ((1000, 640), "medium", 3),
+        (WIDE, "wide", 9),
+        ((2560, 1400), "huge", 16),
+    ] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
-    w.desk().extra.appearance = Appearance::Dark;
+        w.desk().extra.appearance = Appearance::Dark;
         w.wait().await;
         w.save(&format!("am-60-{tag}-home"));
         w.go(list("m_rain")).await;
         let seen = w.seen(&titles, f32::MAX);
-        assert!(seen >= rows, "{tag}: {seen} tracks are in view, {rows} have to be");
+        assert!(
+            seen >= rows,
+            "{tag}: {seen} tracks are in view, {rows} have to be"
+        );
         w.at(Vec2::ZERO);
         w.wait().await;
         w.save(&format!("am-61-{tag}-playlist"));
@@ -891,7 +1282,19 @@ async fn apple_version_at_every_size() {
         w.wait().await;
         w.save(&format!("am-67-{tag}-stage-lyrics"));
         let screen = w.host.ctx.screen;
-        let outside: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.role.clickable() && !screen.expand(1.).contains(n.rect.max) && n.rect.top() < screen.bottom() && n.rect.right() > screen.right() + 1.).map(|n| n.label.clone()).collect();
+        let outside: Vec<_> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| {
+                n.role.clickable()
+                    && !screen.expand(1.).contains(n.rect.max)
+                    && n.rect.top() < screen.bottom()
+                    && n.rect.right() > screen.right() + 1.
+            })
+            .map(|n| n.label.clone())
+            .collect();
         assert!(outside.is_empty(), "{tag}: {outside:?} are cut off");
     }
 }
@@ -904,7 +1307,15 @@ async fn apple_pages_open() {
     w.desk().extra.appearance = Appearance::Dark;
     w.wait().await;
     for (name, tag) in [("Juno Vale", "artist"), ("Long Way Down to Water", "album")] {
-        let card = w.host.ctx.access_nodes().iter().find(|n| n.label == name && n.rect.height() > 200.).expect("a card").rect.center();
+        let card = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == name && n.rect.height() > 200.)
+            .expect("a card")
+            .rect
+            .center();
         w.press(card);
         for n in 0..30 {
             // The network answers after a moment.
@@ -929,12 +1340,26 @@ async fn apple_single_cards() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().extra.appearance = Appearance::Light;
     w.wait().await;
-    let Page::Home(mut home) = (*w.desk().pages[&Route::home()]).clone() else { panic!("Home is there") };
+    let Page::Home(mut home) = (*w.desk().pages[&Route::home()]).clone() else {
+        panic!("Home is there")
+    };
     let cards = home.sections.remove(1).cards;
-    for (n, title) in ["Made for you", "More like Sqwore", "Made for you"].into_iter().enumerate() {
-        home.sections.insert(1 + n, HomeSection { title: title.into(), cards: vec![cards[n].clone()], ..Default::default() })
+    for (n, title) in ["Made for you", "More like Sqwore", "Made for you"]
+        .into_iter()
+        .enumerate()
+    {
+        home.sections.insert(
+            1 + n,
+            HomeSection {
+                title: title.into(),
+                cards: vec![cards[n].clone()],
+                ..Default::default()
+            },
+        )
     }
-    w.desk().pages.insert(Route::home(), Arc::new(Page::Home(home)));
+    w.desk()
+        .pages
+        .insert(Route::home(), Arc::new(Page::Home(home)));
     w.wait().await;
     w.at(vec2(700., 600.));
     w.events(&[E::Scroll(vec2(0., -560.))]);
@@ -942,13 +1367,31 @@ async fn apple_single_cards() {
     w.save("am-84-single-cards");
     assert!(w.find("More like Sqwore").is_none());
     // What was played last is there once: as Spotify gives it, or from the history without that.
-    let Page::Home(mut home) = (*w.desk().pages[&Route::home()]).clone() else { panic!("Home is there") };
+    let Page::Home(mut home) = (*w.desk().pages[&Route::home()]).clone() else {
+        panic!("Home is there")
+    };
     w.events(&[E::Scroll(vec2(0., 5000.))]);
     w.wait().await;
     assert!(w.find("Recently played").is_some());
-    let cards = home.sections.iter().find(|s| s.cards.len() > 2).expect("a shelf").cards.clone();
-    home.sections.insert(1, HomeSection { title: "Recents".into(), cards, recent: true, ..Default::default() });
-    w.desk().pages.insert(Route::home(), Arc::new(Page::Home(home)));
+    let cards = home
+        .sections
+        .iter()
+        .find(|s| s.cards.len() > 2)
+        .expect("a shelf")
+        .cards
+        .clone();
+    home.sections.insert(
+        1,
+        HomeSection {
+            title: "Recents".into(),
+            cards,
+            recent: true,
+            ..Default::default()
+        },
+    );
+    w.desk()
+        .pages
+        .insert(Route::home(), Arc::new(Page::Home(home)));
     w.wait().await;
     w.save("am-84-recents");
     assert!(w.find("Recents").is_some() && w.find("Recently played").is_none());
@@ -962,28 +1405,60 @@ async fn apple_artists() {
     w.desk().extra.appearance = Appearance::Light;
     w.go(apple::Place::Artists.route()).await;
     w.save("am-85-all-artists");
-    let face = w.host.ctx.access_nodes().iter().find(|n| n.label == "Juno Vale" && n.rect.left() > 500.).expect("an artist in the grid").rect.center();
+    let face = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Juno Vale" && n.rect.left() > 500.)
+        .expect("an artist in the grid")
+        .rect
+        .center();
     w.press(face);
     w.wait().await;
-    assert!(w.find("Glass Arcade").is_some(), "the records of the artist");
+    assert!(
+        w.find("Glass Arcade").is_some(),
+        "the records of the artist"
+    );
     w.save("am-85-one-artist");
     // The songs and then the cover get narrower next to the sheet, without a jump.
     let screen = w.host.ctx.screen.right();
-    let title = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == "Glass Arcade" && n.rect.height() < 30.).expect("the title of a record").rect.left();
+    let title = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == "Glass Arcade" && n.rect.height() < 30.)
+            .expect("the title of a record")
+            .rect
+            .left()
+    };
     let mut last = title(&w);
     for (way, step) in [("open", 40), ("shut", 40)] {
         w.desk().flip(Pane::Queue);
         for n in 0..step {
             w.frames(1);
             let now = title(&w);
-            assert!((now - last).abs() < 16., "{way}, step {n}: from {last} to {now}");
+            assert!(
+                (now - last).abs() < 16.,
+                "{way}, step {n}: from {last} to {now}"
+            );
             last = now
         }
         w.wait().await;
         w.save(&format!("am-85-one-artist-{way}"));
         if way == "open" {
             let sheet = screen - w.desk().look.side;
-            let out: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.label == "More options" && n.rect.left() < sheet && n.rect.right() > sheet).map(|n| n.rect).collect();
+            let out: Vec<_> = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| {
+                    n.label == "More options" && n.rect.left() < sheet && n.rect.right() > sheet
+                })
+                .map(|n| n.rect)
+                .collect();
             assert!(out.is_empty(), "below the sheet: {out:?}")
         }
     }
@@ -1012,7 +1487,10 @@ async fn apple_artists() {
     w.press(from);
     w.press(from);
     w.wait().await;
-    assert!((line(&w).right() + 10. - edge.x).abs() < 1., "the usual width again");
+    assert!(
+        (line(&w).right() + 10. - edge.x).abs() < 1.,
+        "the usual width again"
+    );
 }
 /// The chips above the liked songs show only the songs of a mood, and Play takes those.
 #[tokio::test(flavor = "multi_thread")]
@@ -1024,24 +1502,63 @@ async fn apple_moods() {
     w.go(Route::item(LIKED)).await;
     w.wait().await;
     w.save("am-moods");
-    let top = |w: &Walk, label: &str| w.node(label).map(|n| n.rect.top()).unwrap_or_else(|| panic!("no {label}"));
+    let top = |w: &Walk, label: &str| {
+        w.node(label)
+            .map(|n| n.rect.top())
+            .unwrap_or_else(|| panic!("no {label}"))
+    };
     // The one of the page, and not that of the player.
-    let play = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == "Play" && n.rect.width() > 100.).expect("the button of the page").rect;
-    assert!(play(&w).bottom() < top(&w, "Sad") && top(&w, "Sad") < w.host.ctx.access_nodes().iter().filter(|n| n.label == "Song options").map(|n| n.rect.top()).fold(f32::MAX, f32::min));
+    let play = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == "Play" && n.rect.width() > 100.)
+            .expect("the button of the page")
+            .rect
+    };
+    assert!(
+        play(&w).bottom() < top(&w, "Sad")
+            && top(&w, "Sad")
+                < w.host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .filter(|n| n.label == "Song options")
+                    .map(|n| n.rect.top())
+                    .fold(f32::MAX, f32::min)
+    );
     let page = w.desk().pages[&Route::item(LIKED)].clone();
-    let Page::List(l) = &*page else { panic!("a list") };
+    let Page::List(l) = &*page else {
+        panic!("a list")
+    };
     let all: Vec<usize> = (0..l.tracks.len()).collect();
     assert_eq!(w.desk().in_mood(&l.tracks, all.clone()).len(), all.len());
     w.click("Sad");
     w.wait().await;
     w.save("am-moods-sad");
-    let sad: Vec<String> = w.desk().in_mood(&l.tracks, all.clone()).into_iter().map(|i| l.tracks[i].uri.clone()).collect();
+    let sad: Vec<String> = w
+        .desk()
+        .in_mood(&l.tracks, all.clone())
+        .into_iter()
+        .map(|i| l.tracks[i].uri.clone())
+        .collect();
     assert!(!sad.is_empty() && sad.len() < all.len());
     let at = play(&w).center();
     w.press(at);
     w.wait().await;
     let now = w.desk().audio.clone();
-    assert!(now.now_playing.as_ref().is_some_and(|t| sad.contains(&t.uri)) && now.upcoming.iter().take(sad.len() - 1).all(|u| sad.contains(&u.track.uri)), "a song without the mood plays");
+    assert!(
+        now.now_playing
+            .as_ref()
+            .is_some_and(|t| sad.contains(&t.uri))
+            && now
+                .upcoming
+                .iter()
+                .take(sad.len() - 1)
+                .all(|u| sad.contains(&u.track.uri)),
+        "a song without the mood plays"
+    );
     // Pressed again it shows all of them, and so does the next visit.
     w.click("Sad");
     w.wait().await;
@@ -1059,7 +1576,11 @@ async fn apple_moods() {
         }
     }
     w.save("am-moods-end");
-    assert!(w.find("Electronic").is_some() && w.find("Scroll right").is_none() && w.find("Scroll left").is_some());
+    assert!(
+        w.find("Electronic").is_some()
+            && w.find("Scroll right").is_none()
+            && w.find("Scroll left").is_some()
+    );
     w.desk().extra.appearance = Appearance::Light;
     w.go(apple::Place::Songs.route()).await;
     w.wait().await;
@@ -1074,16 +1595,42 @@ async fn glass_moods() {
     w.go(Route::item(LIKED)).await;
     w.wait().await;
     w.save("95-moods");
-    let (sort, sad) = (w.node("Recently added").expect("the order").rect, w.node("Sad").expect("a mood").rect);
-    assert!((10. ..18.).contains(&(sad.top() - sort.bottom())), "{sort:?} {sad:?}");
-    let first = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Song options").map(|n| n.rect.top()).fold(f32::MAX, f32::min);
-    let rows = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Song options").count();
+    let (sort, sad) = (
+        w.node("Recently added").expect("the order").rect,
+        w.node("Sad").expect("a mood").rect,
+    );
+    assert!(
+        (10. ..18.).contains(&(sad.top() - sort.bottom())),
+        "{sort:?} {sad:?}"
+    );
+    let first = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "Song options")
+            .map(|n| n.rect.top())
+            .fold(f32::MAX, f32::min)
+    };
+    let rows = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "Song options")
+            .count()
+    };
     let rest = first(&w);
     assert!(rest > sad.bottom() + 16.);
     // The songs of before leave first, and the next ones come up from below.
     w.click("Sad");
     assert!(w.desk().v.list_old.is_some());
-    w.strip("95-moods-turn", rect(sad.left() - 70., sad.top() - 10., 300., 260.), 10, 2);
+    w.strip(
+        "95-moods-turn",
+        rect(sad.left() - 70., sad.top() - 10., 300., 260.),
+        10,
+        2,
+    );
     w.wait().await;
     w.save("95-moods-sad");
     assert!(w.desk().v.list_old.is_none() && (first(&w) - rest).abs() < 0.1 && rows(&w) > 0);
@@ -1096,7 +1643,12 @@ async fn glass_moods() {
     // The last ones do not lie under the button at the end.
     for (label, name) in [("Scroll right", "right"), ("Scroll left", "left")] {
         w.click(label);
-        w.strip(&format!("95-moods-to-{name}"), rect(sad.left() - 70., sad.top() - 10., 500., 52.), 10, 3);
+        w.strip(
+            &format!("95-moods-to-{name}"),
+            rect(sad.left() - 70., sad.top() - 10., 500., 52.),
+            10,
+            3,
+        );
         w.wait().await;
         w.save(&format!("95-moods-scrolled-{name}"));
         assert!(w.find(label).is_none(), "{label}: it is at the end");
@@ -1122,9 +1674,15 @@ async fn glass_moods() {
 async fn apple_cover_view() {
     let mut w = Walk::new((1200, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
-    for (n, look) in [Appearance::Dark, Appearance::Light].into_iter().enumerate() {
+    for (n, look) in [Appearance::Dark, Appearance::Light]
+        .into_iter()
+        .enumerate()
+    {
         w.desk().extra.appearance = look;
-        for (tag, route) in [("album", Route::item("spotify:album:water")), ("list", list("m_road"))] {
+        for (tag, route) in [
+            ("album", Route::item("spotify:album:water")),
+            ("list", list("m_road")),
+        ] {
             w.go(route).await;
             w.click("Open cover");
             w.frames(6);
@@ -1183,14 +1741,26 @@ async fn apple_see_through() {
     const SIZE: (u32, u32) = (1496, 939);
     let mut seen = Vec::new();
     for clear in [false, true] {
-        let host = if clear { Headless::new_see_through(SIZE.0, SIZE.1, 1.) } else { Headless::new(SIZE.0, SIZE.1, 1.) };
+        let host = if clear {
+            Headless::new_see_through(SIZE.0, SIZE.1, 1.)
+        } else {
+            Headless::new(SIZE.0, SIZE.1, 1.)
+        };
         let mut w = Walk::hosted(SIZE, host.expect("a GPU")).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
         for (name, look, route) in [
             ("home", Appearance::Dark, Route::home()),
             ("home-light", Appearance::Light, Route::home()),
-            ("artist", Appearance::Dark, Route::item("spotify:artist:juno")),
-            ("album", Appearance::Light, Route::item("spotify:album:arcade")),
+            (
+                "artist",
+                Appearance::Dark,
+                Route::item("spotify:artist:juno"),
+            ),
+            (
+                "album",
+                Appearance::Light,
+                Route::item("spotify:album:arcade"),
+            ),
         ] {
             w.desk().extra.appearance = look;
             w.go(route).await;
@@ -1204,15 +1774,29 @@ async fn apple_see_through() {
                     *v = (*v as f32 + left * c * 255.).round().min(255.) as u8
                 }
             }
-            assert_eq!(open > 0, clear, "{name}: the desktop shows in {open} pixels");
-            image::RgbaImage::from_raw(SIZE.0, SIZE.1, pixels.clone()).unwrap().save(w.out.join(format!("am-clear-{name}-{clear}.png"))).unwrap();
+            assert_eq!(
+                open > 0,
+                clear,
+                "{name}: the desktop shows in {open} pixels"
+            );
+            image::RgbaImage::from_raw(SIZE.0, SIZE.1, pixels.clone())
+                .unwrap()
+                .save(w.out.join(format!("am-clear-{name}-{clear}.png")))
+                .unwrap();
             seen.push((name, pixels))
         }
     }
     let (opaque, clear) = seen.split_at(seen.len() / 2);
     for ((name, a), (_, b)) in opaque.iter().zip(clear) {
-        let off = a.chunks(4).zip(b.chunks(4)).filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 6)).count();
-        assert!(off < a.len() / 4 / 500, "{name}: {off} pixels are not the same")
+        let off = a
+            .chunks(4)
+            .zip(b.chunks(4))
+            .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 6))
+            .count();
+        assert!(
+            off < a.len() / 4 / 500,
+            "{name}: {off} pixels are not the same"
+        )
     }
 }
 /// The records of an artist stay while many other pages arrive, and one that could not be loaded can be
@@ -1224,7 +1808,15 @@ async fn apple_records_stay() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(apple::Place::Artists.route()).await;
-    let face = w.host.ctx.access_nodes().iter().find(|n| n.label == "Juno Vale" && n.rect.left() > 500.).expect("an artist in the grid").rect.center();
+    let face = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Juno Vale" && n.rect.left() > 500.)
+        .expect("an artist in the grid")
+        .rect
+        .center();
     w.press(face);
     w.wait().await;
     w.at(vec2(1000., 300.));
@@ -1233,22 +1825,33 @@ async fn apple_records_stay() {
     let artist = Route::item("spotify:artist:juno");
     let page = w.desk().pages[&artist].clone();
     for n in 0..60 {
-        w.desk().pages.insert(Route::Cards(n.to_string()), page.clone());
+        w.desk()
+            .pages
+            .insert(Route::Cards(n.to_string()), page.clone());
     }
     w.desk().reload(Route::item("spotify:album:water"));
     w.wait().await;
     assert!(w.desk().pages.len() < 48, "the others are gone");
-    assert!(w.desk().pages.contains_key(&artist) && w.find("Late Checkout").is_some(), "the artist went with them");
+    assert!(
+        w.desk().pages.contains_key(&artist) && w.find("Late Checkout").is_some(),
+        "the artist went with them"
+    );
     w.save("am-stay-records");
     let record = Route::item("spotify:album:towers");
     w.desk().pages.remove(&record);
-    w.desk().errors.insert(record.clone(), "Couldn’t load this item. Check your connection and try again.");
+    w.desk().errors.insert(
+        record.clone(),
+        "Couldn’t load this item. Check your connection and try again.",
+    );
     w.wait().await;
     assert!(w.find("Late Checkout").is_none());
     w.save("am-stay-failed");
     w.click("Try again");
     w.wait().await;
-    assert!(w.find("Late Checkout").is_some() && w.desk().errors.is_empty(), "the record came");
+    assert!(
+        w.find("Late Checkout").is_some() && w.desk().errors.is_empty(),
+        "the record came"
+    );
     // A list that did not come whole says so at its end.
     let shelf = Route::Section("spotify:section:whole".into());
     w.go(shelf.clone()).await;
@@ -1261,7 +1864,10 @@ async fn apple_records_stay() {
     w.save("am-stay-cut");
     w.click("Try again");
     w.wait().await;
-    assert!(!w.desk().pages[&shelf].is_cut() && w.find("Try again").is_none(), "all of it came");
+    assert!(
+        !w.desk().pages[&shelf].is_cut() && w.find("Try again").is_none(),
+        "all of it came"
+    );
 }
 /// The page with all records of an artist gets narrower just as they do next to the column of the artists.
 #[tokio::test(flavor = "multi_thread")]
@@ -1271,25 +1877,55 @@ async fn apple_records_narrow() {
     // end of the records.
     let seen = |w: &Walk, from: f32| {
         let nodes = w.host.ctx.access_nodes();
-        let find = |label: &str, ok: &dyn Fn(Rect) -> bool| nodes.iter().find(|n| n.label == label && n.rect.left() > from && ok(n.rect)).map(|n| n.rect).unwrap_or_else(|| panic!("no {label}"));
+        let find = |label: &str, ok: &dyn Fn(Rect) -> bool| {
+            nodes
+                .iter()
+                .find(|n| n.label == label && n.rect.left() > from && ok(n.rect))
+                .map(|n| n.rect)
+                .unwrap_or_else(|| panic!("no {label}"))
+        };
         let cover = find("Glass Arcade", &|r| r.height() > 90.);
         let title = find("Glass Arcade", &|r| r.height() < 30.);
         let song = find("Coin Slot", &|r| r.height() == 46.);
         let dots = find("Song options", &|r| song.contains(r.center()));
-        [cover.left() - from, cover.width(), title.left() - from, title.top() - cover.top(), song.left() - from, song.top() - cover.top(), song.width(), dots.left() - from]
+        [
+            cover.left() - from,
+            cover.width(),
+            title.left() - from,
+            title.top() - cover.top(),
+            song.left() - from,
+            song.top() - cover.top(),
+            song.width(),
+            dots.left() - from,
+        ]
     };
     // The page of artists has a column of 300 and a line in front of them. On the other page both ends
     // keep the same distance to the edge, which is 5 more on the right.
     for wide in [1240., 1440., 1496., 1700.] {
         let mut ways = Vec::new();
-        for (tag, window, route) in [("tab", wide, apple::Place::Artists.route()), ("page", wide - 296., Route::Records("spotify:artist:juno".into()))] {
+        for (tag, window, route) in [
+            ("tab", wide, apple::Place::Artists.route()),
+            (
+                "page",
+                wide - 296.,
+                Route::Records("spotify:artist:juno".into()),
+            ),
+        ] {
             let mut w = Walk::new((window as u32, 939)).await;
             w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
             w.desk().extra.appearance = Appearance::Dark;
             w.go(route).await;
             let mut from = apple::SIDE + 5.;
             if tag == "tab" {
-                let face = w.host.ctx.access_nodes().iter().find(|n| n.label == "Juno Vale" && n.rect.left() > 500.).expect("an artist in the grid").rect.center();
+                let face = w
+                    .host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .find(|n| n.label == "Juno Vale" && n.rect.left() > 500.)
+                    .expect("an artist in the grid")
+                    .rect
+                    .center();
                 w.press(face);
                 w.wait().await;
                 from += 301.
@@ -1312,19 +1948,43 @@ async fn apple_records_narrow() {
                 way.push(seen(&w, from))
             }
             // Neither way has a step, and the songs are never on the cover.
-            for (n, p) in way.windows(2).enumerate().filter(|(n, _)| ![40, 41].contains(n)) {
+            for (n, p) in way
+                .windows(2)
+                .enumerate()
+                .filter(|(n, _)| ![40, 41].contains(n))
+            {
                 let most = (p[1][1] - p[0][1]).abs();
-                assert!(most < 24., "{wide}, {tag}, step {n}: the cover goes from {} to {}", p[0][1], p[1][1]);
-                assert!((p[1][5] - p[0][5]).abs() < 40., "{wide}, {tag}, step {n}: the songs go from {} to {}", p[0][5], p[1][5])
+                assert!(
+                    most < 24.,
+                    "{wide}, {tag}, step {n}: the cover goes from {} to {}",
+                    p[0][1],
+                    p[1][1]
+                );
+                assert!(
+                    (p[1][5] - p[0][5]).abs() < 40.,
+                    "{wide}, {tag}, step {n}: the songs go from {} to {}",
+                    p[0][5],
+                    p[1][5]
+                )
             }
             for p in &way {
-                assert!(p[4] >= p[0] + p[1] || p[5] >= p[1], "{wide}, {tag}: a song on the cover, {p:?}")
+                assert!(
+                    p[4] >= p[0] + p[1] || p[5] >= p[1],
+                    "{wide}, {tag}: a song on the cover, {p:?}"
+                )
             }
             ways.push(way)
         }
         for (n, (tab, page)) in ways[0].iter().zip(&ways[1]).enumerate() {
-            let off = tab.iter().zip(page).map(|(a, b)| (a - b).abs()).fold(0., f32::max);
-            assert!(off <= 1.5, "{wide}, step {n}: {tab:?} on the tab and {page:?} on the page")
+            let off = tab
+                .iter()
+                .zip(page)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0., f32::max);
+            assert!(
+                off <= 1.5,
+                "{wide}, step {n}: {tab:?} on the tab and {page:?} on the page"
+            )
         }
         println!("{wide}: {:?} to {:?}", ways[1][0], ways[1][41])
     }
@@ -1336,15 +1996,28 @@ async fn apple_records_narrow() {
 async fn apple_sheet_returns() {
     let mut w = Walk::new((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
-    for (song, pane) in [(false, Pane::Queue), (true, Pane::Queue), (false, Pane::Lyrics), (false, Pane::None)] {
-        w.desk().extra.set_theme_setting("spotify-player", Some(song.into()));
+    for (song, pane) in [
+        (false, Pane::Queue),
+        (true, Pane::Queue),
+        (false, Pane::Lyrics),
+        (false, Pane::None),
+    ] {
+        w.desk()
+            .extra
+            .set_theme_setting("spotify-player", Some(song.into()));
         w.go(list("m_road")).await;
         w.desk().v.pane = pane;
         w.wait().await;
         w.go(Route::Settings).await;
-        assert!(w.desk().v.pane == Pane::None, "{song}: it is over the settings");
+        assert!(
+            w.desk().v.pane == Pane::None,
+            "{song}: it is over the settings"
+        );
         w.go(list("m_road")).await;
-        assert!(w.desk().v.pane == pane, "{song}: not there after the settings");
+        assert!(
+            w.desk().v.pane == pane,
+            "{song}: not there after the settings"
+        );
         w.desk().full_screen();
         w.wait().await;
         assert!(w.desk().v.expanded && w.desk().v.pane == Pane::None);
@@ -1352,28 +2025,55 @@ async fn apple_sheet_returns() {
         w.wait().await;
         w.tap(Key::Escape);
         w.wait().await;
-        assert!(!w.desk().v.expanded && w.desk().v.pane == pane, "{song}: not there after the whole screen");
+        assert!(
+            !w.desk().v.expanded && w.desk().v.pane == pane,
+            "{song}: not there after the whole screen"
+        );
         w.desk().expand_player();
         w.wait().await;
         w.desk().v.pane = Pane::None;
         w.wait().await;
         w.desk().expand_player();
         w.wait().await;
-        assert!(w.desk().v.pane == pane, "{song}: not there after the big player");
-        assert_eq!(w.desk().extra.side_open, (pane != Pane::None).then_some(pane), "{song}: the next start would not know it");
+        assert!(
+            w.desk().v.pane == pane,
+            "{song}: not there after the big player"
+        );
+        assert_eq!(
+            w.desk().extra.side_open,
+            (pane != Pane::None).then_some(pane),
+            "{song}: the next start would not know it"
+        );
         // Closed by hand it stays closed.
         w.desk().v.pane = Pane::None;
         w.wait().await;
         w.go(Route::Settings).await;
         w.go(list("m_road")).await;
-        assert!(w.desk().v.pane == Pane::None && w.desk().extra.side_open.is_none(), "{song}: it was closed");
+        assert!(
+            w.desk().v.pane == Pane::None && w.desk().extra.side_open.is_none(),
+            "{song}: it was closed"
+        );
     }
 }
 /// Whether these entries of the menu that is open stand one below the other.
 fn menu_order(w: &Walk, name: &str, entries: &[&str]) {
     let nodes = w.host.ctx.access_nodes();
-    let at: Vec<_> = entries.iter().map(|n| (*n, nodes.iter().find(|m| m.label == *n && m.rect.height() < 40. && m.rect.width() > 120.).map_or(-1., |m| m.rect.top()))).collect();
-    assert!(at[0].1 > 0. && at.windows(2).all(|p| p[0].1 < p[1].1), "{name}: {at:?}");
+    let at: Vec<_> = entries
+        .iter()
+        .map(|n| {
+            (
+                *n,
+                nodes
+                    .iter()
+                    .find(|m| m.label == *n && m.rect.height() < 40. && m.rect.width() > 120.)
+                    .map_or(-1., |m| m.rect.top()),
+            )
+        })
+        .collect();
+    assert!(
+        at[0].1 > 0. && at.windows(2).all(|p| p[0].1 < p[1].1),
+        "{name}: {at:?}"
+    );
 }
 /// What was found stands below each other little by little while the sheet comes.
 #[tokio::test(flavor = "multi_thread")]
@@ -1387,7 +2087,12 @@ async fn apple_search_sheet() {
         w.save(&format!("am-search-{tag}-a"));
         for way in ["b", "c"] {
             w.desk().flip(Pane::Queue);
-            w.strip(&format!("am-search-{tag}-{way}"), rect(800., 125., 420., 105.), 48, 2);
+            w.strip(
+                &format!("am-search-{tag}-{way}"),
+                rect(800., 125., 420., 105.),
+                48,
+                2,
+            );
             w.wait().await;
             w.save(&format!("am-search-{tag}-{way}-end"));
         }
@@ -1420,7 +2125,10 @@ async fn apple_search_widths() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn apple_about() {
-    for (tag, route) in [("list", list("m_rain")), ("show", Route::item("spotify:show:pod_city"))] {
+    for (tag, route) in [
+        ("list", list("m_rain")),
+        ("show", Route::item("spotify:show:pod_city")),
+    ] {
         let mut w = Walk::playing((1200, 860)).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
         w.desk().extra.appearance = Appearance::Dark;
@@ -1440,7 +2148,16 @@ async fn apple_about() {
             w.desk().pages.insert(route.clone(), Arc::new(page));
             w.go(route.clone()).await;
             w.save(&format!("about-{tag}-{n}-a"));
-            assert_eq!(w.host.ctx.access_nodes().iter().filter(|n| n.label == "More options").count(), 1, "the menu is there twice");
+            assert_eq!(
+                w.host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .filter(|n| n.label == "More options")
+                    .count(),
+                1,
+                "the menu is there twice"
+            );
             // The one of the page, not that of the player.
             let play = w.top("Play").y;
             if n == 0 {
@@ -1448,7 +2165,11 @@ async fn apple_about() {
                 continue;
             }
             let was = w.top("Show more").y;
-            assert_eq!(was < play, n == 1, "{tag} {n}: {was} and the buttons at {play}");
+            assert_eq!(
+                was < play,
+                n == 1,
+                "{tag} {n}: {was} and the buttons at {play}"
+            );
             w.click("Show more");
             let mut ys = Vec::new();
             for f in 0..30 {
@@ -1463,17 +2184,33 @@ async fn apple_about() {
             let end = w.find("Show less").expect("the way back").y;
             println!("{tag} {n}: {was} {ys:?} {end}");
             if n == 1 {
-                assert!((end - was).abs() < 0.6 && (w.top("Play").y - play).abs() < 0.1, "the last line stays where it is")
+                assert!(
+                    (end - was).abs() < 0.6 && (w.top("Play").y - play).abs() < 0.1,
+                    "the last line stays where it is"
+                )
             } else {
-                assert!(end > was + 12. && ys.windows(2).all(|p| p[1] >= p[0] - 0.01) && ys.iter().any(|y| *y > was + 2. && *y < end - 2.), "it does not slide")
+                assert!(
+                    end > was + 12.
+                        && ys.windows(2).all(|p| p[1] >= p[0] - 0.01)
+                        && ys.iter().any(|y| *y > was + 2. && *y < end - 2.),
+                    "it does not slide"
+                )
             }
             w.go(Route::home()).await;
             w.go(route.clone()).await;
-            assert!(w.find("Show less").is_none() && w.find("Show more").is_some(), "it stays open");
+            assert!(
+                w.find("Show less").is_none() && w.find("Show more").is_some(),
+                "it stays open"
+            );
             if n == 1 {
                 // Next to the sheet there is less room, and it goes below the head with a motion.
                 w.desk().flip(Pane::Queue);
-                w.strip(&format!("about-{tag}-goes"), rect(200., 40., 720., 300.), 30, 5);
+                w.strip(
+                    &format!("about-{tag}-goes"),
+                    rect(200., 40., 720., 300.),
+                    30,
+                    5,
+                );
                 w.wait().await;
                 w.save(&format!("about-{tag}-sheet"));
                 w.desk().flip(Pane::Queue);
@@ -1487,7 +2224,11 @@ async fn apple_about() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn apple_previews() {
     let label = "Scroll through previews of tracks from this album";
-    for (size, look) in [((1496, 939), Appearance::Dark), ((1496, 939), Appearance::Light), ((900, 640), Appearance::Dark)] {
+    for (size, look) in [
+        ((1496, 939), Appearance::Dark),
+        ((1496, 939), Appearance::Light),
+        ((900, 640), Appearance::Dark),
+    ] {
         let tag = format!("feed-{}-{look:?}", size.0);
         let mut w = Walk::new(size).await;
         w.play("water", 1, 74_000, false).await;
@@ -1501,10 +2242,32 @@ async fn apple_previews() {
         w.wait().await;
         w.save(&format!("{tag}-b"));
         let clip = |w: &Walk| w.desk_ref().player.snapshot().clip;
-        assert!(!w.desk().audio.is_on() && clip(&w).is_some(), "the preview does not play alone");
+        assert!(
+            !w.desk().audio.is_on() && clip(&w).is_some(),
+            "the preview does not play alone"
+        );
         assert!(w.find("Previous track").is_none() || size.0 > 0);
-        let title = |w: &Walk| w.host.ctx.access_nodes().iter().rev().find(|n| n.rect.left() < size.0 as f32 * 0.4 && n.rect.height() > 18. && fixture::previews(0).0.iter().any(|p| p.track.title == n.label)).map(|n| n.label.clone());
-        let songs: Vec<String> = fixture::previews(0).0.into_iter().map(|p| p.track.title).collect();
+        let title = |w: &Walk| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .rev()
+                .find(|n| {
+                    n.rect.left() < size.0 as f32 * 0.4
+                        && n.rect.height() > 18.
+                        && fixture::previews(0)
+                            .0
+                            .iter()
+                            .any(|p| p.track.title == n.label)
+                })
+                .map(|n| n.label.clone())
+        };
+        let songs: Vec<String> = fixture::previews(0)
+            .0
+            .into_iter()
+            .map(|p| p.track.title)
+            .collect();
         assert_eq!(title(&w).as_ref(), Some(&songs[0]));
         // A little pulls at the cover, which goes back to the middle.
         w.at(vec2(size.0 as f32 * 0.5, size.1 as f32 * 0.5));
@@ -1536,11 +2299,21 @@ async fn apple_previews() {
         // A genre has previews of its own.
         w.tap(Key::Up);
         w.wait().await;
-        let genre = w.host.ctx.access_nodes().iter().find(|n| n.label.starts_with('#')).map(|n| n.label.clone()).expect("genres");
+        let genre = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label.starts_with('#'))
+            .map(|n| n.label.clone())
+            .expect("genres");
         w.click(&genre);
         w.wait().await;
         w.save(&format!("{tag}-h"));
-        assert!(title(&w).as_ref() == Some(&songs[0]) && clip(&w).is_some(), "the genre does not begin");
+        assert!(
+            title(&w).as_ref() == Some(&songs[0]) && clip(&w).is_some(),
+            "the genre does not begin"
+        );
         // The menu of a song lies above the window, and Escape closes only that.
         w.click("More options");
         w.wait().await;
@@ -1550,7 +2323,10 @@ async fn apple_previews() {
         assert!(w.desk().v.feed.is_some(), "the window went with its menu");
         w.tap(Key::Escape);
         w.wait().await;
-        assert!(w.desk().v.feed.is_none() && w.desk().audio.is_on() && clip(&w).is_none(), "what played before does not go on");
+        assert!(
+            w.desk().v.feed.is_none() && w.desk().audio.is_on() && clip(&w).is_none(),
+            "what played before does not go on"
+        );
         // A paused song stays paused, and an artist leads to their page.
         w.desk().toggle();
         w.wait().await;
@@ -1574,13 +2350,23 @@ async fn apple_search_enters() {
     w.desk().flip(Pane::Queue);
     let search = Route::Search(String::new());
     w.go(search.clone()).await;
-    let Some(Page::Browse(cards)) = w.desk().pages.get(&search).map(|p| (**p).clone()) else { panic!("no tiles") };
+    let Some(Page::Browse(cards)) = w.desk().pages.get(&search).map(|p| (**p).clone()) else {
+        panic!("no tiles")
+    };
     let title = i18n::label(&cards[0].title).to_owned();
     let wide = |w: &Walk| w.node(&title).map(|n| n.rect.width());
     for from in [Route::Home(String::new()), apple::Place::Albums.route()] {
         w.go(from.clone()).await;
         // The field at the top has the same name.
-        let entry = w.host.ctx.access_nodes().iter().find(|n| n.label == "Search" && n.rect.right() < 260.).expect("an entry in the sidebar").rect.center();
+        let entry = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == "Search" && n.rect.right() < 260.)
+            .expect("an entry in the sidebar")
+            .rect
+            .center();
         w.press(entry);
         assert_eq!(w.desk().route, search);
         let mut all = vec![wide(&w)];
@@ -1591,7 +2377,10 @@ async fn apple_search_enters() {
         w.wait().await;
         let end = wide(&w);
         println!("{from:?}: {all:?}, at the end {end:?}");
-        assert!(end.is_some() && all.iter().flatten().all(|x| Some(*x) == end), "a tile changes its width after the page opens")
+        assert!(
+            end.is_some() && all.iter().flatten().all(|x| Some(*x) == end),
+            "a tile changes its width after the page opens"
+        )
     }
     w.save("am-search-enters");
     // Without the sheet there are more tiles in a row, and they stay as tall on the way there too.
@@ -1618,11 +2407,21 @@ async fn apple_sparks() {
     // A song is only kept when the list it goes to is there.
     w.go(Route::item(LIKED)).await;
     w.go(Route::item("spotify:album:water")).await;
-    w.desk().extra.set_theme_setting("spotify-player", Some(true.into()));
+    w.desk()
+        .extra
+        .set_theme_setting("spotify-player", Some(true.into()));
     w.desk().flip(Pane::Queue);
     w.wait().await;
     w.save("am-sparks-page");
-    let all = |w: &Walk, label: &[&str]| -> Vec<Rect> { w.host.ctx.access_nodes().iter().filter(|n| label.contains(&n.label.as_str())).map(|n| n.rect).collect() };
+    let all = |w: &Walk, label: &[&str]| -> Vec<Rect> {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| label.contains(&n.label.as_str()))
+            .map(|n| n.rect)
+            .collect()
+    };
     let around = |r: Rect, z: f32| Rect::from_center_size(r.center(), vec2(z, z));
     let shuffles = all(&w, &["Shuffle"]);
     println!("shuffle {shuffles:?}");
@@ -1630,7 +2429,12 @@ async fn apple_sparks() {
         for way in ["a", "b"] {
             w.press(r.center());
             w.at(vec2(700., 20.));
-            let moved = w.strip(&format!("am-sparks-shuffle-{n}-{way}"), around(r, 40.), 48, 2);
+            let moved = w.strip(
+                &format!("am-sparks-shuffle-{n}-{way}"),
+                around(r, 40.),
+                48,
+                2,
+            );
             assert!(moved > 10, "shuffle {n} {way}: {moved}");
             w.wait().await;
         }
@@ -1639,7 +2443,11 @@ async fn apple_sparks() {
     // In the list, in the panel, and the one of the whole record.
     let mut hearts = all(&w, &likes);
     hearts.retain(|r| r.left() > 1200. || r.top() > 840. || r.top() < 400.);
-    for (n, r) in hearts.into_iter().chain(all(&w, &["Save", "Saved"])).enumerate() {
+    for (n, r) in hearts
+        .into_iter()
+        .chain(all(&w, &["Save", "Saved"]))
+        .enumerate()
+    {
         println!("like {n} {r:?}");
         let low = r.center().y > 840. && r.left() < 1100.;
         for way in ["a", "b"] {
@@ -1648,7 +2456,15 @@ async fn apple_sparks() {
             // Nobody answers here, and what was changed would be taken back.
             w.desk().pending = None;
             let moved = w.strip(&format!("am-sparks-like-{n}-{way}"), around(r, 60.), 48, 2);
-            println!("  {way} {moved} {:?}", w.host.ctx.access_nodes().iter().find(|n| n.rect == r).map(|n| n.label.clone()));
+            println!(
+                "  {way} {moved} {:?}",
+                w.host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .find(|n| n.rect == r)
+                    .map(|n| n.label.clone())
+            );
             if low {
                 assert!(moved < 16, "the player at the bottom stays quiet: {moved}")
             }
@@ -1664,27 +2480,70 @@ async fn apple_grids() {
     use apple::Place;
     // The second window is as wide in points as a zoomed one on a small screen.
     for (size, tag) in [((1496, 939), "wide"), ((1153, 744), "zoomed")] {
-        for (page, route) in [("albums", Place::Albums.route()), ("added", Place::Added.route()), ("artists", Place::Artists.route()), ("cards", Route::Cards("cards-lab".into()))] {
+        for (page, route) in [
+            ("albums", Place::Albums.route()),
+            ("added", Place::Added.route()),
+            ("artists", Place::Artists.route()),
+            ("cards", Route::Cards("cards-lab".into())),
+        ] {
             let mut w = Walk::playing(size).await;
             w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
             w.desk().extra.appearance = Appearance::Dark;
             w.go(Route::home()).await;
-            let kind = if page == "artists" { LibraryKind::Artist } else { LibraryKind::Album };
+            let kind = if page == "artists" {
+                LibraryKind::Artist
+            } else {
+                LibraryKind::Album
+            };
             let library = w.desk().pages[&Route::library()].clone();
-            let Page::Library(own) = &*library else { panic!("the library") };
+            let Page::Library(own) = &*library else {
+                panic!("the library")
+            };
             let mut own = own.clone();
-            let some: Vec<LibraryItem> = own.items.iter().filter(|i| i.kind == kind).cloned().collect();
-            let many: Vec<LibraryItem> = (0..60).map(|n| LibraryItem { uri: format!("{}{n:02}", some[n % some.len()].uri), name: format!("Cover {n:02}"), ..some[n % some.len()].clone() }).collect();
+            let some: Vec<LibraryItem> = own
+                .items
+                .iter()
+                .filter(|i| i.kind == kind)
+                .cloned()
+                .collect();
+            let many: Vec<LibraryItem> = (0..60)
+                .map(|n| LibraryItem {
+                    uri: format!("{}{n:02}", some[n % some.len()].uri),
+                    name: format!("Cover {n:02}"),
+                    ..some[n % some.len()].clone()
+                })
+                .collect();
             if page == "cards" {
                 let cards = many.iter().map(library::item_card).collect();
-                w.desk().pages.insert(route.clone(), Arc::new(Page::Cards(CardPage { title: "Similar artists".into(), cards, ..Default::default() })));
+                w.desk().pages.insert(
+                    route.clone(),
+                    Arc::new(Page::Cards(CardPage {
+                        title: "Similar artists".into(),
+                        cards,
+                        ..Default::default()
+                    })),
+                );
             }
             // The last page has all kinds, and the first cover in view has to be one of these.
             own.items.retain(|i| i.kind != kind && page != "added");
             own.items.extend(many);
-            w.desk().pages.insert(Route::library(), Arc::new(Page::Library(own)));
+            w.desk()
+                .pages
+                .insert(Route::library(), Arc::new(Page::Library(own)));
             w.go(route).await;
-            let all = |w: &Walk| -> HashMap<String, Rect> { w.host.ctx.access_nodes().iter().filter(|n| n.label.starts_with("Cover ") && n.rect.width() > 120. && n.rect.height() > 120.).map(|n| (n.label.clone(), n.rect)).collect() };
+            let all = |w: &Walk| -> HashMap<String, Rect> {
+                w.host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .filter(|n| {
+                        n.label.starts_with("Cover ")
+                            && n.rect.width() > 120.
+                            && n.rect.height() > 120.
+                    })
+                    .map(|n| (n.label.clone(), n.rect))
+                    .collect()
+            };
             for deep in [false, true] {
                 if deep {
                     w.at(vec2(700., 400.));
@@ -1695,7 +2554,16 @@ async fn apple_grids() {
                 w.save(&format!("{name}-a"));
                 let before = all(&w);
                 let z = before.values().next().expect("covers").width();
-                let top = before.iter().filter(|c| c.1.center().y > 53.).min_by(|a, b| (a.1.top(), a.1.left()).partial_cmp(&(b.1.top(), b.1.left())).unwrap()).map(|c| (c.0.clone(), *c.1)).unwrap();
+                let top = before
+                    .iter()
+                    .filter(|c| c.1.center().y > 53.)
+                    .min_by(|a, b| {
+                        (a.1.top(), a.1.left())
+                            .partial_cmp(&(b.1.top(), b.1.left()))
+                            .unwrap()
+                    })
+                    .map(|c| (c.0.clone(), *c.1))
+                    .unwrap();
                 for way in ["b", "c"] {
                     w.desk().flip(Pane::Queue);
                     let mut last = all(&w);
@@ -1703,13 +2571,26 @@ async fn apple_grids() {
                         w.frames(1);
                         let now = all(&w);
                         for (label, r) in &now {
-                            assert!((r.width() / z - 1.).abs() < 0.4, "{name} {way}, step {n}: {label} is {} wide, not about {z}", r.width());
+                            assert!(
+                                (r.width() / z - 1.).abs() < 0.4,
+                                "{name} {way}, step {n}: {label} is {} wide, not about {z}",
+                                r.width()
+                            );
                             if let Some(was) = last.get(label) {
-                                assert!((r.min - was.min).length() < 160., "{name} {way}, step {n}: {label} jumps from {was:?} to {r:?}");
+                                assert!(
+                                    (r.min - was.min).length() < 160.,
+                                    "{name} {way}, step {n}: {label} jumps from {was:?} to {r:?}"
+                                );
                             }
                         }
-                        let first = now.get(&top.0).unwrap_or_else(|| panic!("{name} {way}, step {n}: {} is gone", top.0));
-                        assert!((first.top() - top.1.top()).abs() < 1.5, "{name} {way}, step {n}: the first cover goes from {:?} to {first:?}", top.1);
+                        let first = now
+                            .get(&top.0)
+                            .unwrap_or_else(|| panic!("{name} {way}, step {n}: {} is gone", top.0));
+                        assert!(
+                            (first.top() - top.1.top()).abs() < 1.5,
+                            "{name} {way}, step {n}: the first cover goes from {:?} to {first:?}",
+                            top.1
+                        );
                         last = now;
                         if n == 5 {
                             w.save(&format!("{name}-{way}-move"));
@@ -1720,11 +2601,19 @@ async fn apple_grids() {
                     if way == "b" {
                         let sheet = w.desk().v.floating[1].left();
                         let end = all(&w).values().map(|r| r.right()).fold(0., f32::max);
-                        assert!(end < sheet && end > sheet - 40., "{name}: the covers end at {end}, and the sheet begins at {sheet}");
+                        assert!(
+                            end < sheet && end > sheet - 40.,
+                            "{name}: the covers end at {end}, and the sheet begins at {sheet}"
+                        );
                     }
                 }
                 let after = all(&w);
-                assert!(before.iter().all(|(n, r)| after.get(n).is_some_and(|a| (a.min - r.min).length() < 1.5)), "{name}: not back in place");
+                assert!(
+                    before
+                        .iter()
+                        .all(|(n, r)| after.get(n).is_some_and(|a| (a.min - r.min).length() < 1.5)),
+                    "{name}: not back in place"
+                );
             }
         }
     }
@@ -1753,11 +2642,26 @@ async fn apple_page_leaves() {
     }
     // What is on the page: not the sidebar, the buttons at the top, the player and the sheet.
     let all = |w: &Walk| -> HashSet<(String, [i32; 4])> {
-        let page = |r: &Rect| r.left() > 200. && r.left() < 1215. && r.top() > 50. && r.bottom() < 860.;
-        w.host.ctx.access_nodes().iter().filter(|n| page(&n.rect) && !n.label.is_empty()).map(|n| (n.label.clone(), [n.rect.left(), n.rect.top(), n.rect.width(), n.rect.height()].map(|v| v.round() as i32))).collect()
+        let page =
+            |r: &Rect| r.left() > 200. && r.left() < 1215. && r.top() > 50. && r.bottom() < 860.;
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| page(&n.rect) && !n.label.is_empty())
+            .map(|n| {
+                (
+                    n.label.clone(),
+                    [n.rect.left(), n.rect.top(), n.rect.width(), n.rect.height()]
+                        .map(|v| v.round() as i32),
+                )
+            })
+            .collect()
     };
     for pair in pages.windows(2) {
-        let [(from, a), (to, b)] = pair else { unreachable!() };
+        let [(from, a), (to, b)] = pair else {
+            unreachable!()
+        };
         w.go(a.clone()).await;
         w.at(vec2(700., 20.));
         w.wait().await;
@@ -1774,8 +2678,15 @@ async fn apple_page_leaves() {
         w.wait().await;
         let after = all(&w);
         for (n, now) in frames.iter().enumerate() {
-            let odd: Vec<_> = now.iter().filter(|x| !before.contains(x) && !after.contains(x)).take(3).collect();
-            assert!(odd.is_empty(), "{from} to {to}, frame {n}: neither where it was nor where it goes: {odd:?}");
+            let odd: Vec<_> = now
+                .iter()
+                .filter(|x| !before.contains(x) && !after.contains(x))
+                .take(3)
+                .collect();
+            assert!(
+                odd.is_empty(),
+                "{from} to {to}, frame {n}: neither where it was nor where it goes: {odd:?}"
+            );
         }
     }
 }
@@ -1791,7 +2702,14 @@ async fn apple_episode_words() {
         w.desk().extra.appearance = Appearance::Dark;
         w.go(show.clone()).await;
         w.save(&format!("words-{tag}-1-show"));
-        let menus = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "More options").count();
+        let menus = |w: &Walk| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| n.label == "More options")
+                .count()
+        };
         assert_eq!(menus(&w), 1, "{tag}: only the one next to sharing");
         w.go(episode.clone()).await;
         w.save(&format!("words-{tag}-2-episode"));
@@ -1803,11 +2721,25 @@ async fn apple_episode_words() {
         w.click("Transcript");
         w.wait().await;
         w.save(&format!("words-{tag}-4-transcript"));
-        let line = w.host.ctx.access_nodes().iter().find(|n| n.label.starts_with("Он никогда")).map(|n| n.rect).expect("a line");
+        let line = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label.starts_with("Он никогда"))
+            .map(|n| n.rect)
+            .expect("a line");
         w.press(line.center());
         w.wait().await;
         // Where it begins is up to the player, see its own tests: there is no sound for this one here.
-        assert!(w.desk().audio.now_playing.as_ref().is_some_and(|t| t.uri == episode.uri()), "{tag}: it does not play");
+        assert!(
+            w.desk()
+                .audio
+                .now_playing
+                .as_ref()
+                .is_some_and(|t| t.uri == episode.uri()),
+            "{tag}: it does not play"
+        );
         w.save(&format!("words-{tag}-5-plays"));
         w.at(vec2(size.0 as f32 * 0.6, size.1 as f32 * 0.5));
         w.events(&[E::Scroll(vec2(0., -9000.))]);
@@ -1832,7 +2764,11 @@ async fn apple_whole_screen_at_once() {
     w.wait().await;
     let place = |w: &Walk| w.node("Close player").map(|n| n.rect.center());
     w.desk().full_screen();
-    assert_eq!(w.desk().v.player_rests, 0, "the window would go before the player is there");
+    assert_eq!(
+        w.desk().v.player_rests,
+        0,
+        "the window would go before the player is there"
+    );
     w.frames(1);
     let first = place(&w).expect("the player is there with the first frame");
     assert_eq!(w.desk().v.player_rests, 1);
@@ -1842,7 +2778,10 @@ async fn apple_whole_screen_at_once() {
     w.desk().v.fullscreen_once = true;
     w.tap(Key::Escape);
     w.frames(1);
-    assert!(!w.desk().v.expanded && place(&w).is_none(), "it slides down");
+    assert!(
+        !w.desk().v.expanded && place(&w).is_none(),
+        "it slides down"
+    );
     // Without the whole screen it still slides.
     w.desk().expand_player();
     w.frames(2);
@@ -1857,8 +2796,16 @@ async fn apple_queue_artists() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(list("m_road")).await;
-    let Page::List(l) = (*w.desk().pages[&list("m_road")]).clone() else { panic!("a playlist") };
-    let songs: Vec<_> = l.tracks.iter().filter(|t| t.artists.len() == 1).take(8).cloned().collect();
+    let Page::List(l) = (*w.desk().pages[&list("m_road")]).clone() else {
+        panic!("a playlist")
+    };
+    let songs: Vec<_> = l
+        .tracks
+        .iter()
+        .filter(|t| t.artists.len() == 1)
+        .take(8)
+        .cloned()
+        .collect();
     w.desk().extra.played = songs.iter().map(recent_item_from_track).collect();
     w.desk().start("Road", "spotify:playlist:m_road", &songs, 0);
     w.wait().await;
@@ -1873,7 +2820,15 @@ async fn apple_queue_artists() {
             w.wait().await;
             let who = songs[2].artists[0].clone();
             let left = if big { 700. } else { 1150. };
-            let at = w.host.ctx.access_nodes().iter().filter(|n| n.label == who.name && n.rect.left() > left && n.rect.top() > 100.).map(|n| n.rect).next().unwrap_or_else(|| panic!("no link in list {tab}, big {big}"));
+            let at = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| n.label == who.name && n.rect.left() > left && n.rect.top() > 100.)
+                .map(|n| n.rect)
+                .next()
+                .unwrap_or_else(|| panic!("no link in list {tab}, big {big}"));
             w.save(&format!("queue-artists-{tab}-{big}"));
             w.press(vec2(at.left() + 6., at.center().y));
             w.wait().await;
@@ -1886,16 +2841,28 @@ async fn apple_queue_artists() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn apple_credits() {
-    for (size, look) in [((1496, 939), Appearance::Dark), ((1496, 939), Appearance::Light), ((900, 640), Appearance::Dark)] {
+    for (size, look) in [
+        ((1496, 939), Appearance::Dark),
+        ((1496, 939), Appearance::Light),
+        ((900, 640), Appearance::Dark),
+    ] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
         w.desk().extra.appearance = look;
-        w.go(if look == Appearance::Light { Route::home() } else { list("m_road") }).await;
+        w.go(if look == Appearance::Light {
+            Route::home()
+        } else {
+            list("m_road")
+        })
+        .await;
         let song = w.desk().audio.now_playing.clone().unwrap();
         w.app.0.open_credits(&mut w.host.ctx, song);
         w.wait().await;
         w.save(&format!("credits-{}-{look:?}", size.0));
-        assert!(w.node("Струй Максим Никитович").is_none(), "a composer is no button");
+        assert!(
+            w.node("Струй Максим Никитович").is_none(),
+            "a composer is no button"
+        );
         w.at(vec2(size.0 as f32 * 0.5, size.1 as f32 * 0.5));
         w.events(&[E::Scroll(vec2(0., -3000.))]);
         w.wait().await;
@@ -1903,10 +2870,20 @@ async fn apple_credits() {
         assert!(w.node("Report error").is_some());
         w.events(&[E::Scroll(vec2(0., 6000.))]);
         w.wait().await;
-        let name = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Vera Lund" && n.rect.top() < size.1 as f32 * 0.4).last().map(|n| n.rect.center()).expect("the artist");
+        let name = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "Vera Lund" && n.rect.top() < size.1 as f32 * 0.4)
+            .last()
+            .map(|n| n.rect.center())
+            .expect("the artist");
         w.press(name);
         w.wait().await;
-        assert!(w.desk().v.credits.is_none() && w.desk().route.uri().starts_with("spotify:artist:"));
+        assert!(
+            w.desk().v.credits.is_none() && w.desk().route.uri().starts_with("spotify:artist:")
+        );
     }
 }
 /// A song that plays from a playlist: its title and its cover in the panel lead to its own record, and only the
@@ -1916,19 +2893,36 @@ async fn apple_credits() {
 async fn apple_song_leads() {
     let mut w = Walk::new((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
-    w.desk().extra.set_theme_setting("spotify-player", Some(true.into()));
+    w.desk()
+        .extra
+        .set_theme_setting("spotify-player", Some(true.into()));
     w.desk().flip(Pane::Queue);
     w.go(list("m_road")).await;
     let page = w.desk().pages[&list("m_road")].clone();
     let (label, uri, tracks) = page.playback().unwrap();
     // Not one that is called like its record.
-    let n = tracks.iter().position(|t| t.album.as_ref().is_some_and(|a| a.name != t.title)).unwrap();
+    let n = tracks
+        .iter()
+        .position(|t| t.album.as_ref().is_some_and(|a| a.name != t.title))
+        .unwrap();
     w.desk().start(label, uri, tracks, n);
     w.wait().await;
     let song = w.desk().audio.now_playing.clone().expect("a song");
     let record = song.album.clone().expect("a record");
-    let find = |w: &Walk, label: &str, low: f32| w.host.ctx.access_nodes().iter().find(|n| n.label == label && n.rect.left() > 1200. && n.rect.height() >= low).map(|n| n.rect.center()).unwrap_or_else(|| panic!("no {label}"));
-    for (name, low, to) in [(song.title.as_str(), 32., Route::item(&record.uri)), (record.name.as_str(), 100., Route::item(&record.uri)), ("Дорога домой", 0., list("m_road"))] {
+    let find = |w: &Walk, label: &str, low: f32| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == label && n.rect.left() > 1200. && n.rect.height() >= low)
+            .map(|n| n.rect.center())
+            .unwrap_or_else(|| panic!("no {label}"))
+    };
+    for (name, low, to) in [
+        (song.title.as_str(), 32., Route::item(&record.uri)),
+        (record.name.as_str(), 100., Route::item(&record.uri)),
+        ("Дорога домой", 0., list("m_road")),
+    ] {
         w.go(Route::home()).await;
         let at = find(&w, name, low);
         w.press(at);
@@ -1945,18 +2939,49 @@ async fn apple_side_menus() {
     let mut w = Walk::playing((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().extra.appearance = Appearance::Dark;
-    w.desk().extra.set_theme_setting("spotify-player", Some(true.into()));
+    w.desk()
+        .extra
+        .set_theme_setting("spotify-player", Some(true.into()));
     w.desk().flip(Pane::Queue);
     w.wait().await;
     let song = w.desk().audio.now_playing.clone().expect("a song");
-    let find = |w: &Walk, label: &str, high: std::ops::Range<f32>| w.host.ctx.access_nodes().iter().filter(|n| n.label == label && n.rect.left() > 1220. && high.contains(&n.rect.height())).map(|n| n.rect.center()).min_by(|a, b| a.y.total_cmp(&b.y)).unwrap_or_else(|| panic!("no {label}"));
+    let find = |w: &Walk, label: &str, high: std::ops::Range<f32>| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| {
+                n.label == label && n.rect.left() > 1220. && high.contains(&n.rect.height())
+            })
+            .map(|n| n.rect.center())
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap_or_else(|| panic!("no {label}"))
+    };
     let title = find(&w, &song.title, 30.0..34.);
     let artist = find(&w, &song.artists[0].name, 10.0..30.);
     let of_song = |w: &Walk| {
-        for name in ["Add to playlist", "Add to queue", "Exclude from your taste profile", "Go to track radio", "Go to artist", "Go to album", "View credits", "Share"] {
+        for name in [
+            "Add to playlist",
+            "Add to queue",
+            "Exclude from your taste profile",
+            "Go to track radio",
+            "Go to artist",
+            "Go to album",
+            "View credits",
+            "Share",
+        ] {
             assert!(w.node(name).is_some(), "no {name}")
         }
-        assert!(w.host.ctx.access_nodes().iter().any(|n| n.label.contains("Liked Songs") && n.rect.height() < 40. && n.rect.left() > 1000.), "it cannot be liked")
+        assert!(
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .any(|n| n.label.contains("Liked Songs")
+                    && n.rect.height() < 40.
+                    && n.rect.left() > 1000.),
+            "it cannot be liked"
+        )
     };
     w.right_press(title);
     w.wait().await;
@@ -1966,7 +2991,12 @@ async fn apple_side_menus() {
     w.wait().await;
     w.right_press(artist);
     w.wait().await;
-    for name in ["Don't play this artist", "Go to artist radio", "Report", "Share"] {
+    for name in [
+        "Don't play this artist",
+        "Go to artist radio",
+        "Report",
+        "Share",
+    ] {
         assert!(w.node(name).is_some(), "no {name}")
     }
     assert!(w.node("Add to queue").is_none());
@@ -1978,7 +3008,16 @@ async fn apple_side_menus() {
     w.wait().await;
     w.right_press(artist);
     w.wait().await;
-    let share = w.host.ctx.access_nodes().iter().rev().find(|n| n.label == "Share").unwrap().rect.center();
+    let share = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .rev()
+        .find(|n| n.label == "Share")
+        .unwrap()
+        .rect
+        .center();
     w.at(share);
     w.wait().await;
     w.save("side-menu-artist");
@@ -1999,7 +3038,16 @@ async fn apple_stage_menu() {
     w.click("More options");
     w.wait().await;
     w.save("stage-menu-1");
-    for name in ["Add to playlist", "Add to queue", "Exclude from your taste profile", "Go to track radio", "Go to artist", "Go to album", "View credits", "Share"] {
+    for name in [
+        "Add to playlist",
+        "Add to queue",
+        "Exclude from your taste profile",
+        "Go to track radio",
+        "Go to artist",
+        "Go to album",
+        "View credits",
+        "Share",
+    ] {
         assert!(w.node(name).is_some(), "no {name}")
     }
     for name in ["Play next", "Sleep timer", "Download", "Copy link"] {
@@ -2009,7 +3057,10 @@ async fn apple_stage_menu() {
     w.wait().await;
     w.click("More options");
     w.wait().await;
-    assert!(w.node("Include in your taste profile").is_some(), "it is not remembered");
+    assert!(
+        w.node("Include in your taste profile").is_some(),
+        "it is not remembered"
+    );
     w.click("Share");
     w.wait().await;
     w.save("stage-menu-2-share");
@@ -2019,7 +3070,10 @@ async fn apple_stage_menu() {
     w.wait().await;
     w.click("Go to album");
     w.wait().await;
-    assert!(!w.desk().v.expanded && w.desk().route.uri().starts_with("spotify:album:"), "the player covers the album");
+    assert!(
+        !w.desk().v.expanded && w.desk().route.uri().starts_with("spotify:album:"),
+        "the player covers the album"
+    );
 }
 /// A radio opens its page and does not play by itself. The page of an artist has it on a shelf too.
 #[tokio::test(flavor = "multi_thread")]
@@ -2035,7 +3089,10 @@ async fn apple_radio() {
         w.click("Juno Vale Radio");
         w.wait().await;
         assert_eq!(w.desk().route, radio, "{way}");
-        assert!(!w.desk().audio.is_on() && w.desk().audio.now_playing.clone().map(|t| t.uri) == song, "{way}: it plays");
+        assert!(
+            !w.desk().audio.is_on() && w.desk().audio.now_playing.clone().map(|t| t.uri) == song,
+            "{way}: it plays"
+        );
         w.desk().history_back();
         w.wait().await;
     }
@@ -2044,7 +3101,15 @@ async fn apple_radio() {
     w.events(&[E::Scroll(vec2(0., -9000.))]);
     w.wait().await;
     w.save("am-radio-artist");
-    assert!(w.find("Featuring Juno Vale").is_some() || w.host.ctx.access_nodes().iter().any(|n| n.label == "Past midnight" && n.rect.height() > 150.), "the shelf with playlists");
+    assert!(
+        w.find("Featuring Juno Vale").is_some()
+            || w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .any(|n| n.label == "Past midnight" && n.rect.height() > 150.),
+        "the shelf with playlists"
+    );
 }
 /// The play button of a card on Home says at once that it plays, and never of a stop on the way, also
 /// when another song was paused or plays before it.
@@ -2054,20 +3119,61 @@ async fn apple_home_play() {
     let mut w = Walk::playing((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.go(Route::home()).await;
-    let Page::Home(home) = (*w.desk().pages[&Route::home()]).clone() else { panic!("Home is there") };
-    let uris: Vec<String> = home.sections.iter().flat_map(|s| &s.cards).filter(|c| c.uri.starts_with("spotify:album:") && c.uri != "spotify:album:water").map(|c| c.uri.clone()).collect();
+    let Page::Home(home) = (*w.desk().pages[&Route::home()]).clone() else {
+        panic!("Home is there")
+    };
+    let uris: Vec<String> = home
+        .sections
+        .iter()
+        .flat_map(|s| &s.cards)
+        .filter(|c| c.uri.starts_with("spotify:album:") && c.uri != "spotify:album:water")
+        .map(|c| c.uri.clone())
+        .collect();
     let mut seen = HashSet::new();
     let mut tried = 0;
     for uri in uris {
         if tried == 3 || !seen.insert(uri.clone()) {
             continue;
         }
-        let title = home.sections.iter().flat_map(|s| &s.cards).find(|c| c.uri == uri).unwrap().title.clone();
-        let Some(card) = w.host.ctx.access_nodes().iter().find(|n| n.label == title && n.rect.left() > apple::SIDE && n.rect.right() < 1400. && n.rect.top() > 60. && n.rect.height() > 150. && n.rect.bottom() < 840.).map(|n| n.rect) else { continue };
+        let title = home
+            .sections
+            .iter()
+            .flat_map(|s| &s.cards)
+            .find(|c| c.uri == uri)
+            .unwrap()
+            .title
+            .clone();
+        let Some(card) = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| {
+                n.label == title
+                    && n.rect.left() > apple::SIDE
+                    && n.rect.right() < 1400.
+                    && n.rect.top() > 60.
+                    && n.rect.height() > 150.
+                    && n.rect.bottom() < 840.
+            })
+            .map(|n| n.rect)
+        else {
+            continue;
+        };
         tried += 1;
         w.at(card.center());
         w.frames(30);
-        let face = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| (n.label == "Play" || n.label == "Pause") && card.expand(2.).contains(n.rect.center())).map(|n| (n.rect.center(), n.label.clone()));
+        let face = |w: &Walk| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| {
+                    (n.label == "Play" || n.label == "Pause")
+                        && card.expand(2.).contains(n.rect.center())
+                })
+                .map(|n| (n.rect.center(), n.label.clone()))
+        };
         let (at, label) = face(&w).expect("a play button on the card");
         assert_eq!(label, "Play", "{title}");
         w.press(at);
@@ -2077,7 +3183,14 @@ async fn apple_home_play() {
             w.frames(1);
             let label = face(&w).expect("the button stays").1;
             // The player is drawn after the page.
-            let below = w.host.ctx.access_nodes().iter().rev().find(|n| (n.label == "Play" || n.label == "Pause") && n.rect.top() > 850.).map(|n| n.label.clone());
+            let below = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .rev()
+                .find(|n| (n.label == "Play" || n.label == "Pause") && n.rect.top() > 850.)
+                .map(|n| n.label.clone());
             let now = (label, below, w.desk().playing(&uri));
             if said.last() != Some(&now) {
                 said.push(now)
@@ -2089,8 +3202,15 @@ async fn apple_home_play() {
             tokio::time::sleep(Duration::from_millis(8)).await;
         }
         println!("{title}: {said:?}");
-        assert_eq!(said, [("Pause".into(), Some("Pause".into()), true)], "{title}");
-        assert!(w.desk().audio.is_playing() && w.desk().v.starts.is_none(), "{title}");
+        assert_eq!(
+            said,
+            [("Pause".into(), Some("Pause".into()), true)],
+            "{title}"
+        );
+        assert!(
+            w.desk().audio.is_playing() && w.desk().v.starts.is_none(),
+            "{title}"
+        );
         // The next one starts while this one plays, and the last one while it is paused.
         if tried == 2 {
             w.desk().toggle();
@@ -2106,7 +3226,10 @@ async fn apple_home_play() {
 async fn apple_leads() {
     /// Where the title of a shelf is. The sidebar and the buttons above may have the same name.
     fn title(w: &Walk, name: &str, high: f32) -> Option<Rect> {
-        let all = w.host.ctx.access_nodes().iter().filter(|n| n.label == name && n.rect.left() > apple::SIDE && n.rect.height() == high);
+        let all =
+            w.host.ctx.access_nodes().iter().filter(|n| {
+                n.label == name && n.rect.left() > apple::SIDE && n.rect.height() == high
+            });
         all.map(|n| n.rect).next()
     }
     async fn open(w: &mut Walk, name: &str) {
@@ -2121,7 +3244,8 @@ async fn apple_leads() {
             w.events(&[E::Scroll(vec2(0., -300.))]);
             w.wait().await;
         }
-        let at = title(w, name, high).unwrap_or_else(|| panic!("no shelf {name:?} that leads anywhere"));
+        let at =
+            title(w, name, high).unwrap_or_else(|| panic!("no shelf {name:?} that leads anywhere"));
         w.press(at.center());
         w.wait().await;
     }
@@ -2138,7 +3262,10 @@ async fn apple_leads() {
     assert_eq!(w.desk().route, genre);
     open(&mut w, "New releases").await;
     w.save("am-leads-section");
-    assert_eq!(w.desk().route, Route::Genre("spotify:section:new-releases".into()));
+    assert_eq!(
+        w.desk().route,
+        Route::Genre("spotify:section:new-releases".into())
+    );
     w.desk().history_back();
     w.wait().await;
     assert_eq!(w.desk().route, genre);
@@ -2153,7 +3280,10 @@ async fn apple_leads() {
     // A grid that has more than what is in it, and an author.
     w.go(genre.clone()).await;
     open_at(&mut w, "Browse more", 32.).await;
-    assert_eq!(w.desk().route, Route::Genre("spotify:section:browse-more".into()));
+    assert_eq!(
+        w.desk().route,
+        Route::Genre("spotify:section:browse-more".into())
+    );
     w.go(Route::Author("spotify:author:ashe".into())).await;
     w.save("am-leads-author");
     assert!(w.find("The Lighthouse Inventory").is_some());
@@ -2170,27 +3300,55 @@ async fn apple_leads() {
     w.save("am-leads-shelf");
     let section = Route::Section("spotify:section:jump-back-in".into());
     assert_eq!(w.desk().route, section);
-    let Page::Cards(all) = (*w.desk().pages[&section]).clone() else { panic!("a page of cards") };
-    assert!(all.title == "Jump back in" && !all.cards.is_empty(), "the page has the name of the shelf");
+    let Page::Cards(all) = (*w.desk().pages[&section]).clone() else {
+        panic!("a page of cards")
+    };
+    assert!(
+        all.title == "Jump back in" && !all.cards.is_empty(),
+        "the page has the name of the shelf"
+    );
 
     // The shelves of an artist.
     let artist = Route::item("spotify:artist:juno");
     w.go(artist.clone()).await;
-    let Page::Artist(mut a) = (*w.desk().pages[&artist]).clone() else { panic!("an artist") };
+    let Page::Artist(mut a) = (*w.desk().pages[&artist]).clone() else {
+        panic!("an artist")
+    };
     let more = a.albums.clone();
-    a.albums = (0..20).map(|i| Card { uri: format!("{}{i}", more[i % more.len()].uri), ..more[i % more.len()].clone() }).collect();
+    a.albums = (0..20)
+        .map(|i| Card {
+            uri: format!("{}{i}", more[i % more.len()].uri),
+            ..more[i % more.len()].clone()
+        })
+        .collect();
     a.appears_on = a.albums.clone();
     let friends = [("vera", "Vera Lund"), ("ferry", "Night Ferry")];
-    a.related = (0..20).map(|i| Card { uri: format!("spotify:artist:{}", friends[i % 2].0), title: friends[i % 2].1.into(), kind: EntityKind::Artist, round: true, ..more[0].clone() }).collect();
-    w.desk().pages.insert(artist.clone(), Arc::new(Page::Artist(a)));
+    a.related = (0..20)
+        .map(|i| Card {
+            uri: format!("spotify:artist:{}", friends[i % 2].0),
+            title: friends[i % 2].1.into(),
+            kind: EntityKind::Artist,
+            round: true,
+            ..more[0].clone()
+        })
+        .collect();
+    w.desk()
+        .pages
+        .insert(artist.clone(), Arc::new(Page::Artist(a)));
     w.wait().await;
     open(&mut w, "Albums").await;
     w.save("am-leads-albums");
     assert_eq!(w.desk().route, Route::Records("spotify:artist:juno".into()));
-    for (name, shelf) in [("Appears on", ArtistShelf::AppearsOn), ("Similar artists", ArtistShelf::Related)] {
+    for (name, shelf) in [
+        ("Appears on", ArtistShelf::AppearsOn),
+        ("Similar artists", ArtistShelf::Related),
+    ] {
         w.go(artist.clone()).await;
         open(&mut w, name).await;
-        assert_eq!(w.desk().route, Route::Shelf("spotify:artist:juno".into(), shelf));
+        assert_eq!(
+            w.desk().route,
+            Route::Shelf("spotify:artist:juno".into(), shelf)
+        );
     }
     w.save("am-leads-related");
 
@@ -2209,26 +3367,55 @@ async fn apple_leads() {
     // The card of a song opens its record and picks it there. Its button plays it.
     let search = Route::Search("second player".into());
     w.go(search.clone()).await;
-    let Page::Search(found) = (*w.desk().pages[&search]).clone() else { panic!("a search") };
-    let Some(TopResult::Track(song)) = found.top else { panic!("a song is the best match") };
-    let card = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == song.title && n.rect.left() > apple::SIDE && n.rect.height() > 120.).map(|n| n.rect).expect("the best match");
+    let Page::Search(found) = (*w.desk().pages[&search]).clone() else {
+        panic!("a search")
+    };
+    let Some(TopResult::Track(song)) = found.top else {
+        panic!("a song is the best match")
+    };
+    let card = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| {
+                n.label == song.title && n.rect.left() > apple::SIDE && n.rect.height() > 120.
+            })
+            .map(|n| n.rect)
+            .expect("the best match")
+    };
     let before = w.desk().audio.now_playing.as_ref().map(|t| t.uri.clone());
     let at = card(&w);
     w.press(vec2(at.left() + 30., at.bottom() - 14.));
     w.wait().await;
     w.save("am-leads-song");
     assert_eq!(w.desk().route, Route::item("spotify:album:arcade"));
-    assert_eq!(w.desk().audio.now_playing.as_ref().map(|t| t.uri.clone()), before, "nothing else plays");
+    assert_eq!(
+        w.desk().audio.now_playing.as_ref().map(|t| t.uri.clone()),
+        before,
+        "nothing else plays"
+    );
     let line = w.desk().v.apple.line.clone().expect("a line is picked");
     assert_eq!(line.1, song.uri);
     w.go(search).await;
     let at = card(&w);
     w.at(at.center());
     w.frames(30);
-    let play = w.host.ctx.access_nodes().iter().rev().find(|n| n.label == "Play" && at.contains(n.rect.center())).map(|n| n.rect.center()).expect("a play button on the card");
+    let play = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .rev()
+        .find(|n| n.label == "Play" && at.contains(n.rect.center()))
+        .map(|n| n.rect.center())
+        .expect("a play button on the card");
     w.press(play);
     w.wait().await;
-    assert_eq!(w.desk().audio.now_playing.as_ref().map(|t| t.uri.clone()), Some(song.uri));
+    assert_eq!(
+        w.desk().audio.now_playing.as_ref().map(|t| t.uri.clone()),
+        Some(song.uri)
+    );
 }
 /// The name of an album in a list of songs has the menu of the album, and the rest of the line that of the song.
 #[tokio::test(flavor = "multi_thread")]
@@ -2240,18 +3427,51 @@ async fn apple_album_in_a_list() {
     let road = list("m_road");
     w.go(road.clone()).await;
     let page = w.desk().pages[&road].clone();
-    let Page::List(l) = &*page else { panic!("a playlist") };
+    let Page::List(l) = &*page else {
+        panic!("a playlist")
+    };
     let head = w.find("Album").expect("the column");
-    let (al, at) = l.tracks.iter().filter_map(|t| t.album.as_ref()).find_map(|al| {
-        let n = w.host.ctx.access_nodes().iter().find(|n| n.label == al.name && n.rect.top() > head.y && (n.rect.left() - head.x).abs() < 60.)?.rect.center();
-        Some((al.clone(), n))
-    }).expect("the name of an album");
+    let (al, at) = l
+        .tracks
+        .iter()
+        .filter_map(|t| t.album.as_ref())
+        .find_map(|al| {
+            let n = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| {
+                    n.label == al.name
+                        && n.rect.top() > head.y
+                        && (n.rect.left() - head.x).abs() < 60.
+                })?
+                .rect
+                .center();
+            Some((al.clone(), n))
+        })
+        .expect("the name of an album");
     w.right_press(at);
     w.wait().await;
     w.save("am-list-album-menu");
     assert!(matches!(&w.desk().v.menu, Some(menus::Menu::Record(i)) if i.uri == al.uri));
-    let save = if w.desk().saved(&al.uri) { "Remove from library" } else { "Add to library" };
-    menu_order(&w, "an album in a list", &[save, "Add to queue", "Go to artist radio", "Add to playlist", "Download", "Share"]);
+    let save = if w.desk().saved(&al.uri) {
+        "Remove from library"
+    } else {
+        "Add to library"
+    };
+    menu_order(
+        &w,
+        "an album in a list",
+        &[
+            save,
+            "Add to queue",
+            "Go to artist radio",
+            "Add to playlist",
+            "Download",
+            "Share",
+        ],
+    );
     let more = w.find("Add to playlist").unwrap();
     w.at(more);
     w.wait().await;
@@ -2263,7 +3483,10 @@ async fn apple_album_in_a_list() {
     }
     w.right_press(vec2(at.x + 160., at.y));
     w.wait().await;
-    assert!(matches!(w.desk().v.menu, Some(menus::Menu::Song(..))), "the line has its own")
+    assert!(
+        matches!(w.desk().v.menu, Some(menus::Menu::Song(..))),
+        "the line has its own"
+    )
 }
 /// The records of an artist with buttons for their kinds, on the page of the artist and on one of their
 /// own, and the menus there.
@@ -2279,7 +3502,17 @@ async fn apple_discography() {
     w.click("More options");
     w.wait().await;
     w.save("am-disc-menu-artist");
-    menu_order(&w, "the artist", &["Unfollow", "Don't play this artist", "Go to artist radio", "Report", "Share"]);
+    menu_order(
+        &w,
+        "the artist",
+        &[
+            "Unfollow",
+            "Don't play this artist",
+            "Go to artist radio",
+            "Report",
+            "Share",
+        ],
+    );
     w.tap(Key::Escape);
     w.wait().await;
     w.at(vec2(900., 700.));
@@ -2288,10 +3521,25 @@ async fn apple_discography() {
     w.save("am-disc-shelf");
     let title = w.find("Discography").expect("the shelf").y;
     assert!(w.find("Popular releases").is_some_and(|p| p.y > title));
-    assert!(w.find("Song options").is_some_and(|p| p.y < title), "below the newest record and the top songs");
+    assert!(
+        w.find("Song options").is_some_and(|p| p.y < title),
+        "below the newest record and the top songs"
+    );
     let covers = |w: &Walk| {
         let row = w.find("Popular releases").expect("the buttons").y;
-        let mut all: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.rect.top() > row && n.rect.top() < row + 60. && n.rect.height() > 150. && n.rect.left() > apple::SIDE).map(|n| (n.rect.left() as i32, n.label.clone())).collect();
+        let mut all: Vec<_> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| {
+                n.rect.top() > row
+                    && n.rect.top() < row + 60.
+                    && n.rect.height() > 150.
+                    && n.rect.left() > apple::SIDE
+            })
+            .map(|n| (n.rect.left() as i32, n.label.clone()))
+            .collect();
         all.sort();
         all.into_iter().map(|c| c.1).collect::<Vec<_>>()
     };
@@ -2301,31 +3549,102 @@ async fn apple_discography() {
     w.save("am-disc-albums");
     assert_eq!(covers(&w), ["Glass Arcade", "Violet Towers"]);
     assert_ne!(popular, covers(&w));
-    let cover = w.host.ctx.access_nodes().iter().find(|n| n.label == "Violet Towers" && n.rect.height() > 150.).unwrap().rect.center();
+    let cover = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Violet Towers" && n.rect.height() > 150.)
+        .unwrap()
+        .rect
+        .center();
     w.right_press(cover);
     w.wait().await;
     w.save("am-disc-menu-album");
-    let save = if w.desk().saved("spotify:album:towers") { "Remove from library" } else { "Add to library" };
-    menu_order(&w, "a record", &[save, "Add to queue", "Go to artist radio", "Add to playlist", "Download", "Share"]);
-    let queued = |w: &mut Walk| w.desk().audio.upcoming.iter().filter(|u| u.track.album.as_ref().is_some_and(|a| a.uri == "spotify:album:towers")).count();
+    let save = if w.desk().saved("spotify:album:towers") {
+        "Remove from library"
+    } else {
+        "Add to library"
+    };
+    menu_order(
+        &w,
+        "a record",
+        &[
+            save,
+            "Add to queue",
+            "Go to artist radio",
+            "Add to playlist",
+            "Download",
+            "Share",
+        ],
+    );
+    let queued = |w: &mut Walk| {
+        w.desk()
+            .audio
+            .upcoming
+            .iter()
+            .filter(|u| {
+                u.track
+                    .album
+                    .as_ref()
+                    .is_some_and(|a| a.uri == "spotify:album:towers")
+            })
+            .count()
+    };
     assert_eq!(queued(&mut w), 0);
     w.click("Add to queue");
     w.wait().await;
     assert_eq!(queued(&mut w), 5, "all songs of the record");
     // The songs below it. Their button leads to the others on a song only.
     let page = w.desk().pages[&route].clone();
-    let Page::Artist(p) = &*page else { panic!("an artist") };
-    let dots: Vec<Rect> = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Song options" && n.rect.right() < 1490.).map(|n| n.rect).collect();
+    let Page::Artist(p) = &*page else {
+        panic!("an artist")
+    };
+    let dots: Vec<Rect> = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| n.label == "Song options" && n.rect.right() < 1490.)
+        .map(|n| n.rect)
+        .collect();
     assert!(!dots.is_empty(), "the top songs are in view");
     let mut both = [false; 2];
     for (n, t) in p.top_tracks.iter().enumerate() {
-        let Some(row) = w.host.ctx.access_nodes().iter().find(|m| m.label == t.title && m.rect.height() == 56.).map(|m| m.rect) else { continue };
-        let Some(dot) = dots.iter().find(|d| row.contains(d.center())) else { continue };
+        let Some(row) = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|m| m.label == t.title && m.rect.height() == 56.)
+            .map(|m| m.rect)
+        else {
+            continue;
+        };
+        let Some(dot) = dots.iter().find(|d| row.contains(d.center())) else {
+            continue;
+        };
         w.press(dot.center());
         w.wait().await;
         let more = t.artists.len() > 1;
-        let like = if w.desk().saved(&t.uri) { "Remove from Liked Songs" } else { "Add to Liked Songs" };
-        menu_order(&w, &t.title, &["Add to playlist", like, "Add to queue", "Go to track radio", "Go to album", "View credits", "Share"]);
+        let like = if w.desk().saved(&t.uri) {
+            "Remove from Liked Songs"
+        } else {
+            "Add to Liked Songs"
+        };
+        menu_order(
+            &w,
+            &t.title,
+            &[
+                "Add to playlist",
+                like,
+                "Add to queue",
+                "Go to track radio",
+                "Go to album",
+                "View credits",
+                "Share",
+            ],
+        );
         assert_eq!(w.find("Go to artist").is_some(), more, "{}", t.title);
         if !std::mem::replace(&mut both[more as usize], true) {
             w.save(&format!("am-disc-menu-song-{n}"));
@@ -2339,7 +3658,14 @@ async fn apple_discography() {
     w.wait().await;
     w.events(&[E::Scroll(vec2(0., 3000.))]);
     w.wait().await;
-    let face = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.rect.width() == 72. && n.rect.height() == 72.).map(|n| n.label.clone());
+    let face = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.rect.width() == 72. && n.rect.height() == 72.)
+            .map(|n| n.label.clone())
+    };
     assert_eq!(face(&w).as_deref(), Some("Pause"));
     let mut loads = false;
     for n in 1..4 {
@@ -2359,15 +3685,50 @@ async fn apple_discography() {
     w.save("am-disc-page");
     assert!(w.find("Coin Slot").is_some(), "the songs of a record");
     // The same rows as next to the column of the artists: nothing takes the room of the titles.
-    assert!(!w.host.ctx.access_nodes().iter().any(|n| n.label == "Juno Vale" && n.rect.left() > 700.), "no column with the artist");
-    let records = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Glass Arcade" && n.rect.height() > 150.).count();
+    assert!(
+        !w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .any(|n| n.label == "Juno Vale" && n.rect.left() > 700.),
+        "no column with the artist"
+    );
+    let records = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "Glass Arcade" && n.rect.height() > 150.)
+            .count()
+    };
     assert_eq!(records(&w), 1);
     // Only the menu and the order at the top, and only the menu at each record.
     for gone in ["Play", "Pause", "Shuffle", "Save", "Saved"] {
-        assert!(!w.host.ctx.access_nodes().iter().any(|n| n.label == gone && n.rect.width() < 26. && n.rect.left() > 700. && n.rect.top() > 60. && n.rect.bottom() < 860.), "{gone} is still there")
+        assert!(
+            !w.host.ctx.access_nodes().iter().any(|n| n.label == gone
+                && n.rect.width() < 26.
+                && n.rect.left() > 700.
+                && n.rect.top() > 60.
+                && n.rect.bottom() < 860.),
+            "{gone} is still there"
+        )
     }
     let titles = |w: &Walk| {
-        let mut all: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.rect.height() > 150. && n.rect.left() > apple::SIDE && !n.label.is_empty() && n.rect.width() > 150. && n.rect.height() - n.rect.width() < 60. && n.rect.width() <= n.rect.height()).map(|n| (n.rect.top() as i32, n.rect.left() as i32, n.label.clone())).collect();
+        let mut all: Vec<_> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| {
+                n.rect.height() > 150.
+                    && n.rect.left() > apple::SIDE
+                    && !n.label.is_empty()
+                    && n.rect.width() > 150.
+                    && n.rect.height() - n.rect.width() < 60.
+                    && n.rect.width() <= n.rect.height()
+            })
+            .map(|n| (n.rect.top() as i32, n.rect.left() as i32, n.label.clone()))
+            .collect();
         all.sort();
         all.into_iter().map(|c| c.2).collect::<Vec<_>>()
     };
@@ -2375,18 +3736,37 @@ async fn apple_discography() {
     w.click("Sort");
     w.wait().await;
     w.save("am-disc-sort");
-    menu_order(&w, "the order", &["Release date", "Name", "Ascending", "Descending", "List", "Grid"]);
+    menu_order(
+        &w,
+        "the order",
+        &[
+            "Release date",
+            "Name",
+            "Ascending",
+            "Descending",
+            "List",
+            "Grid",
+        ],
+    );
     w.click("Grid");
     w.wait().await;
     let grid = titles(&w);
-    assert!(grid.len() > newest.len() && grid[0] == newest[0], "{grid:?}");
+    assert!(
+        grid.len() > newest.len() && grid[0] == newest[0],
+        "{grid:?}"
+    );
     w.click("Sort");
     w.wait().await;
     w.click("Name");
     w.wait().await;
     w.save("am-disc-grid");
     let named = titles(&w);
-    assert!(named.windows(2).all(|p| p[0].to_lowercase() <= p[1].to_lowercase()), "{named:?}");
+    assert!(
+        named
+            .windows(2)
+            .all(|p| p[0].to_lowercase() <= p[1].to_lowercase()),
+        "{named:?}"
+    );
     for pick in ["List", "Release date"] {
         w.click("Sort");
         w.wait().await;
@@ -2411,11 +3791,26 @@ async fn apple_discography() {
 /// The menu that is open has the entries of Spotify in their order, and no others of a song.
 fn short_menu(w: &Walk, name: &str) {
     let nodes = w.host.ctx.access_nodes();
-    let order = ["Add to playlist", "Add to queue", "Go to track radio", "Go to artist", "Go to album", "View credits", "Share"].map(|n| {
-        let y = nodes.iter().find(|m| m.label == n && m.rect.height() < 45. && m.rect.width() > 120.).map(|m| m.rect.top());
+    let order = [
+        "Add to playlist",
+        "Add to queue",
+        "Go to track radio",
+        "Go to artist",
+        "Go to album",
+        "View credits",
+        "Share",
+    ]
+    .map(|n| {
+        let y = nodes
+            .iter()
+            .find(|m| m.label == n && m.rect.height() < 45. && m.rect.width() > 120.)
+            .map(|m| m.rect.top());
         (n, y.unwrap_or(-1.))
     });
-    assert!(order[0].1 > 0. && order.windows(2).all(|p| p[0].1 < p[1].1), "{name}: {order:?}");
+    assert!(
+        order[0].1 > 0. && order.windows(2).all(|p| p[0].1 < p[1].1),
+        "{name}: {order:?}"
+    );
     assert!(w.find("Sleep timer").is_none(), "{name}: the whole menu");
 }
 /// The song as Spotify shows it, on the sheet with the queue.
@@ -2430,7 +3825,10 @@ async fn apple_song_tab() {
     w.go(list("m_road")).await;
     w.desk().flip(Pane::Queue);
     w.wait().await;
-    assert!(w.find("Show more").is_none() && w.find("Recently played").is_some(), "only when it is asked for");
+    assert!(
+        w.find("Show more").is_none() && w.find("Recently played").is_some(),
+        "only when it is asked for"
+    );
     w.desk().flip(Pane::Queue);
     w.wait().await;
     // The search of the settings finds what belongs to the theme.
@@ -2449,16 +3847,56 @@ async fn apple_song_tab() {
     w.at(vec2(1360., 300.));
     w.wait().await;
     w.save("am-98-song");
-    assert!(w.find("Hide Now Playing view").is_none(), "the pointer is further down");
+    assert!(
+        w.find("Hide Now Playing view").is_none(),
+        "the pointer is further down"
+    );
     // One below the other: the lyrics, the two switches, the artist and the credits, and the lists.
-    let top = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().filter(|n| n.label == name && n.rect.left() > 1200.).map(|n| n.rect.top()).fold(f32::MIN, f32::max);
-    let order = ["Share", "Show more", "AutoPlay", "About the artist", "Show all", "Recently played"].map(|n| (n, top(&w, n)));
-    assert!(order[0].1 > 0. && order.windows(2).all(|p| p[0].1 < p[1].1), "{order:?}");
+    let top = |w: &Walk, name: &str| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == name && n.rect.left() > 1200.)
+            .map(|n| n.rect.top())
+            .fold(f32::MIN, f32::max)
+    };
+    let order = [
+        "Share",
+        "Show more",
+        "AutoPlay",
+        "About the artist",
+        "Show all",
+        "Recently played",
+    ]
+    .map(|n| (n, top(&w, n)));
+    assert!(
+        order[0].1 > 0. && order.windows(2).all(|p| p[0].1 < p[1].1),
+        "{order:?}"
+    );
     assert_eq!(top(&w, "AutoPlay"), top(&w, "Mix"));
-    assert!(!w.host.ctx.access_nodes().iter().any(|n| n.label == "Now playing"), "only two lists");
+    assert!(
+        !w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .any(|n| n.label == "Now playing"),
+        "only two lists"
+    );
     // The wheel on the card moves the page, and the button makes it 2.5 times as tall.
     let more = w.node("Show more").unwrap().rect;
-    let page = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == "Long Way Down to Water" && n.rect.left() > 1200. && n.rect.height() > 200.).map(|n| n.rect.top());
+    let page = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| {
+                n.label == "Long Way Down to Water"
+                    && n.rect.left() > 1200.
+                    && n.rect.height() > 200.
+            })
+            .map(|n| n.rect.top())
+    };
     let was = page(&w).unwrap();
     w.at(more.center() - vec2(60., 40.));
     w.events(&[E::Scroll(vec2(0., -120.))]);
@@ -2466,7 +3904,14 @@ async fn apple_song_tab() {
     let moved = was - page(&w).unwrap();
     assert!(moved > 60., "the page moved by {moved}");
     // Its lines cannot be pressed until it is tall.
-    let lines = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label.starts_with("I fold it small") && n.rect.left() > 1200.).count();
+    let lines = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label.starts_with("I fold it small") && n.rect.left() > 1200.)
+            .count()
+    };
     assert_eq!(lines(&w), 0, "a line of the small card can be pressed");
     let foot = |w: &Walk, name: &str| w.node(name).unwrap().rect.bottom();
     let before = foot(&w, "Show more");
@@ -2474,11 +3919,34 @@ async fn apple_song_tab() {
     w.click("Show more");
     w.wait().await;
     w.save("am-98-more");
-    let after = w.host.ctx.access_nodes().iter().find(|n| n.label == "Show less").expect("the button of the tall card").rect.bottom();
-    assert!((after - before - 159. * 1.5).abs() < 2., "{before} to {after}");
+    let after = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Show less")
+        .expect("the button of the tall card")
+        .rect
+        .bottom();
+    assert!(
+        (after - before - 159. * 1.5).abs() < 2.,
+        "{before} to {after}"
+    );
     assert_eq!(lines(&w), 1, "a line of the tall card can be pressed");
-    let sung = w.host.ctx.access_nodes().iter().find(|n| n.label.starts_with("I fold it small") && n.rect.left() > 1200.).unwrap().rect.center().y;
-    assert!((after + 13.7 - 397.5 * 0.5 - sung).abs() < 30., "the line that is sung is at {sung}, the card ends at {after}");
+    let sung = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label.starts_with("I fold it small") && n.rect.left() > 1200.)
+        .unwrap()
+        .rect
+        .center()
+        .y;
+    assert!(
+        (after + 13.7 - 397.5 * 0.5 - sung).abs() < 30.,
+        "the line that is sung is at {sung}, the card ends at {after}"
+    );
     // It is the page that moves there too, and not the lines.
     let was_tall = page(&w).unwrap();
     w.at(vec2(1340., after - 200.));
@@ -2487,7 +3955,10 @@ async fn apple_song_tab() {
         w.events(&[E::Scroll(vec2(0., by))]);
         w.wait().await;
         let moved = page(&w).unwrap() - from;
-        assert!(moved * by > 0. && moved.abs() > 40., "{name}: the page moved by {moved}");
+        assert!(
+            moved * by > 0. && moved.abs() > 40.,
+            "{name}: the page moved by {moved}"
+        );
     }
     assert!((page(&w).unwrap() - was_tall).abs() < 1.);
     // The rest of it.
@@ -2500,7 +3971,11 @@ async fn apple_song_tab() {
     let tab = w.find("Recently played");
     w.click("Recently played");
     w.wait().await;
-    assert_eq!((w.desk().v.queue_tab, w.find("Recently played")), (1, tab), "the tabs stay where they are");
+    assert_eq!(
+        (w.desk().v.queue_tab, w.find("Recently played")),
+        (1, tab),
+        "the tabs stay where they are"
+    );
     w.save("am-98-played");
     w.click("Queue");
     w.wait().await;
@@ -2533,25 +4008,61 @@ async fn apple_song_tab() {
     w.go(list("m_road")).await;
     w.right_press(vec2(700., 460.));
     w.wait().await;
-    assert!(w.find("Sleep timer").is_some(), "other lists have the whole menu");
+    assert!(
+        w.find("Sleep timer").is_some(),
+        "other lists have the whole menu"
+    );
     w.tap(Key::Escape);
     w.wait().await;
     // The title leads to the album of the song, and so does the cover.
-    let name = w.host.ctx.access_nodes().iter().find(|n| n.label == "Long Way Down to Water" && n.rect.left() > 1200. && n.rect.height() == 32.).expect("the title").rect.center();
+    let name = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| {
+            n.label == "Long Way Down to Water" && n.rect.left() > 1200. && n.rect.height() == 32.
+        })
+        .expect("the title")
+        .rect
+        .center();
     w.press(name);
     w.wait().await;
-    assert_eq!((w.desk().route.clone(), w.desk().v.expanded), (Route::item("spotify:album:water"), false));
+    assert_eq!(
+        (w.desk().route.clone(), w.desk().v.expanded),
+        (Route::item("spotify:album:water"), false)
+    );
     w.go(list("m_road")).await;
     assert_eq!(w.desk().route, list("m_road"));
     w.press(vec2(1360., was + 120.));
     w.wait().await;
-    assert_eq!((w.desk().route.clone(), w.desk().v.expanded, w.desk().v.pane == Pane::Queue), (Route::item("spotify:album:water"), false, true));
+    assert_eq!(
+        (
+            w.desk().route.clone(),
+            w.desk().v.expanded,
+            w.desk().v.pane == Pane::Queue
+        ),
+        (Route::item("spotify:album:water"), false, true)
+    );
     w.save("am-98-source");
     // Those in the players lead to the album of the song, whatever it plays from.
     w.go(list("m_road")).await;
     let begun = w.desk().audio.clone();
-    let radio = Arc::new(PlayerState { context_uri: "spotify:album:ferry".into(), ..(*begun).clone() });
-    let name = w.host.ctx.access_nodes().iter().find(|n| n.label == "Long Way Down to Water" && n.rect.top() > 860. && n.rect.left() < 1200.).expect("the title in the player").rect.center();
+    let radio = Arc::new(PlayerState {
+        context_uri: "spotify:album:ferry".into(),
+        ..(*begun).clone()
+    });
+    let name = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| {
+            n.label == "Long Way Down to Water" && n.rect.top() > 860. && n.rect.left() < 1200.
+        })
+        .expect("the title in the player")
+        .rect
+        .center();
     w.desk().audio = radio;
     w.press(name);
     w.wait().await;
@@ -2574,24 +4085,60 @@ async fn apple_song_tab() {
     // The two buttons on the lyrics open them in the big player, and one of them on the whole screen.
     for (name, full) in [("Full screen", true), ("Expand player", false)] {
         // They are only there while the pointer is on the card.
-        let less = w.host.ctx.access_nodes().iter().find(|n| n.label == "Show less").expect("the button of the tall card").rect;
-        assert!(w.find("Full screen").is_none(), "{name}: the buttons wait for the pointer");
+        let less = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == "Show less")
+            .expect("the button of the tall card")
+            .rect;
+        assert!(
+            w.find("Full screen").is_none(),
+            "{name}: the buttons wait for the pointer"
+        );
         w.at(vec2(less.right() - 60., less.top() - 60.));
         w.wait().await;
         w.save("am-98-hover");
-        let at = w.host.ctx.access_nodes().iter().filter(|n| n.label == name && n.rect.width() < 40. && n.rect.left() > 1200.).map(|n| n.rect.center()).max_by(|a, b| a.y.total_cmp(&b.y)).expect(name);
+        let at = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == name && n.rect.width() < 40. && n.rect.left() > 1200.)
+            .map(|n| n.rect.center())
+            .max_by(|a, b| a.y.total_cmp(&b.y))
+            .expect(name);
         w.press(at);
         w.wait().await;
-        assert_eq!((w.desk().v.expanded, w.desk().v.fullscreen, w.desk().v.stage.mode), (true, full, 1), "{name}");
-        assert!(w.desk().v.player_rests > 1, "{name}: the window can change now");
+        assert_eq!(
+            (
+                w.desk().v.expanded,
+                w.desk().v.fullscreen,
+                w.desk().v.stage.mode
+            ),
+            (true, full, 1),
+            "{name}"
+        );
+        assert!(
+            w.desk().v.player_rests > 1,
+            "{name}: the window can change now"
+        );
         // Esc leads back to the card from both.
         w.tap(Key::Escape);
         w.frames(1);
-        assert_eq!(w.desk().v.player_rests > 0, full, "{name}: at once from the whole screen, otherwise it slides");
+        assert_eq!(
+            w.desk().v.player_rests > 0,
+            full,
+            "{name}: at once from the whole screen, otherwise it slides"
+        );
         w.wait().await;
         w.at(vec2(1230., 90.));
         w.wait().await;
-        assert!(!w.desk().v.expanded && !w.desk().v.fullscreen && w.desk().v.pane == Pane::Queue, "{name}: the sheet is back");
+        assert!(
+            !w.desk().v.expanded && !w.desk().v.fullscreen && w.desk().v.pane == Pane::Queue,
+            "{name}: the sheet is back"
+        );
     }
 }
 /// The volume opens in the player under the pointer and closes when that leaves.
@@ -2608,7 +4155,10 @@ async fn apple_volume() {
         let speaker = w.find("Volume").expect("the speaker");
         w.at(speaker);
         w.wait().await;
-        assert!(w.find("Queue").is_some() && w.find("Mute  ·  M").is_none(), "the pointer alone does not open it");
+        assert!(
+            w.find("Queue").is_some() && w.find("Mute  ·  M").is_none(),
+            "the pointer alone does not open it"
+        );
         w.press(speaker);
         for n in 0..8 {
             w.frames(2);
@@ -2619,11 +4169,21 @@ async fn apple_volume() {
         let line = w.node("Volume").expect("the line of the volume").rect;
         w.press(vec2(line.left() + line.width() * 0.25, line.center().y));
         w.wait().await;
-        assert!((w.desk().audio.volume - 0.25).abs() < 0.02, "{}", w.desk().audio.volume);
+        assert!(
+            (w.desk().audio.volume - 0.25).abs() < 0.02,
+            "{}",
+            w.desk().audio.volume
+        );
         w.at(vec2(700., 300.));
         w.frames(20);
-        assert!(w.find("Mute  ·  M").is_none() && w.find("Queue").is_some(), "closed again");
-        assert!((w.desk().audio.volume - 0.25).abs() < 0.02, "opening it does not mute");
+        assert!(
+            w.find("Mute  ·  M").is_none() && w.find("Queue").is_some(),
+            "closed again"
+        );
+        assert!(
+            (w.desk().audio.volume - 0.25).abs() < 0.02,
+            "opening it does not mute"
+        );
         w.click("Volume");
         w.wait().await;
         w.click("Mute  ·  M");
@@ -2642,13 +4202,31 @@ async fn apple_song_lines() {
     let mut w = Walk::playing((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     let line = |w: &Walk, n: usize| {
-        let h = if w.desk_ref().route.uri().starts_with("spotify:album:") { 46. } else { 52. };
-        w.host.ctx.access_nodes().iter().filter(|x| x.rect.height() == h && x.rect.width() > 700.).nth(n).expect("a line").rect
+        let h = if w.desk_ref().route.uri().starts_with("spotify:album:") {
+            46.
+        } else {
+            52.
+        };
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|x| x.rect.height() == h && x.rect.width() > 700.)
+            .nth(n)
+            .expect("a line")
+            .rect
     };
     let song = |w: &Walk| w.desk_ref().audio.now_playing.clone().expect("a song").uri;
     for (tag, light) in [("dark", false), ("light", true)] {
-        w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
-        for (page, route) in [("list", list("m_road")), ("album", Route::item("spotify:album:ferry"))] {
+        w.desk().extra.appearance = if light {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        };
+        for (page, route) in [
+            ("list", list("m_road")),
+            ("album", Route::item("spotify:album:ferry")),
+        ] {
             w.go(route.clone()).await;
             let before = song(&w);
             let a = line(&w, 2);
@@ -2656,22 +4234,37 @@ async fn apple_song_lines() {
             w.wait().await;
             w.save(&format!("am-90-{page}-{tag}-picked"));
             assert_eq!(song(&w), before, "{page}: one click plays");
-            assert!(w.desk().v.apple.line_is(2), "{page}: the line is not picked");
+            assert!(
+                w.desk().v.apple.line_is(2),
+                "{page}: the line is not picked"
+            );
             w.press(vec2(a.left() + 500., 60.));
-            assert!(w.desk().v.apple.line.is_none(), "{page}: a click on nothing leaves the line");
+            assert!(
+                w.desk().v.apple.line.is_none(),
+                "{page}: a click on nothing leaves the line"
+            );
             w.press(a.center() + vec2(-120., 0.));
             w.wait().await;
-            assert!(w.desk().v.apple.line_is(2), "{page}: it cannot be picked again");
+            assert!(
+                w.desk().v.apple.line_is(2),
+                "{page}: it cannot be picked again"
+            );
             w.go(Route::home()).await;
             w.go(route.clone()).await;
-            assert!(w.desk().v.apple.line.is_none(), "{page}: another page leaves the line");
+            assert!(
+                w.desk().v.apple.line.is_none(),
+                "{page}: another page leaves the line"
+            );
             // Not a second click on the same place.
             w.press(a.center() + vec2(-120., 0.));
             w.wait().await;
             w.press(a.center() + vec2(-120., 0.));
             w.press(a.center() + vec2(-120., 0.));
             w.wait().await;
-            assert!(w.desk().audio.context_uri == route.uri() && song(&w) != before, "{page}: two clicks do not play");
+            assert!(
+                w.desk().audio.context_uri == route.uri() && song(&w) != before,
+                "{page}: two clicks do not play"
+            );
             w.save(&format!("am-90-{page}-{tag}-plays"));
             // Next to a cover the number only picks the line. In an album it is the button.
             let a = line(&w, 3);
@@ -2685,7 +4278,10 @@ async fn apple_song_lines() {
             if page == "album" {
                 assert_ne!(song(&w), before, "{page}: the button does not play");
             } else {
-                assert!(song(&w) == before && w.desk().v.apple.line_is(3), "{page}: the number plays");
+                assert!(
+                    song(&w) == before && w.desk().v.apple.line_is(3),
+                    "{page}: the number plays"
+                );
                 let a = line(&w, 4);
                 w.press(vec2(a.left() + 60., a.center().y));
                 w.wait().await;
@@ -2695,7 +4291,16 @@ async fn apple_song_lines() {
         // From another page back to the album that plays.
         w.go(Route::home()).await;
         let name = w.desk().audio.now_playing.clone().expect("a song").title;
-        let title = w.host.ctx.access_nodes().iter().rev().find(|n| n.label == name && n.rect.top() > 800.).expect("the title in the player").rect.center();
+        let title = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .rev()
+            .find(|n| n.label == name && n.rect.top() > 800.)
+            .expect("the title in the player")
+            .rect
+            .center();
         w.at(title);
         w.wait().await;
         w.save(&format!("am-90-player-{tag}"));
@@ -2726,21 +4331,45 @@ async fn apple_song_lines() {
     assert_eq!(w.desk().extra.song_columns[0], [0.; 2]);
     // Where it is known when the songs were added there is a column for that.
     let route = list("m_road");
-    let Some(Page::List(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else { panic!("a playlist") };
+    let Some(Page::List(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else {
+        panic!("a playlist")
+    };
     for (n, t) in p.tracks.iter_mut().enumerate() {
         t.added_at = format!("2025-{:02}-11T08:00:00Z", 1 + n % 12)
     }
     w.desk().pages.insert(route, Arc::new(Page::List(p)));
     // One list is downloaded, and an album is on its way.
-    if let Some(Page::List(p)) = w.desk().pages.get(&Route::item("spotify:playlist:m_road")).map(|p| (**p).clone()) {
-        w.desk().downloads.insert(rustify_core::downloads::OfflinePlaylist::from(&p))
+    if let Some(Page::List(p)) = w
+        .desk()
+        .pages
+        .get(&Route::item("spotify:playlist:m_road"))
+        .map(|p| (**p).clone())
+    {
+        w.desk()
+            .downloads
+            .insert(rustify_core::downloads::OfflinePlaylist::from(&p))
     }
     w.wait().await;
     w.save("am-90-dates");
     w.go(Route::item("spotify:album:mikro")).await;
-    let Some(Page::Album(a)) = w.desk().pages.get(&Route::item("spotify:album:mikro")).map(|p| (**p).clone()) else { panic!("an album") };
+    let Some(Page::Album(a)) = w
+        .desk()
+        .pages
+        .get(&Route::item("spotify:album:mikro"))
+        .map(|p| (**p).clone())
+    else {
+        panic!("an album")
+    };
     let songs = rustify_core::downloads::OfflinePlaylist::from_album(&a).download_uris();
-    w.desk().download = Some(offline::ActiveDownload { uri: a.uri, title: a.title, done: 2, total: songs.len(), canceling: false, cancel: Default::default(), songs });
+    w.desk().download = Some(offline::ActiveDownload {
+        uri: a.uri,
+        title: a.title,
+        done: 2,
+        total: songs.len(),
+        canceling: false,
+        cancel: Default::default(),
+        songs,
+    });
     w.frames(30);
     w.save("am-90-loads");
     w.go(apple::Place::Albums.route()).await;
@@ -2770,7 +4399,11 @@ async fn apple_tools() {
     let mut w = Walk::playing((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     for (tag, light) in [("dark", false), ("light", true)] {
-        w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
+        w.desk().extra.appearance = if light {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        };
         w.desk().extra.album_order = None;
         // Albums: the menu, the one next to it, and an order.
         w.go(apple::Place::Albums.route()).await;
@@ -2784,7 +4417,10 @@ async fn apple_tools() {
         // "Year" is there twice: also for what decides next.
         w.click("Date added");
         w.wait().await;
-        assert_eq!(w.desk().extra.album_order.map(|o| (o.key, o.desc)), Some((LibrarySort::Added, true)));
+        assert_eq!(
+            w.desk().extra.album_order.map(|o| (o.key, o.desc)),
+            Some((LibrarySort::Added, true))
+        );
         w.save(&format!("am-92-by-day-{tag}"));
         w.click("Find in albums");
         w.wait().await;
@@ -2793,7 +4429,10 @@ async fn apple_tools() {
         w.save(&format!("am-92-found-{tag}"));
         // A list: only its button has the orders, and they are saved for that list.
         w.go(list("m_road")).await;
-        assert!(w.find("Custom order").is_none(), "the old list of orders is gone");
+        assert!(
+            w.find("Custom order").is_none(),
+            "the old list of orders is gone"
+        );
         w.click("Sort");
         w.wait().await;
         let options = w.find("Sort options").expect("the orders");
@@ -2802,7 +4441,10 @@ async fn apple_tools() {
         w.save(&format!("am-93-list-{tag}"));
         w.click("Plays");
         w.wait().await;
-        assert_eq!(w.desk().extra.playlist_sort["spotify:playlist:m_road"], PlaylistSortSetting::new(PlaylistSort::Plays));
+        assert_eq!(
+            w.desk().extra.playlist_sort["spotify:playlist:m_road"],
+            PlaylistSortSetting::new(PlaylistSort::Plays)
+        );
         w.desk().extra.playlist_sort.clear();
         // An album with two discs, how often its songs were played, and the shelves below them.
         w.go(Route::item("spotify:album:ferry")).await;
@@ -2817,7 +4459,10 @@ async fn apple_tools() {
         w.press(more);
         w.wait().await;
         w.save(&format!("am-94-more-{tag}"));
-        assert!(matches!(w.desk().v.menu, Some(menus::Menu::Whole { .. })), "at {more:?}");
+        assert!(
+            matches!(w.desk().v.menu, Some(menus::Menu::Whole { .. })),
+            "at {more:?}"
+        );
         w.tap(Key::Escape);
         w.wait().await;
         w.at(vec2(700., 600.));
@@ -2842,7 +4487,11 @@ async fn apple_tools() {
             w.save(&format!("am-95-{who}-{tag}-below"));
         }
         // The field offers something while one types, and searches with Enter.
-        w.desk().extra.local_recent = fixture::all_tracks().iter().take(3).map(recent_item_from_track).collect();
+        w.desk().extra.local_recent = fixture::all_tracks()
+            .iter()
+            .take(3)
+            .map(recent_item_from_track)
+            .collect();
         w.go(Route::Search(String::new())).await;
         let field = w.desk().v.search_rect.center();
         w.press(field);
@@ -2851,7 +4500,11 @@ async fn apple_tools() {
         w.text("la");
         w.wait().await;
         assert!(w.desk().v.suggest_open && !w.desk().v.suggestions.items.is_empty());
-        assert_eq!(w.desk().route, Route::Search(String::new()), "nothing is searched yet");
+        assert_eq!(
+            w.desk().route,
+            Route::Search(String::new()),
+            "nothing is searched yet"
+        );
         w.tap(Key::Down);
         w.wait().await;
         assert_eq!(w.desk().v.suggest_pick, Some(0));
@@ -2866,7 +4519,10 @@ async fn apple_tools() {
         w.at(vec2(700., 300.));
         w.events(&[E::Scroll(vec2(-300., 0.))]);
         w.wait().await;
-        assert!(w.find("Scroll left").is_some() && w.find("Scroll right").is_some(), "there is more on both sides");
+        assert!(
+            w.find("Scroll left").is_some() && w.find("Scroll right").is_some(),
+            "there is more on both sides"
+        );
         w.save(&format!("am-96-cards-{tag}"));
     }
 }
@@ -2881,19 +4537,44 @@ async fn apple_window_buttons() {
         w.wait().await;
         let free = |w: &Walk, what: &str| {
             let all = w.host.ctx.access_nodes();
-            let place = |name: &str| all.iter().find(|n| n.label == name).unwrap_or_else(|| panic!("no {name}")).rect;
-            let corner = Rect { min: place("Minimize window").min, max: place("Close window").max };
+            let place = |name: &str| {
+                all.iter()
+                    .find(|n| n.label == name)
+                    .unwrap_or_else(|| panic!("no {name}"))
+                    .rect
+            };
+            let corner = Rect {
+                min: place("Minimize window").min,
+                max: place("Close window").max,
+            };
             let own = ["Minimize window", "Maximize window", "Close window"];
             // Pages go on below this line. Only what floats there counts.
             for (r, sense, order) in w.host.ctx.widgets_in(corner) {
-                let ours = r.left() >= corner.left() - 1. && r.bottom() <= corner.bottom() + 1. && order == Order::Toast;
+                let ours = r.left() >= corner.left() - 1.
+                    && r.bottom() <= corner.bottom() + 1.
+                    && order == Order::Toast;
                 let edge = order == Order::Toast && r.width().min(r.height()) <= 7.;
-                assert!(ours || edge || sense == Sense::Hover || order <= Order::Content || r.width() >= size.0 as f32, "{tag} {what}: {r:?} lies below the buttons {corner:?}");
+                assert!(
+                    ours || edge
+                        || sense == Sense::Hover
+                        || order <= Order::Content
+                        || r.width() >= size.0 as f32,
+                    "{tag} {what}: {r:?} lies below the buttons {corner:?}"
+                );
             }
-            assert_eq!(all.iter().filter(|n| own.contains(&n.label.as_str())).count(), 3);
+            assert_eq!(
+                all.iter()
+                    .filter(|n| own.contains(&n.label.as_str()))
+                    .count(),
+                3
+            );
         };
         for (name, light) in [("dark", false), ("light", true)] {
-            w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
+            w.desk().extra.appearance = if light {
+                Appearance::Light
+            } else {
+                Appearance::Dark
+            };
             for (page, route) in [
                 ("albums", apple::Place::Albums.route()),
                 ("album", Route::item("spotify:album:ferry")),
@@ -2934,8 +4615,14 @@ async fn apple_window_buttons() {
             }
             free(&w, "mix");
             for name in ["Save", "Close"] {
-                let r = w.node(name).unwrap_or_else(|| panic!("{tag}: no {name}")).rect;
-                assert!(r.top() >= w.find("Close window").unwrap().y * 2. - 1., "{tag}: {name} at {r:?}");
+                let r = w
+                    .node(name)
+                    .unwrap_or_else(|| panic!("{tag}: no {name}"))
+                    .rect;
+                assert!(
+                    r.top() >= w.find("Close window").unwrap().y * 2. - 1.,
+                    "{tag}: {name} at {r:?}"
+                );
             }
         }
         w.tap(Key::Escape);
@@ -2948,7 +4635,10 @@ async fn apple_window_buttons() {
         let p = w.top("Sort");
         w.press(vec2(p.x, 11.));
         w.wait().await;
-        assert!(w.desk().v.menu.is_some(), "{tag}: a press on the upper edge of the button is lost");
+        assert!(
+            w.desk().v.menu.is_some(),
+            "{tag}: a press on the upper edge of the button is lost"
+        );
         w.tap(Key::Escape);
         w.wait().await;
         let close = w.find("Close window").expect("the window buttons");
@@ -2980,10 +4670,18 @@ async fn apple_page_colors() {
         ("juno", Route::item("spotify:artist:juno")),
     ] {
         let mut seen = [0.; 2];
-        for (n, look, name) in [(0, Appearance::Dark, "dark"), (1, Appearance::Light, "light")] {
+        for (n, look, name) in [
+            (0, Appearance::Dark, "dark"),
+            (1, Appearance::Light, "light"),
+        ] {
             w.desk().extra.appearance = look;
             w.go(route.clone()).await;
-            let c = w.desk().v.apple.tint.unwrap_or_else(|| panic!("{page} has a color"));
+            let c = w
+                .desk()
+                .v
+                .apple
+                .tint
+                .unwrap_or_else(|| panic!("{page} has a color"));
             seen[n] = c.r + c.g + c.b;
             w.save(&format!("am-color-{page}-{name}"));
         }
@@ -2997,7 +4695,11 @@ async fn apple_moves() {
     let mut w = Walk::playing((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     for (tag, light) in [("dark", false), ("light", true)] {
-        w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
+        w.desk().extra.appearance = if light {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        };
         w.go(Route::home()).await;
         w.at(vec2(300., 700.));
         for _ in 0..3 {
@@ -3025,7 +4727,9 @@ async fn apple_moves() {
         w.events(&[E::Scroll(vec2(0., -5000.))]);
         w.wait().await;
         let route = Route::item("spotify:artist:vera");
-        let Some(Page::Artist(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else { panic!("an artist") };
+        let Some(Page::Artist(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else {
+            panic!("an artist")
+        };
         p.related = p.related.iter().cycle().take(24).cloned().collect();
         w.desk().pages.insert(route, Arc::new(Page::Artist(p)));
         w.wait().await;
@@ -3092,12 +4796,43 @@ async fn apple_browse() {
     w.go(Route::Search(String::new())).await;
     w.save("am-87-browse");
     // Names as long as Spotify has them, one of them a single word.
-    let Page::Browse(cards) = (*w.desk().pages[&Route::Search(String::new())]).clone() else { panic!("the tiles are there") };
-    let names = ["Summertime Sounds", "Fresh Finds", "Spotify Singles", "Folk & Acoustic", "Kinder & Familie", "Nederlandstalig", "В машине и в дороге", "Vozes femininas do momento", "Entspannungsmusik", "Made For You", "Netflix", "Dance/Electronic", "Реальные криминальные истории", "Фолк и акустическая музыка"];
-    let many = (0..30).map(|i| rustify_core::catalog::BrowseCard { uri: format!("spotify:genre:{i}"), title: names[i % names.len()].into(), ..cards[i % cards.len()].clone() });
-    w.desk().pages.insert(Route::Search(String::new()), Arc::new(Page::Browse(many.collect())));
+    let Page::Browse(cards) = (*w.desk().pages[&Route::Search(String::new())]).clone() else {
+        panic!("the tiles are there")
+    };
+    let names = [
+        "Summertime Sounds",
+        "Fresh Finds",
+        "Spotify Singles",
+        "Folk & Acoustic",
+        "Kinder & Familie",
+        "Nederlandstalig",
+        "В машине и в дороге",
+        "Vozes femininas do momento",
+        "Entspannungsmusik",
+        "Made For You",
+        "Netflix",
+        "Dance/Electronic",
+        "Реальные криминальные истории",
+        "Фолк и акустическая музыка",
+    ];
+    let many = (0..30).map(|i| rustify_core::catalog::BrowseCard {
+        uri: format!("spotify:genre:{i}"),
+        title: names[i % names.len()].into(),
+        ..cards[i % cards.len()].clone()
+    });
+    w.desk().pages.insert(
+        Route::Search(String::new()),
+        Arc::new(Page::Browse(many.collect())),
+    );
     let tiles = |w: &Walk| {
-        let all: Vec<Rect> = w.host.ctx.access_nodes().iter().filter(|n| names.contains(&n.label.as_str())).map(|n| n.rect).collect();
+        let all: Vec<Rect> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| names.contains(&n.label.as_str()))
+            .map(|n| n.rect)
+            .collect();
         let first = all.iter().map(|r| r.top()).fold(f32::MAX, f32::min);
         let line: Vec<Rect> = all.into_iter().filter(|r| r.top() < first + 2.).collect();
         (line.len(), line[0].width(), line[0].height())
@@ -3110,7 +4845,10 @@ async fn apple_browse() {
     for n in 0..40 {
         w.frames(1);
         let (_, now, h) = tiles(&w);
-        assert!(now > 175. && (h - 96.).abs() < 0.5, "{now} by {h}, and {whole} by {high} before");
+        assert!(
+            now > 175. && (h - 96.).abs() < 0.5,
+            "{now} by {h}, and {whole} by {high} before"
+        );
         if n % 6 == 0 {
             w.save(&format!("am-87-browse-way-{n:02}"))
         }
@@ -3125,8 +4863,15 @@ async fn apple_browse() {
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::Search(String::new())).await;
-        let many = (0..30).map(|i| rustify_core::catalog::BrowseCard { uri: format!("spotify:genre:{i}"), title: names[i % names.len()].into(), ..cards[i % cards.len()].clone() });
-        w.desk().pages.insert(Route::Search(String::new()), Arc::new(Page::Browse(many.collect())));
+        let many = (0..30).map(|i| rustify_core::catalog::BrowseCard {
+            uri: format!("spotify:genre:{i}"),
+            title: names[i % names.len()].into(),
+            ..cards[i % cards.len()].clone()
+        });
+        w.desk().pages.insert(
+            Route::Search(String::new()),
+            Arc::new(Page::Browse(many.collect())),
+        );
         w.frames(3);
         w.save(&format!("am-87-browse-{}", size.0));
         w.desk().v.pane = Pane::Queue;
@@ -3148,13 +4893,28 @@ async fn apple_new_releases() {
     assert!(w.find("Top picks for you").is_none());
     w.save("am-83-new");
     // Those of followed artists and the shelf of Home with the same records.
-    let twice = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Long Way Down to Water" && n.rect.width() > 100.).count();
+    let twice = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| n.label == "Long Way Down to Water" && n.rect.width() > 100.)
+        .count();
     assert!(twice >= 2, "{twice}");
     // The stations of Home are on the page of radio as well.
-    let Page::Home(mut home) = (*w.desk().pages[&Route::home()]).clone() else { panic!("Home is there") };
+    let Page::Home(mut home) = (*w.desk().pages[&Route::home()]).clone() else {
+        panic!("Home is there")
+    };
     let cards = home.sections[1].cards.clone();
-    home.sections.push(HomeSection { title: "Recommended Stations".into(), uri: "spotify:section:0JQ5DAnM3wGh0gz1MXnu3R".into(), cards, ..Default::default() });
-    w.desk().pages.insert(Route::home(), Arc::new(Page::Home(home)));
+    home.sections.push(HomeSection {
+        title: "Recommended Stations".into(),
+        uri: "spotify:section:0JQ5DAnM3wGh0gz1MXnu3R".into(),
+        cards,
+        ..Default::default()
+    });
+    w.desk()
+        .pages
+        .insert(Route::home(), Arc::new(Page::Home(home)));
     w.click("Radio");
     w.wait().await;
     w.save("am-83-radio");
@@ -3170,7 +4930,15 @@ async fn apple_lyrics_open() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().extra.appearance = Appearance::Dark;
     w.play("water", 1, 0, true).await;
-    let cards = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.rect.height() > 200. && n.rect.left() > 200. && n.rect.right() < 1100.).map(|n| (n.label.clone(), n.rect)).collect::<Vec<_>>();
+    let cards = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.rect.height() > 200. && n.rect.left() > 200. && n.rect.right() < 1100.)
+            .map(|n| (n.label.clone(), n.rect))
+            .collect::<Vec<_>>()
+    };
     for (ms, tag) in [(0, "start"), (74_000, "middle")] {
         w.desk().player.seek_ms(ms);
         w.wait().await;
@@ -3186,12 +4954,23 @@ async fn apple_lyrics_open() {
         w.wait().await;
         w.save(&format!("am-81-{tag}-end"));
         let [bar, sheet, ..] = w.desk().v.floating;
-        assert!(sheet.is_positive() && bar.right() < sheet.left(), "{bar:?} is below {sheet:?}");
+        assert!(
+            sheet.is_positive() && bar.right() < sheet.left(),
+            "{bar:?} is below {sheet:?}"
+        );
         w.click("Lyrics");
         w.wait().await;
     }
-    for (tag, light, route) in [("artist", false, Route::item("spotify:artist:juno")), ("light", true, Route::home()), ("light-list", true, list("m_road"))] {
-        w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
+    for (tag, light, route) in [
+        ("artist", false, Route::item("spotify:artist:juno")),
+        ("light", true, Route::home()),
+        ("light-list", true, list("m_road")),
+    ] {
+        w.desk().extra.appearance = if light {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        };
         w.go(route).await;
         w.click("Lyrics");
         w.wait().await;
@@ -3211,8 +4990,19 @@ async fn apple_lyrics_open() {
             w.click("Lyrics");
             w.wait().await;
         }
-        let play = w.host.ctx.access_nodes().iter().find(|n| (n.label == "Play" || n.label == "Pause") && n.rect.width() == 72.).expect("the button on the picture").rect.center();
-        assert!((play - vec2(200. + wide * 0.5, wide * 0.3446 + 168.5)).length() < 1.5, "{tag}: {play:?}");
+        let play = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| (n.label == "Play" || n.label == "Pause") && n.rect.width() == 72.)
+            .expect("the button on the picture")
+            .rect
+            .center();
+        assert!(
+            (play - vec2(200. + wide * 0.5, wide * 0.3446 + 168.5)).length() < 1.5,
+            "{tag}: {play:?}"
+        );
         for y in (0..=400).step_by(20) {
             w.save(&format!("am-92-{tag}-{y:03}"));
             w.at(vec2(700., 500.));
@@ -3235,10 +5025,25 @@ async fn apple_lyrics_open() {
     w.save("am-81-pulled");
     w.host.settle(&mut w.app, 2.);
     w.save("am-81-bottom");
-    let lines: Vec<Rect> = w.host.ctx.access_nodes().iter().filter(|n| n.rect.left() >= sheet.left() && n.rect.width() > 200. && n.rect.height() < 160. && n.label != "Seek").map(|n| n.rect).collect();
+    let lines: Vec<Rect> = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| {
+            n.rect.left() >= sheet.left()
+                && n.rect.width() > 200.
+                && n.rect.height() < 160.
+                && n.label != "Seek"
+        })
+        .map(|n| n.rect)
+        .collect();
     let last = lines.iter().map(|r| r.bottom()).fold(0., f32::max);
     let part = (last - sheet.top()) / sheet.height();
-    assert!((0.62..0.74).contains(&part), "the last line ends at {part} of {sheet:?}: {lines:?}");
+    assert!(
+        (0.62..0.74).contains(&part),
+        "the last line ends at {part} of {sheet:?}: {lines:?}"
+    );
     w.click("Lyrics");
     w.wait().await;
     // A song without lyrics says so.
@@ -3270,9 +5075,16 @@ async fn apple_words_while_opening() {
     w.desk().extra.zoom = 1;
     w.play("water", 1, 0, true).await;
     let uri = w.desk().audio.now_playing.as_ref().unwrap().uri.clone();
-    w.desk().pages.insert(Route::Lyrics(uri), Arc::new(sung_page()));
+    w.desk()
+        .pages
+        .insert(Route::Lyrics(uri), Arc::new(sung_page()));
     // Each is opened again when the song is at another line than before.
-    for (big, ms, words) in [(false, 6_350, "Every lamp"), (false, 21_050, "꽃피는"), (true, 6_350, "Every lamp"), (true, 21_050, "꽃피는")] {
+    for (big, ms, words) in [
+        (false, 6_350, "Every lamp"),
+        (false, 21_050, "꽃피는"),
+        (true, 6_350, "Every lamp"),
+        (true, 21_050, "꽃피는"),
+    ] {
         w.desk().player.seek_ms(ms);
         w.desk().player.send(PlayerCommand::SetPaused(false));
         tokio::time::sleep(Duration::from_millis(80)).await;
@@ -3288,20 +5100,41 @@ async fn apple_words_while_opening() {
         for _ in 0..50 {
             let at = Instant::now();
             w.frames(1);
-            let line = w.host.ctx.access_nodes().iter().rev().find(|n| n.label.starts_with(words)).map(|n| n.rect);
-            let from = if big { w.node("Close player").map(|n| n.rect.min) } else { Some(vec2(w.desk_ref().v.apple.sheet, 0.)) };
+            let line = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .rev()
+                .find(|n| n.label.starts_with(words))
+                .map(|n| n.rect);
+            let from = if big {
+                w.node("Close player").map(|n| n.rect.min)
+            } else {
+                Some(vec2(w.desk_ref().v.apple.sheet, 0.))
+            };
             if let (Some(line), Some(from)) = (line, from) {
                 seen.push([line.left() - from.x, line.top() - from.y, line.width()])
             }
             tokio::time::sleep(Duration::from_micros(16_667).saturating_sub(at.elapsed())).await
         }
-        assert!(seen.len() > 30, "{big} {ms}: the line is seen in {} frames", seen.len());
+        assert!(
+            seen.len() > 30,
+            "{big} {ms}: the line is seen in {} frames",
+            seen.len()
+        );
         // The places are only whole pixels.
         let end = seen[seen.len() - 1];
         for now in &seen {
-            assert!(now.iter().zip(&end).all(|(a, b)| (a - b).abs() < 0.8), "{big} {ms}: {now:?} is not where it stays: {end:?}")
+            assert!(
+                now.iter().zip(&end).all(|(a, b)| (a - b).abs() < 0.8),
+                "{big} {ms}: {now:?} is not where it stays: {end:?}"
+            )
         }
-        assert!(seen.iter().all(|s| (s[2] - end[2]).abs() < 0.01), "{big} {ms}: the lines change their width");
+        assert!(
+            seen.iter().all(|s| (s[2] - end[2]).abs() < 0.01),
+            "{big} {ms}: the lines change their width"
+        );
         w.desk().player.send(PlayerCommand::SetPaused(true));
         w.desk().v.pane = Pane::None;
         w.desk().v.expanded = false;
@@ -3318,7 +5151,9 @@ async fn apple_sheet_room() {
     w.desk().extra.appearance = Appearance::Dark;
     let route = Route::item("spotify:artist:juno");
     w.go(route.clone()).await;
-    let Some(Page::Artist(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else { panic!("an artist") };
+    let Some(Page::Artist(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else {
+        panic!("an artist")
+    };
     p.singles = p.singles.iter().cycle().take(16).cloned().collect();
     w.desk().pages.insert(route, Arc::new(Page::Artist(p)));
     w.wait().await;
@@ -3334,7 +5169,21 @@ async fn apple_sheet_room() {
     // The covers of that shelf from the left to the right.
     let covers = |w: &Walk| {
         let top = w.find("Singles & EPs").expect("a shelf").y;
-        let mut all: Vec<Rect> = w.host.ctx.access_nodes().iter().map(|n| n.rect).filter(|r| r.width() > 150. && r.width() < 300. && r.height() > r.width() && r.top() > top && r.top() < top + 60. && r.left() > 200.).collect();
+        let mut all: Vec<Rect> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .map(|n| n.rect)
+            .filter(|r| {
+                r.width() > 150.
+                    && r.width() < 300.
+                    && r.height() > r.width()
+                    && r.top() > top
+                    && r.top() < top + 60.
+                    && r.left() > 200.
+            })
+            .collect();
         all.sort_by(|a, b| a.left().total_cmp(&b.left()));
         all
     };
@@ -3349,8 +5198,15 @@ async fn apple_sheet_room() {
             let now = covers(&w);
             let wide = now[0].width();
             let by = if grows { wide - last } else { last - wide };
-            assert!((-0.01..12.).contains(&by), "{way}, step {n}: {last} to {wide}");
-            assert!((now[0].left() - 235.).abs() < 1.5, "{way}, step {n}: the first card is at {}", now[0].left());
+            assert!(
+                (-0.01..12.).contains(&by),
+                "{way}, step {n}: {last} to {wide}"
+            );
+            assert!(
+                (now[0].left() - 235.).abs() < 1.5,
+                "{way}, step {n}: the first card is at {}",
+                now[0].left()
+            );
             last = wide;
             if n % 3 == 0 {
                 w.save(&format!("am-97-artist-{way}-{n:02}"))
@@ -3360,7 +5216,11 @@ async fn apple_sheet_room() {
         w.save(&format!("am-97-artist-{way}-end"));
         last = covers(&w)[0].width();
     }
-    assert!((last - before[0].width()).abs() < 0.1, "{last} was {:?}", before[0]);
+    assert!(
+        (last - before[0].width()).abs() < 0.1,
+        "{last} was {:?}",
+        before[0]
+    );
 
     // An album, whose times stay in view.
     for (size, tag) in [((1496, 939), "wide"), ((1200, 800), "small")] {
@@ -3368,7 +5228,15 @@ async fn apple_sheet_room() {
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::item("spotify:album:ferry")).await;
-        let lines = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.rect.height() == 46. && n.rect.width() > 300.).map(|n| n.rect).collect::<Vec<_>>();
+        let lines = |w: &Walk| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| n.rect.height() == 46. && n.rect.width() > 300.)
+                .map(|n| n.rect)
+                .collect::<Vec<_>>()
+        };
         let before = lines(&w)[0];
         let mut last = before.right();
         for (way, sign) in [("open", 1.), ("shut", -1.)] {
@@ -3376,7 +5244,10 @@ async fn apple_sheet_room() {
             for n in 0..30 {
                 w.frames(1);
                 let right = lines(&w)[0].right();
-                assert!((-0.01..40.).contains(&((last - right) * sign)), "{tag} {way}, step {n}: {last} to {right}");
+                assert!(
+                    (-0.01..40.).contains(&((last - right) * sign)),
+                    "{tag} {way}, step {n}: {last} to {right}"
+                );
                 last = right;
                 if n % 3 == 0 {
                     w.save(&format!("am-97-album-{tag}-{way}-{n:02}"))
@@ -3385,7 +5256,10 @@ async fn apple_sheet_room() {
             w.wait().await;
             w.save(&format!("am-97-album-{tag}-{way}-end"));
             let sheet = w.desk().v.floating[1];
-            assert!(sign < 0. || lines(&w)[0].right() < sheet.left(), "{tag}: the sheet is on the songs");
+            assert!(
+                sign < 0. || lines(&w)[0].right() < sheet.left(),
+                "{tag}: the sheet is on the songs"
+            );
         }
         assert_eq!(lines(&w)[0], before, "{tag}: as wide as before");
     }
@@ -3396,7 +5270,14 @@ async fn apple_sheet_room() {
     let sheet = w.desk().v.floating[1];
     let song = |w: &Walk| w.desk_ref().audio.now_playing.clone().expect("a song").uri;
     // Rows have no name of their own there, so this goes by where they are.
-    let at = |n: usize| rect(sheet.left() + 14., 272. + 50. * n as f32, sheet.width() - 28., 48.);
+    let at = |n: usize| {
+        rect(
+            sheet.left() + 14.,
+            272. + 50. * n as f32,
+            sheet.width() - 28.,
+            48.,
+        )
+    };
     let (first, second) = (at(0), at(1));
     // The song that plays is above them, and its cover pauses it and lets it go on.
     w.at(vec2(700., 500.));
@@ -3406,7 +5287,11 @@ async fn apple_sheet_room() {
         let plays = w.desk().audio.is_playing();
         w.press(vec2(sheet.left() + 37., first.top() - 68.));
         w.wait().await;
-        assert_ne!(w.desk().audio.is_playing(), plays, "the cover of the song that plays does nothing");
+        assert_ne!(
+            w.desk().audio.is_playing(),
+            plays,
+            "the cover of the song that plays does nothing"
+        );
     }
     let before = song(&w);
     w.press(second.center());
@@ -3437,7 +5322,10 @@ async fn apple_sheet_room() {
     w.press(line(1.));
     w.wait().await;
     w.save("am-97-played-picked");
-    assert!(song(&w) == now && w.desk().v.apple.line_is(1), "one click only picks");
+    assert!(
+        song(&w) == now && w.desk().v.apple.line_is(1),
+        "one click only picks"
+    );
     w.press(vec2(sheet.left() + 37., line(1.).y));
     w.wait().await;
     assert_ne!(song(&w), now, "the cover does not play");
@@ -3455,24 +5343,46 @@ async fn apple_artist_swipes() {
     let route = Route::item("spotify:artist:juno");
     // The songs from the left to the right, and the start of the page.
     let songs = |w: &Walk| {
-        let mut all: Vec<Rect> = w.host.ctx.access_nodes().iter().map(|n| n.rect).filter(|r| r.height() == 56. && r.width() > 200.).collect();
+        let mut all: Vec<Rect> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .map(|n| n.rect)
+            .filter(|r| r.height() == 56. && r.width() > 200.)
+            .collect();
         all.sort_by(|a, b| a.left().total_cmp(&b.left()));
         all
     };
-    for (size, tag, beside) in [((1870, 1100), "large", true), ((1496, 939), "wide", true), ((1000, 760), "one", false)] {
+    for (size, tag, beside) in [
+        ((1870, 1100), "large", true),
+        ((1496, 939), "wide", true),
+        ((1000, 760), "one", false),
+    ] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(route.clone()).await;
-        let Some(Page::Artist(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else { panic!("an artist") };
+        let Some(Page::Artist(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else {
+            panic!("an artist")
+        };
         p.top_tracks = p.top_tracks.iter().cycle().take(20).cloned().collect();
-        w.desk().pages.insert(route.clone(), Arc::new(Page::Artist(p)));
+        w.desk()
+            .pages
+            .insert(route.clone(), Arc::new(Page::Artist(p)));
         if !beside {
             w.desk().flip(Pane::Queue)
         }
         w.wait().await;
         // They are below the records.
-        let newest = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.rect.height() == 160. && n.rect.width() > 200.).map(|n| n.rect.top());
+        let newest = |w: &Walk| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| n.rect.height() == 160. && n.rect.width() > 200.)
+                .map(|n| n.rect.top())
+        };
         w.at(vec2(500., 400.));
         for _ in 0..3 {
             let by = newest(&w).map_or(300., |y| y - 450.);
@@ -3482,7 +5392,11 @@ async fn apple_artist_swipes() {
         w.save(&format!("am-96-{tag}-0"));
         let first = |w: &Walk| songs(w).first().map(|r| r.left());
         let start = first(&w);
-        let spot = if beside { songs(&w)[0].center() + vec2(40., 0.) } else { vec2(500., 520.) };
+        let spot = if beside {
+            songs(&w)[0].center() + vec2(40., 0.)
+        } else {
+            vec2(500., 520.)
+        };
         let playing = w.desk().audio.now_playing.clone().expect("a song").uri;
         let same = |w: &Walk| match (first(w), start) {
             (Some(a), Some(b)) => (a - b).abs() < 1.,
@@ -3507,7 +5421,11 @@ async fn apple_artist_swipes() {
         w.events(&[E::PointerUp]);
         w.wait().await;
         assert!(same(&w), "{tag}: the mouse drags it");
-        assert!(w.desk().route == route && w.desk().audio.now_playing.clone().expect("a song").uri == playing, "{tag}: a drag is a click");
+        assert!(
+            w.desk().route == route
+                && w.desk().audio.now_playing.clone().expect("a song").uri == playing,
+            "{tag}: a drag is a click"
+        );
         // A swipe that ends somewhere in a column.
         w.at(spot);
         for n in 0..10 {
@@ -3547,7 +5465,11 @@ async fn apple_artist_swipes() {
             w.save(&format!("am-96-{tag}-5-{way}"));
         }
         // With room for both the first songs were next to the record, so that is where it begins again.
-        assert!(at(&w, left) || !beside && same(&w), "{tag}: not in place after the sheet: {:?}", songs(&w));
+        assert!(
+            at(&w, left) || !beside && same(&w),
+            "{tag}: not in place after the sheet: {:?}",
+            songs(&w)
+        );
         // The record is clicked at the start.
         for _ in 0..14 {
             w.events(&[E::Scroll(vec2(30., 0.))])
@@ -3564,7 +5486,10 @@ async fn apple_artist_swipes() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn apple_narrow_lists() {
-    for (page, route) in [("album", Route::item("spotify:album:ferry")), ("list", list("m_road"))] {
+    for (page, route) in [
+        ("album", Route::item("spotify:album:ferry")),
+        ("list", list("m_road")),
+    ] {
         for wide in [1496, 1200, 1100, 1000, 900, 760] {
             let mut w = Walk::playing((wide, 760)).await;
             w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
@@ -3604,12 +5529,42 @@ async fn apple_narrow_lists() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn apple_tools_stay() {
     let pages = [
-        ("liked", Route::item(LIKED), "Find in playlist", &["Sort", "Shuffle", "Download", "More options", "Mix"][..]),
-        ("list", list("m_road"), "Find in playlist", &["Sort", "Shuffle", "Mix"]),
-        ("rain", list("m_rain"), "Find in playlist", &["Sort", "Shuffle", "Mix"]),
-        ("album", Route::item("spotify:album:ferry"), "Find in album", &["Shuffle"]),
-        ("albums", apple::Place::Albums.route(), "Find in albums", &["Sort"]),
-        ("artists", apple::Place::Artists.route(), "Find in artists", &[]),
+        (
+            "liked",
+            Route::item(LIKED),
+            "Find in playlist",
+            &["Sort", "Shuffle", "Download", "More options", "Mix"][..],
+        ),
+        (
+            "list",
+            list("m_road"),
+            "Find in playlist",
+            &["Sort", "Shuffle", "Mix"],
+        ),
+        (
+            "rain",
+            list("m_rain"),
+            "Find in playlist",
+            &["Sort", "Shuffle", "Mix"],
+        ),
+        (
+            "album",
+            Route::item("spotify:album:ferry"),
+            "Find in album",
+            &["Shuffle"],
+        ),
+        (
+            "albums",
+            apple::Place::Albums.route(),
+            "Find in albums",
+            &["Sort"],
+        ),
+        (
+            "artists",
+            apple::Place::Artists.route(),
+            "Find in artists",
+            &[],
+        ),
         ("search", Route::Search("ода".into()), "Search", &[]),
     ];
     for wide in [712, 760, 940, 1072, 1496] {
@@ -3629,29 +5584,61 @@ async fn apple_tools_stay() {
                         w.desk().flip(Pane::Queue);
                         for n in 0..24 {
                             w.frames(1);
-                            if [1072, 940].contains(&wide) && *name == "list" && !forward && n % 3 == 0 {
+                            if [1072, 940].contains(&wide)
+                                && *name == "list"
+                                && !forward
+                                && n % 3 == 0
+                            {
                                 w.save(&format!("tools-{name}-{wide}-move-{n:02}"))
                             }
                         }
                         w.wait().await
                     }
-                    let tag = format!("{name}-{wide}{}{}", if sheet { "-sheet" } else { "" }, if forward { "-forward" } else { "" });
+                    let tag = format!(
+                        "{name}-{wide}{}{}",
+                        if sheet { "-sheet" } else { "" },
+                        if forward { "-forward" } else { "" }
+                    );
                     w.save(&format!("tools-{tag}"));
                     let free = wide as f32 - if sheet { 276. } else { 0. };
-                    let line: Vec<(String, Rect)> = w.host.ctx.access_nodes().iter().filter(|n| (n.rect.center().y - 26.).abs() < 4. && n.rect.left() > 200. && n.rect.right() < free && n.rect.height() > 25. && n.rect.width() < 445.).map(|n| (n.label.clone(), n.rect)).collect();
+                    let line: Vec<(String, Rect)> = w
+                        .host
+                        .ctx
+                        .access_nodes()
+                        .iter()
+                        .filter(|n| {
+                            (n.rect.center().y - 26.).abs() < 4.
+                                && n.rect.left() > 200.
+                                && n.rect.right() < free
+                                && n.rect.height() > 25.
+                                && n.rect.width() < 445.
+                        })
+                        .map(|n| (n.label.clone(), n.rect))
+                        .collect();
                     let there = |label: &str| line.iter().find(|n| n.0 == label);
-                    let f = there(field).unwrap_or_else(|| panic!("{tag}: no {field:?} among {line:?}")).1;
+                    let f = there(field)
+                        .unwrap_or_else(|| panic!("{tag}: no {field:?} among {line:?}"))
+                        .1;
                     println!("{tag}: the field is {} wide", f.width());
-                    assert!(*name == "search" || [36., 214.].contains(&f.width().round()), "{tag}: neither the field nor its symbol, {}", f.width());
+                    assert!(
+                        *name == "search" || [36., 214.].contains(&f.width().round()),
+                        "{tag}: neither the field nor its symbol, {}",
+                        f.width()
+                    );
                     assert!(there("Back").is_some(), "{tag}: no way back, {line:?}");
                     for (i, a) in line.iter().enumerate() {
                         for b in &line[i + 1..] {
-                            assert!(a.1.right() <= b.1.left() + 3. || b.1.right() <= a.1.left() + 3., "{tag}: {a:?} is on {b:?}")
+                            assert!(
+                                a.1.right() <= b.1.left() + 3. || b.1.right() <= a.1.left() + 3.,
+                                "{tag}: {a:?} is on {b:?}"
+                            )
                         }
                     }
                     let all = w.host.ctx.access_nodes();
                     for b in *buttons {
-                        let seen = all.iter().find(|n| n.label == *b && n.rect.right() <= wide as f32 && n.rect.top() < 400.);
+                        let seen = all.iter().find(|n| {
+                            n.label == *b && n.rect.right() <= wide as f32 && n.rect.top() < 400.
+                        });
                         assert!(seen.is_some(), "{tag}: no {b:?}")
                     }
                     if sheet {
@@ -3668,8 +5655,22 @@ async fn apple_tools_stay() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn apple_search_is_on_pages() {
-    let field = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == "Search" && n.rect.left() > 200. && n.rect.top() < 40.).map(|n| n.rect);
-    let home = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == "Home" && n.rect.left() > 200. && n.rect.top() < 40.).map(|n| n.rect);
+    let field = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == "Search" && n.rect.left() > 200. && n.rect.top() < 40.)
+            .map(|n| n.rect)
+    };
+    let home = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == "Home" && n.rect.left() > 200. && n.rect.top() < 40.)
+            .map(|n| n.rect)
+    };
     let mut w = Walk::playing((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     for (tag, look) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
@@ -3692,7 +5693,11 @@ async fn apple_search_is_on_pages() {
             w.at(vec2(600., 500.));
             w.wait().await;
             w.save(&format!("am-99-{tag}-{name}"));
-            assert_eq!((field(&w).is_some(), home(&w).is_some()), (there, there), "{name}");
+            assert_eq!(
+                (field(&w).is_some(), home(&w).is_some()),
+                (there, there),
+                "{name}"
+            );
             places.extend(field(&w).zip(home(&w)))
         }
         assert!(places.iter().all(|p| *p == places[0]), "{places:?}");
@@ -3785,7 +5790,14 @@ async fn apple_tools_open() {
     w.go(list("m_road")).await;
     w.desk().flip(Pane::Queue);
     w.wait().await;
-    let lines = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Cabin 412").count();
+    let lines = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "Cabin 412")
+            .count()
+    };
     assert!(lines(&w) > 0);
     w.click("Find in playlist");
     w.strip("tools-opens", rect(200., 0., 290., 56.), 24, 3);
@@ -3794,14 +5806,21 @@ async fn apple_tools_open() {
     w.wait().await;
     w.save("tools-open");
     assert_eq!(w.desk().v.apple.find, "zzz");
-    assert!(w.find("Sort").is_none() && lines(&w) == 0, "the field lies over the others, and finds");
+    assert!(
+        w.find("Sort").is_none() && lines(&w) == 0,
+        "the field lies over the others, and finds"
+    );
     w.click("Clear text");
     w.wait().await;
     assert!(w.find("Sort").is_none(), "it is still there to type in");
     w.tap(Key::Escape);
     w.wait().await;
     w.save("tools-closed");
-    assert!(w.find("Sort").is_some() && w.find("Share").is_some() && w.find("Find in playlist").is_some());
+    assert!(
+        w.find("Sort").is_some()
+            && w.find("Share").is_some()
+            && w.find("Find in playlist").is_some()
+    );
     // With more room the buttons next to it move over.
     let mut w = Walk::playing((1000, 760)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
@@ -3826,7 +5845,14 @@ async fn apple_tools_open() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().flip(Pane::Queue);
     w.wait().await;
-    let low = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Shuffle" && n.rect.top() > 600.).count();
+    let low = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "Shuffle" && n.rect.top() > 600.)
+            .count()
+    };
     assert_eq!(low(&w), 0);
     w.click("More controls");
     w.wait().await;
@@ -3845,24 +5871,46 @@ async fn smart_shuffle() {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.desk().flip(Pane::Queue);
         w.go(Route::home()).await;
-        for (label, now) in [("Shuffle", (true, false)), ("Shuffle", (true, true)), ("Smart Shuffle", (false, false)), ("Shuffle", (true, false)), ("Shuffle", (true, true))] {
+        for (label, now) in [
+            ("Shuffle", (true, false)),
+            ("Shuffle", (true, true)),
+            ("Smart Shuffle", (false, false)),
+            ("Shuffle", (true, false)),
+            ("Shuffle", (true, true)),
+        ] {
             w.click(label);
             w.wait().await;
-            assert_eq!((w.desk().audio.shuffle, w.desk().audio.smart_shuffle), now, "{name}");
+            assert_eq!(
+                (w.desk().audio.shuffle, w.desk().audio.smart_shuffle),
+                now,
+                "{name}"
+            );
         }
         // Who does not want it has two steps again.
         w.go(Route::Settings).await;
         w.scroll_to("Auto-advance", 420.).await;
-        w.save(&format!("smart-shuffle-setting-{}", name.replace(' ', "-").to_lowercase()));
+        w.save(&format!(
+            "smart-shuffle-setting-{}",
+            name.replace(' ', "-").to_lowercase()
+        ));
         // The button of the player has the same name.
         let switch = w.top("Smart Shuffle");
         w.press(switch);
         w.wait().await;
-        assert!(w.desk().extra.no_smart_shuffle && w.desk().audio.shuffle && !w.desk().audio.smart_shuffle, "{name}");
+        assert!(
+            w.desk().extra.no_smart_shuffle
+                && w.desk().audio.shuffle
+                && !w.desk().audio.smart_shuffle,
+            "{name}"
+        );
         for on in [false, true, false] {
             w.desk().toggle_shuffle_active();
             w.wait().await;
-            assert_eq!((w.desk().audio.shuffle, w.desk().audio.smart_shuffle), (on, false), "{name}");
+            assert_eq!(
+                (w.desk().audio.shuffle, w.desk().audio.smart_shuffle),
+                (on, false),
+                "{name}"
+            );
         }
         w.desk().extra.no_smart_shuffle = false;
         for _ in 0..2 {
@@ -3873,10 +5921,24 @@ async fn smart_shuffle() {
         // There is no network that would bring any.
         let mut audio = (*w.desk().audio).clone();
         let playing = audio.now_playing.iter().map(|t| t.uri.clone());
-        audio.suggested = Arc::new(playing.chain(audio.upcoming.iter().skip(1).step_by(4).map(|u| u.track.uri.clone())).collect());
+        audio.suggested = Arc::new(
+            playing
+                .chain(
+                    audio
+                        .upcoming
+                        .iter()
+                        .skip(1)
+                        .step_by(4)
+                        .map(|u| u.track.uri.clone()),
+                )
+                .collect(),
+        );
         w.desk().audio = Arc::new(audio);
         w.host.step(&mut Still(&mut w.app), 1. / 60., &[]);
-        w.save(&format!("smart-shuffle-{}", name.replace(' ', "-").to_lowercase()));
+        w.save(&format!(
+            "smart-shuffle-{}",
+            name.replace(' ', "-").to_lowercase()
+        ));
     }
 }
 /// All songs play equally loud unless the listener wants them as they were made.
@@ -3888,9 +5950,16 @@ async fn equally_loud() {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.go(Route::Settings).await;
         w.scroll_to("Normalize volume", 300.).await;
-        w.save(&format!("equally-loud-{}", name.replace(' ', "-").to_lowercase()));
+        w.save(&format!(
+            "equally-loud-{}",
+            name.replace(' ', "-").to_lowercase()
+        ));
         assert_eq!(w.desk().extra.normalized(), Some(VolumeLevel::Normal));
-        for (label, now) in [("Quiet", Some(VolumeLevel::Quiet)), ("Loud", Some(VolumeLevel::Loud)), ("Normalize volume", None)] {
+        for (label, now) in [
+            ("Quiet", Some(VolumeLevel::Quiet)),
+            ("Loud", Some(VolumeLevel::Loud)),
+            ("Normalize volume", None),
+        ] {
             w.click(label);
             w.wait().await;
             assert_eq!(w.desk().extra.normalized(), now, "{name}");
@@ -3898,7 +5967,11 @@ async fn equally_loud() {
         assert!(w.find("Volume level").is_none() && w.find("Quiet").is_none());
         w.click("Normalize volume");
         w.wait().await;
-        assert_eq!(w.desk().extra.normalized(), Some(VolumeLevel::Loud), "it comes back as it was");
+        assert_eq!(
+            w.desk().extra.normalized(),
+            Some(VolumeLevel::Loud),
+            "it comes back as it was"
+        );
     }
 }
 /// The devices of Connect in the sheet, with this one playing. The button next to the volume opens them.
@@ -3910,10 +5983,32 @@ async fn apple_devices() {
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::home()).await;
     w.desk().extra.no_connect = false;
-    let device = |id: &str, name: &str, on: bool| crate::connect::DeviceView { id: id.into(), name: name.into(), is_active: on, is_self: on, can_play: true, can_be_controlled: true, can_transfer: true, ..Default::default() };
-    let devices = vec![device("mac", "This Mac", true), device("tv", "Living room", false), device("phone", "Somebody’s MacBook Pro in the kitchen", false)];
-    let cluster = crate::connect::ClusterView { active_device_id: "mac".into(), devices, ..Default::default() };
-    w.desk().v.connect = crate::connect::ConnectState { enabled: true, connected: true, cluster: Some(cluster), ..Default::default() };
+    let device = |id: &str, name: &str, on: bool| crate::connect::DeviceView {
+        id: id.into(),
+        name: name.into(),
+        is_active: on,
+        is_self: on,
+        can_play: true,
+        can_be_controlled: true,
+        can_transfer: true,
+        ..Default::default()
+    };
+    let devices = vec![
+        device("mac", "This Mac", true),
+        device("tv", "Living room", false),
+        device("phone", "Somebody’s MacBook Pro in the kitchen", false),
+    ];
+    let cluster = crate::connect::ClusterView {
+        active_device_id: "mac".into(),
+        devices,
+        ..Default::default()
+    };
+    w.desk().v.connect = crate::connect::ConnectState {
+        enabled: true,
+        connected: true,
+        cluster: Some(cluster),
+        ..Default::default()
+    };
     w.click("Connect");
     w.wait().await;
     assert!(w.desk().v.pane == Pane::Connect);
@@ -3931,7 +6026,15 @@ async fn apple_devices() {
     }
     let moved = w.strip("devices-2-switch", rect(1215., 40., 275., 250.), 48, 4);
     assert!(moved > 4, "it goes there: {moved}");
-    w.desk().v.outputs = Some([("a", "MacBook speakers"), ("b", "Headphones"), ("c", "A screen with a rather long name on the desk")].map(|(a, b)| (a.to_string(), b.to_string())).to_vec());
+    w.desk().v.outputs = Some(
+        [
+            ("a", "MacBook speakers"),
+            ("b", "Headphones"),
+            ("c", "A screen with a rather long name on the desk"),
+        ]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .to_vec(),
+    );
     w.desk().extra.output = Some("a".into());
     w.desk().v.pane = Pane::AudioOutput;
     w.wait().await;
@@ -3948,15 +6051,26 @@ async fn apple_devices() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn apple_podcast_pages() {
     // The buttons for more episodes stay until those are there, in both orders.
-    for (order, first, button) in [(EpisodeSort::Oldest, 0, "Newer"), (EpisodeSort::Newest, 0, "Older"), (EpisodeSort::Newest, 40, "Newer")] {
+    for (order, first, button) in [
+        (EpisodeSort::Oldest, 0, "Newer"),
+        (EpisodeSort::Newest, 0, "Older"),
+        (EpisodeSort::Newest, 40, "Newer"),
+    ] {
         let mut w = Walk::new((1496, 939)).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
         let show = |at| Route::Item("spotify:show:pod_city".into(), at);
         w.go(show(first)).await;
-        w.desk().extra.show_sort.insert("spotify:show:pod_city".into(), order);
-        let Page::Show(mut s, tracks) = (*w.desk().pages[&show(first)]).clone() else { panic!("a podcast") };
+        w.desk()
+            .extra
+            .show_sort
+            .insert("spotify:show:pod_city".into(), order);
+        let Page::Show(mut s, tracks) = (*w.desk().pages[&show(first)]).clone() else {
+            panic!("a podcast")
+        };
         s.next_offset = Some(first + 40);
-        w.desk().pages.insert(show(first), Arc::new(Page::Show(s, tracks)));
+        w.desk()
+            .pages
+            .insert(show(first), Arc::new(Page::Show(s, tracks)));
         let next = show(if first == 0 { 40 } else { 0 });
         w.at(vec2(800., 500.));
         w.events(&[E::Scroll(vec2(0., -3000.))]);
@@ -3970,7 +6084,11 @@ async fn apple_podcast_pages() {
             w.desk().pages.remove(&next);
             w.desk().loading.insert(next.clone(), u64::MAX);
             w.frames(6);
-            assert_eq!(w.find(button), Some(place), "{button} went away before the page was there");
+            assert_eq!(
+                w.find(button),
+                Some(place),
+                "{button} went away before the page was there"
+            );
             tokio::time::sleep(Duration::from_millis(10)).await
         }
         w.save(&format!("podcast-pages-{first}-{button}-waits"));
@@ -3996,7 +6114,10 @@ async fn apple_podcasts() {
         w.desk().player.send(PlayerCommand::SetPace(1.));
         w.go(show.clone()).await;
         w.save(&format!("podcasts-{tag}-1-show"));
-        assert!(w.node("Oldest first").is_none(), "{tag}: the order is on the page");
+        assert!(
+            w.node("Oldest first").is_none(),
+            "{tag}: the order is on the page"
+        );
         w.click("Sort");
         w.wait().await;
         w.save(&format!("podcasts-{tag}-2-sort"));
@@ -4009,14 +6130,19 @@ async fn apple_podcasts() {
             w.text("метро");
             w.wait().await;
             w.save(&format!("podcasts-{tag}-3-found"));
-            assert!(w.node("Кто рисует схемы метро").is_some() && w.node("Река подо льдом").is_none(), "{tag}: not only what was found")
+            assert!(
+                w.node("Кто рисует схемы метро").is_some() && w.node("Река подо льдом").is_none(),
+                "{tag}: not only what was found"
+            )
         }
         w.go(episode.clone()).await;
         w.save(&format!("podcasts-{tag}-4-episode"));
         for name in ["Save", "Download", "More options"] {
             assert!(w.node(name).is_some(), "{tag}: no button {name}")
         }
-        let Some(Page::Episode(e)) = w.desk().pages.get(&episode).map(|p| (**p).clone()) else { panic!("an episode") };
+        let Some(Page::Episode(e)) = w.desk().pages.get(&episode).map(|p| (**p).clone()) else {
+            panic!("an episode")
+        };
         w.desk().single(&e.as_track());
         w.wait().await;
         w.desk().player.seek_ms(60_000);
@@ -4027,10 +6153,18 @@ async fn apple_podcasts() {
         w.save(&format!("podcasts-{tag}-5-bar"));
         w.click("Forward 15 seconds");
         w.wait().await;
-        assert!(w.desk().audio.position_ms.abs_diff(at + 15_000) < 300, "{tag}: {} after {at}", w.desk().audio.position_ms);
+        assert!(
+            w.desk().audio.position_ms.abs_diff(at + 15_000) < 300,
+            "{tag}: {} after {at}",
+            w.desk().audio.position_ms
+        );
         w.click("Back 15 seconds");
         w.wait().await;
-        assert!(w.desk().audio.position_ms.abs_diff(at) < 300, "{tag}: {} instead of {at}", w.desk().audio.position_ms);
+        assert!(
+            w.desk().audio.position_ms.abs_diff(at) < 300,
+            "{tag}: {} instead of {at}",
+            w.desk().audio.position_ms
+        );
         if w.node("Playback speed").is_some() {
             w.click("Playback speed");
             w.wait().await;
@@ -4059,26 +6193,47 @@ async fn apple_podcasts() {
 async fn apple_episode_heard() {
     let show = Route::item("spotify:show:pod_city");
     let first = Route::item("spotify:episode:pod_city0");
-    for (size, look, tag) in [((1496, 939), Appearance::Dark, "wide"), ((900, 640), Appearance::Light, "small")] {
+    for (size, look, tag) in [
+        ((1496, 939), Appearance::Dark, "wide"),
+        ((900, 640), Appearance::Light, "small"),
+    ] {
         let mut w = Walk::new(size).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
         w.desk().extra.appearance = look;
         w.desk().extra.heard.clear();
         w.go(show.clone()).await;
         w.save(&format!("heard-{tag}-1-show"));
-        let Page::Show(s, _) = (*w.desk().pages[&show]).clone() else { panic!("a podcast") };
-        let episode = |id: &str| s.episodes.iter().find(|e| e.uri.ends_with(id)).cloned().expect("an episode");
-        let (new, over, begun) = (episode("pod_city0"), episode("pod_city1"), episode("pod_city3"));
+        let Page::Show(s, _) = (*w.desk().pages[&show]).clone() else {
+            panic!("a podcast")
+        };
+        let episode = |id: &str| {
+            s.episodes
+                .iter()
+                .find(|e| e.uri.ends_with(id))
+                .cloned()
+                .expect("an episode")
+        };
+        let (new, over, begun) = (
+            episode("pod_city0"),
+            episode("pod_city1"),
+            episode("pod_city3"),
+        );
         assert_eq!(w.desk().episode_left(&new), ("25 min".into(), None));
         assert_eq!(w.desk().episode_left(&over), ("Finished".into(), None));
         let (left, part) = w.desk().episode_left(&begun);
-        assert_eq!((left.as_str(), part.map(|p| (p * 100.) as u32)), ("13 min left", Some(72)));
+        assert_eq!(
+            (left.as_str(), part.map(|p| (p * 100.) as u32)),
+            ("13 min left", Some(72))
+        );
         for (e, from) in [(&begun, 1_900_000), (&over, 0), (&new, 0)] {
             w.desk().single(&e.as_track());
             w.desk().player.send(PlayerCommand::SetPaused(true));
             w.wait().await;
             assert_eq!(w.desk().audio.position_ms, from, "{tag}: {}", e.uri);
-            assert!(w.desk().episode_left(e).1.is_some(), "{tag}: no line while it plays")
+            assert!(
+                w.desk().episode_left(e).1.is_some(),
+                "{tag}: no line while it plays"
+            )
         }
         w.save(&format!("heard-{tag}-2-plays"));
         w.go(first.clone()).await;
@@ -4094,10 +6249,26 @@ async fn apple_side_hides() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::home()).await;
-    let spot = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == name && n.rect.right() < 200. && n.rect.height() == 32.).map(|n| n.rect.center());
+    let spot = |w: &Walk, name: &str| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == name && n.rect.right() < 200. && n.rect.height() == 32.)
+            .map(|n| n.rect.center())
+    };
     assert!(w.node("Hidden").is_none(), "a plus with nothing hidden");
     // One from the very top, one of the library, a playlist and an artist.
-    for (n, name) in ["Radio", "Albums", "All playlists", "Kitchen radio", "Night Ferry"].into_iter().enumerate() {
+    for (n, name) in [
+        "Radio",
+        "Albums",
+        "All playlists",
+        "Kitchen radio",
+        "Night Ferry",
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let at = spot(&w, name).unwrap_or_else(|| panic!("no entry {name}"));
         w.at(at);
         w.events(&[E::SecondaryDown]);
@@ -4113,7 +6284,14 @@ async fn apple_side_hides() {
     assert_eq!(w.desk().extra.side_hidden.len(), 5);
     // Both of the upper parts are behind the plus of the library.
     let plus = |w: &Walk| {
-        let mut all: Vec<Vec2> = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Hidden").map(|n| n.rect.center()).collect();
+        let mut all: Vec<Vec2> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "Hidden")
+            .map(|n| n.rect.center())
+            .collect();
         all.sort_by(|a, b| a.y.total_cmp(&b.y));
         all
     };
@@ -4159,7 +6337,20 @@ async fn apple_shelves_end() {
         let sheet = w.desk().v.floating[1].left();
         // The right edge of the last card in the line at this height.
         let last = |w: &Walk, y: f32| {
-            let cards = w.host.ctx.access_nodes().iter().map(|n| n.rect).filter(|r| r.width() > 120. && r.width() < 320. && r.height() > r.width() && r.left() > 200. && r.top() < y && r.bottom() > y);
+            let cards = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .map(|n| n.rect)
+                .filter(|r| {
+                    r.width() > 120.
+                        && r.width() < 320.
+                        && r.height() > r.width()
+                        && r.left() > 200.
+                        && r.top() < y
+                        && r.bottom() > y
+                });
             cards.map(|r| r.right()).fold(0., f32::max)
         };
         for (n, y) in [240., 620.].into_iter().enumerate() {
@@ -4170,7 +6361,10 @@ async fn apple_shelves_end() {
             w.wait().await;
             w.save(&format!("shelves-end-{tag}-{n}"));
             let right = last(&w, y);
-            assert!(right > 0. && right < sheet, "{tag}: the last card ends at {right}, the sheet begins at {sheet}");
+            assert!(
+                right > 0. && right < sheet,
+                "{tag}: the last card ends at {right}, the sheet begins at {sheet}"
+            );
         }
         // Without the sheet the shelves end at the edge of the page again.
         w.desk().flip(Pane::Queue);
@@ -4189,9 +6383,21 @@ async fn apple_side_order() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::home()).await;
-    let spot = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == name && n.rect.right() < 200. && n.rect.height() == 32.).unwrap_or_else(|| panic!("no entry {name}")).rect.center();
+    let spot = |w: &Walk, name: &str| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == name && n.rect.right() < 200. && n.rect.height() == 32.)
+            .unwrap_or_else(|| panic!("no entry {name}"))
+            .rect
+            .center()
+    };
     let order = |w: &Walk, names: &[&str]| {
-        let mut all: Vec<(f32, String)> = names.iter().map(|n| (spot(w, n).y, n.to_string())).collect();
+        let mut all: Vec<(f32, String)> = names
+            .iter()
+            .map(|n| (spot(w, n).y, n.to_string()))
+            .collect();
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
         all.into_iter().map(|a| a.1).collect::<Vec<_>>()
     };
@@ -4213,11 +6419,18 @@ async fn apple_side_order() {
     let here = w.desk().route.clone();
     drag(&mut w, from, 30., "short");
     w.wait().await;
-    assert!(order(&w, &mine) == mine && w.desk().extra.side_order.is_empty(), "moved by a short drag");
+    assert!(
+        order(&w, &mine) == mine && w.desk().extra.side_order.is_empty(),
+        "moved by a short drag"
+    );
     let from = spot(&w, "Liked Songs");
     drag(&mut w, from, 34., "one");
     w.wait().await;
-    assert_eq!(order(&w, &mine), ["Recently added", "Liked Songs", "Artists", "Albums"], "one place");
+    assert_eq!(
+        order(&w, &mine),
+        ["Recently added", "Liked Songs", "Artists", "Albums"],
+        "one place"
+    );
     let from = spot(&w, "Liked Songs");
     drag(&mut w, from, -40., "back");
     w.wait().await;
@@ -4256,7 +6469,14 @@ async fn apple_queue_drag() {
     w.wait().await;
     let sheet = w.desk().v.floating[1];
     let at = |n: f32| vec2(sheet.left() + 120., 296. + 50. * n);
-    let order = |w: &Walk| w.desk_ref().audio.upcoming.iter().map(|i| i.track.title.clone()).collect::<Vec<_>>();
+    let order = |w: &Walk| {
+        w.desk_ref()
+            .audio
+            .upcoming
+            .iter()
+            .map(|i| i.track.title.clone())
+            .collect::<Vec<_>>()
+    };
     let mut wanted = order(&w);
     w.save("am-98-0-rest");
     w.at(at(0.));
@@ -4301,7 +6521,10 @@ async fn apple_queue_drag() {
     let before = wanted.clone();
     assert_ne!(order(&w), before, "both were moved");
     // Put back where it was, it is neither played nor picked.
-    let (song, before) = (w.desk().audio.now_playing.clone().expect("a song").uri, order(&w));
+    let (song, before) = (
+        w.desk().audio.now_playing.clone().expect("a song").uri,
+        order(&w),
+    );
     w.at(at(1.));
     w.events(&[E::PointerDown]);
     for y in [0.1, 0.3, 0.2, 0.] {
@@ -4309,7 +6532,11 @@ async fn apple_queue_drag() {
     }
     w.events(&[E::PointerUp]);
     w.wait().await;
-    assert!(order(&w) == before && w.desk().audio.now_playing.clone().expect("a song").uri == song && w.desk().v.apple.line.is_none());
+    assert!(
+        order(&w) == before
+            && w.desk().audio.now_playing.clone().expect("a song").uri == song
+            && w.desk().v.apple.line.is_none()
+    );
 }
 /// What the pointer does in the bars: the line of the player grows, the field of the search shows what
 /// was searched only when it is clicked, and the parts of the sidebar fold.
@@ -4322,7 +6549,14 @@ async fn apple_bars() {
     w.desk().extra.appearance = Appearance::Dark;
     w.wait().await;
     w.save("am-82-line");
-    let line = w.host.ctx.access_nodes().iter().find(|n| n.label == "Seek").expect("the seek line").rect;
+    let line = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Seek")
+        .expect("the seek line")
+        .rect;
     w.at(line.center());
     for n in 0..6 {
         w.frames(2);
@@ -4345,18 +6579,40 @@ async fn apple_bars() {
     assert!(w.find("Expand player").is_some(), "the song comes back");
 
     // The one in the sidebar, not the field above the page.
-    let row = w.host.ctx.access_nodes().iter().find(|n| n.label == "Search" && n.rect.right() < 200.).expect("the search in the sidebar").rect;
+    let row = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Search" && n.rect.right() < 200.)
+        .expect("the search in the sidebar")
+        .rect;
     w.press(row.center());
     w.wait().await;
-    assert!(!w.desk().v.search_history_open, "the recent searches wait for a click");
+    assert!(
+        !w.desk().v.search_history_open,
+        "the recent searches wait for a click"
+    );
     w.save("am-82-search");
     let field = w.desk().v.search_rect.center();
     w.press(field);
     w.wait().await;
-    assert!(w.desk().v.search_history_open, "a click into the field shows them");
+    assert!(
+        w.desk().v.search_history_open,
+        "a click into the field shows them"
+    );
 
     w.go(Route::home()).await;
-    let fold = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == "Playlists" && n.rect.left() < 200.).expect("the title of the playlists").rect.center();
+    let fold = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == "Playlists" && n.rect.left() < 200.)
+            .expect("the title of the playlists")
+            .rect
+            .center()
+    };
     let at = fold(&w);
     w.press(at);
     w.wait().await;
@@ -4375,10 +6631,27 @@ async fn apple_menus() {
     w.desk().extra.appearance = Appearance::Dark;
     w.wait().await;
     // The entries of the sidebar lead to their pages, and the buttons back again.
-    for name in ["New", "Radio", "Recently added", "Artists", "Albums", "Liked Songs", "All playlists", "Home"] {
+    for name in [
+        "New",
+        "Radio",
+        "Recently added",
+        "Artists",
+        "Albums",
+        "Liked Songs",
+        "All playlists",
+        "Home",
+    ] {
         w.click(name);
         w.wait().await;
-        assert!(w.desk().errors.is_empty() && w.host.ctx.access_nodes().iter().all(|n| !n.label.starts_with("Couldn")), "{name} asks Spotify for something");
+        assert!(
+            w.desk().errors.is_empty()
+                && w.host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .all(|n| !n.label.starts_with("Couldn")),
+            "{name} asks Spotify for something"
+        );
     }
     assert_eq!(w.desk().route, Route::home());
     w.click("Back");
@@ -4393,10 +6666,19 @@ async fn apple_menus() {
     w.text("cabin");
     w.wait().await;
     w.save("am-70-find");
-    let rows = w.host.ctx.access_nodes().iter().filter(|n| n.rect.height() == 52. && n.rect.width() > 700.).count();
+    let rows = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| n.rect.height() == 52. && n.rect.width() > 700.)
+        .count();
     assert_eq!(rows, 1, "one song has that name");
     w.go(Route::item("spotify:album:water")).await;
-    assert!(w.desk().v.apple.find.is_empty(), "the next page starts without a filter");
+    assert!(
+        w.desk().v.apple.find.is_empty(),
+        "the next page starts without a filter"
+    );
     w.at(vec2(700., 460.));
     w.wait().await;
     w.save("am-71-hover");
@@ -4429,8 +6711,17 @@ async fn apple_menus() {
     w.press(vec2(seek.left() + seek.width() * 0.5, seek.center().y));
     w.wait().await;
     let a = w.desk().audio.clone();
-    assert!((a.position_ms as f32 / a.duration_ms as f32 - 0.5).abs() < 0.03, "at {} of {}", a.position_ms, a.duration_ms);
-    for (size, open, tag) in [((320, 420), false, "cover"), ((420, 150), false, "line"), ((380, 620), true, "lyrics")] {
+    assert!(
+        (a.position_ms as f32 / a.duration_ms as f32 - 0.5).abs() < 0.03,
+        "at {} of {}",
+        a.position_ms,
+        a.duration_ms
+    );
+    for (size, open, tag) in [
+        ((320, 420), false, "cover"),
+        ((420, 150), false, "line"),
+        ((380, 620), true, "lyrics"),
+    ] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
         w.wait().await;
@@ -4461,12 +6752,26 @@ async fn spotify_sidebar() {
     w.desk().v.pane = Pane::Details;
     w.wait().await;
     w.save("sb-1-song");
-    assert!(w.find("Share").is_none(), "the buttons wait for the pointer");
-    let art = w.node("Show album art").or(w.node("About the artist")).expect("the artist").rect.center();
+    assert!(
+        w.find("Share").is_none(),
+        "the buttons wait for the pointer"
+    );
+    let art = w
+        .node("Show album art")
+        .or(w.node("About the artist"))
+        .expect("the artist")
+        .rect
+        .center();
     w.at(art);
     w.frames(40);
     w.save("sb-2-song-hover");
-    for name in ["Share", "Song options", "Hide Now Playing view", "Open queue", "Show all"] {
+    for name in [
+        "Share",
+        "Song options",
+        "Hide Now Playing view",
+        "Open queue",
+        "Show all",
+    ] {
         assert!(w.find(name).is_some(), "{name} is missing");
     }
     w.events(&[E::Scroll(vec2(0., -2000.))]);
@@ -4479,7 +6784,10 @@ async fn spotify_sidebar() {
     w.wait().await;
     w.save("sb-5-queue");
     let row = w.desk().audio.upcoming[1].track.title.clone();
-    let row = w.find(&row).map(|p| vec2(2100., p.y)).unwrap_or(vec2(2100., 420.));
+    let row = w
+        .find(&row)
+        .map(|p| vec2(2100., p.y))
+        .unwrap_or(vec2(2100., 420.));
     w.at(row);
     w.frames(40);
     w.save("sb-6-queue-hover");
@@ -4490,12 +6798,29 @@ async fn spotify_sidebar() {
     for (song, playing) in [(0, true), (1, false), (1, true), (1, true), (0, true)] {
         let now_playing = Some(w.desk().audio.upcoming[song].track.clone());
         let before = w.desk().audio.clone();
-        w.desk().audio = Arc::new(PlayerState { now_playing, playing, paused: false, ..(*before).clone() });
+        w.desk().audio = Arc::new(PlayerState {
+            now_playing,
+            playing,
+            paused: false,
+            ..(*before).clone()
+        });
         w.desk().remember_played();
         w.desk().audio = before;
     }
-    let titles: Vec<_> = w.desk().extra.played.iter().map(|p| p.title.clone()).collect();
-    let next: Vec<_> = w.desk().audio.upcoming.iter().map(|u| u.track.title.clone()).collect();
+    let titles: Vec<_> = w
+        .desk()
+        .extra
+        .played
+        .iter()
+        .map(|p| p.title.clone())
+        .collect();
+    let next: Vec<_> = w
+        .desk()
+        .audio
+        .upcoming
+        .iter()
+        .map(|u| u.track.title.clone())
+        .collect();
     assert_eq!(titles[..3], [&*next[0], &*next[1], &*next[0]]);
     w.wait().await;
     w.save("sb-7-played-here");
@@ -4511,17 +6836,60 @@ fn sung_page() -> Page {
     let line = |start_ms: u64, words: &str, cues: &[(usize, u64, u64)]| lyrics::LyricLine {
         start_ms,
         words: words.into(),
-        syllables: cues.iter().map(|&(start, from, until)| lyrics::Syllable { start, start_ms: from, end_ms: Some(until) }).collect(),
+        syllables: cues
+            .iter()
+            .map(|&(start, from, until)| lyrics::Syllable {
+                start,
+                start_ms: from,
+                end_ms: Some(until),
+            })
+            .collect(),
         ..Default::default()
     };
     let lines = vec![
-        line(6_000, "Every lamp along the harbour", &[(0, 6_000, 6_300), (6, 6_300, 7_500), (11, 7_600, 7_900), (17, 7_900, 8_050), (21, 8_050, 9_200)]),
-        line(10_000, "春が来た　山に来た", &[(0, 10_000, 10_800), (3, 10_800, 11_000), (6, 11_000, 11_400), (9, 11_400, 12_000), (15, 12_600, 13_200), (18, 13_200, 13_400), (21, 13_400, 13_800), (24, 13_800, 14_600)]),
-        line(15_000, "東京の大きい空を見上げて、もう一度だけ歌いたいと思った夜のこと", &[]),
-        line(21_000, "꽃피는 산골", &[(0, 21_000, 21_600), (10, 21_700, 22_800)]),
+        line(
+            6_000,
+            "Every lamp along the harbour",
+            &[
+                (0, 6_000, 6_300),
+                (6, 6_300, 7_500),
+                (11, 7_600, 7_900),
+                (17, 7_900, 8_050),
+                (21, 8_050, 9_200),
+            ],
+        ),
+        line(
+            10_000,
+            "春が来た　山に来た",
+            &[
+                (0, 10_000, 10_800),
+                (3, 10_800, 11_000),
+                (6, 11_000, 11_400),
+                (9, 11_400, 12_000),
+                (15, 12_600, 13_200),
+                (18, 13_200, 13_400),
+                (21, 13_400, 13_800),
+                (24, 13_800, 14_600),
+            ],
+        ),
+        line(
+            15_000,
+            "東京の大きい空を見上げて、もう一度だけ歌いたいと思った夜のこと",
+            &[],
+        ),
+        line(
+            21_000,
+            "꽃피는 산골",
+            &[(0, 21_000, 21_600), (10, 21_700, 22_800)],
+        ),
         line(32_000, "And start again from two", &[]),
     ];
-    Page::Lyrics(lyrics::Lyrics { sync_type: "SYLLABLE_SYNCED".into(), lines, provider_display_name: Some("Rustify fixtures".into()), ..Default::default() })
+    Page::Lyrics(lyrics::Lyrics {
+        sync_type: "SYLLABLE_SYNCED".into(),
+        lines,
+        provider_display_name: Some("Rustify fixtures".into()),
+        ..Default::default()
+    })
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
@@ -4531,10 +6899,16 @@ async fn lyrics_are_sung() {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.play("water", 1, 0, true).await;
         let uri = w.desk().audio.now_playing.as_ref().unwrap().uri.clone();
-        w.desk().pages.insert(Route::Lyrics(uri.clone()), Arc::new(sung_page()));
+        w.desk()
+            .pages
+            .insert(Route::Lyrics(uri.clone()), Arc::new(sung_page()));
         w.desk().extra.lyric_mode = LyricMode::Fill;
         (w.desk().extra.no_furigana, w.desk().extra.lyric_latin) = (false, false);
-        w.desk().v.pane = if skin == Skin::Spotify { Pane::Lyrics } else { Pane::None };
+        w.desk().v.pane = if skin == Skin::Spotify {
+            Pane::Lyrics
+        } else {
+            Pane::None
+        };
         w.desk().v.expanded = skin == Skin::Glass;
         w.desk().v.stage.mode = 1;
         w.wait().await;
@@ -4546,7 +6920,12 @@ async fn lyrics_are_sung() {
         w.save(&format!("ly-{tag}-0-furigana"));
         w.click("Romanization");
         assert!(w.desk().extra.lyric_latin && !w.desk().extra.no_furigana);
-        for (n, ms) in [2_500, 6_900, 8_600, 10_500, 12_900, 17_600, 22_100, 26_500, 33_000].into_iter().enumerate() {
+        for (n, ms) in [
+            2_500, 6_900, 8_600, 10_500, 12_900, 17_600, 22_100, 26_500, 33_000,
+        ]
+        .into_iter()
+        .enumerate()
+        {
             w.desk().player.seek_ms(ms);
             w.wait().await;
             w.save(&format!("ly-{tag}-{}-{ms}", n + 1));
@@ -4577,7 +6956,11 @@ async fn podcast_order_can_be_chosen() {
         let route = Route::item("spotify:show:pod_city");
         w.go(route.clone()).await;
         let names = |w: &mut Walk| match w.desk().pages.get(&route).map(|p| &**p) {
-            Some(Page::Show(s, _)) => s.episodes.iter().map(|e| e.name.clone()).collect::<Vec<_>>(),
+            Some(Page::Show(s, _)) => s
+                .episodes
+                .iter()
+                .map(|e| e.name.clone())
+                .collect::<Vec<_>>(),
             _ => panic!("no show page"),
         };
         let oldest = names(&mut w);
@@ -4592,8 +6975,14 @@ async fn podcast_order_can_be_chosen() {
         w.wait().await;
         let newest: Vec<_> = oldest.iter().rev().cloned().collect();
         assert_eq!(names(&mut w), newest);
-        assert_eq!(w.desk().extra.show_sort.get(route.uri()), Some(&EpisodeSort::Newest));
-        assert!(w.node("Newest first").is_some(), "{tag}: the chosen order is not shown");
+        assert_eq!(
+            w.desk().extra.show_sort.get(route.uri()),
+            Some(&EpisodeSort::Newest)
+        );
+        assert!(
+            w.node("Newest first").is_some(),
+            "{tag}: the chosen order is not shown"
+        );
         w.save(&format!("podcast-02-{tag}-newest"));
         // A fresh load of the page keeps the chosen order.
         w.go(Route::home()).await;
@@ -4613,7 +7002,12 @@ async fn podcast_order_can_be_chosen() {
 async fn spotify_version_at_every_size() {
     let titles: HashSet<String> = fixture::all_tracks().into_iter().map(|t| t.title).collect();
     // The title bar of macOS leaves no room for a song in the smallest window.
-    for (size, tag, rows) in [(SMALL, "small", !cfg!(target_os = "macos") as usize), ((1000, 640), "medium", 2), (WIDE, "wide", 7), ((2560, 1400), "huge", 14)] {
+    for (size, tag, rows) in [
+        (SMALL, "small", !cfg!(target_os = "macos") as usize),
+        ((1000, 640), "medium", 2),
+        (WIDE, "wide", 7),
+        ((2560, 1400), "huge", 14),
+    ] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
         w.wait().await;
@@ -4621,18 +7015,43 @@ async fn spotify_version_at_every_size() {
         w.go(list("m_late")).await;
         w.save(&format!("sp-31-{tag}-playlist"));
         let seen = w.seen(&titles, f32::MAX);
-        assert!(seen >= rows, "{tag}: {seen} tracks are in view, {rows} have to be");
+        assert!(
+            seen >= rows,
+            "{tag}: {seen} tracks are in view, {rows} have to be"
+        );
         w.at(Vec2::ZERO);
         w.desk().v.pane = Pane::Details;
         w.wait().await;
         w.save(&format!("sp-32-{tag}-now-playing"));
         // The buttons in the head of the page stand next to one another, not on top of each other.
-        let nodes: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.role.clickable()).map(|n| (n.label.clone(), n.rect)).collect();
-        let first = nodes.iter().filter(|n| n.0 == "Shuffle").map(|n| n.1).min_by(|a, b| a.top().total_cmp(&b.top())).expect("a button to shuffle");
-        let line: Vec<_> = nodes.iter().filter(|(_, r)| (first.left()..first.left() + 400.).contains(&r.left()) && (first.top()..first.bottom()).contains(&r.center().y) && r.height() < 60.).collect();
+        let nodes: Vec<_> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.role.clickable())
+            .map(|n| (n.label.clone(), n.rect))
+            .collect();
+        let first = nodes
+            .iter()
+            .filter(|n| n.0 == "Shuffle")
+            .map(|n| n.1)
+            .min_by(|a, b| a.top().total_cmp(&b.top()))
+            .expect("a button to shuffle");
+        let line: Vec<_> = nodes
+            .iter()
+            .filter(|(_, r)| {
+                (first.left()..first.left() + 400.).contains(&r.left())
+                    && (first.top()..first.bottom()).contains(&r.center().y)
+                    && r.height() < 60.
+            })
+            .collect();
         for (n, a) in line.iter().enumerate() {
             for b in &line[n + 1..] {
-                assert!(a.1.right() <= b.1.left() + 1. || b.1.right() <= a.1.left() + 1., "{tag}: {a:?} and {b:?}");
+                assert!(
+                    a.1.right() <= b.1.left() + 1. || b.1.right() <= a.1.left() + 1.,
+                    "{tag}: {a:?} and {b:?}"
+                );
             }
         }
         w.desk().v.pane = Pane::Lyrics;
@@ -4648,7 +7067,19 @@ async fn spotify_version_at_every_size() {
         w.wait().await;
         w.save(&format!("sp-36-{tag}-stage-lyrics"));
         let screen = w.host.ctx.screen;
-        let outside: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.role.clickable() && !screen.expand(1.).contains(n.rect.max) && n.rect.top() < screen.bottom() && n.rect.right() > screen.right() + 1.).map(|n| n.label.clone()).collect();
+        let outside: Vec<_> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| {
+                n.role.clickable()
+                    && !screen.expand(1.).contains(n.rect.max)
+                    && n.rect.top() < screen.bottom()
+                    && n.rect.right() > screen.right() + 1.
+            })
+            .map(|n| n.label.clone())
+            .collect();
         assert!(outside.is_empty(), "{tag}: {outside:?} are cut off");
     }
 }
@@ -4665,8 +7096,14 @@ async fn the_song_closes_to_a_strip() {
     let screen = w.host.ctx.screen;
     let show = "Show Now Playing view";
     let strip = w.node(show).expect("the strip").rect;
-    assert!((strip.width() - sidebar::STRIP).abs() < 0.5 && strip.right() == screen.right(), "{strip:?}");
-    assert!(w.find("Song details").is_none(), "the bar has no button for it");
+    assert!(
+        (strip.width() - sidebar::STRIP).abs() < 0.5 && strip.right() == screen.right(),
+        "{strip:?}"
+    );
+    assert!(
+        w.find("Song details").is_none(),
+        "the bar has no button for it"
+    );
     w.save("np-1-strip");
     w.at(strip.center());
     w.frames(60);
@@ -4681,13 +7118,21 @@ async fn the_song_closes_to_a_strip() {
     w.frames(40);
     w.save("np-4-open");
     assert!(w.find(show).is_none());
-    let edge = w.node("Panel width").expect("an edge to pull").rect.center();
+    let edge = w
+        .node("Panel width")
+        .expect("an edge to pull")
+        .rect
+        .center();
     let usual = w.desk().side_width();
     w.at(edge);
     w.events(&[E::PointerDown]);
     w.at(edge + vec2(60., 0.));
     w.frames(3);
-    assert!((w.desk().side_width() - (usual - 60.)).abs() < 1.5, "it follows the pointer: {}", w.desk().side_width());
+    assert!(
+        (w.desk().side_width() - (usual - 60.)).abs() < 1.5,
+        "it follows the pointer: {}",
+        w.desk().side_width()
+    );
     w.at(edge + vec2(300., 0.));
     w.frames(3);
     w.events(&[E::PointerUp]);
@@ -4707,7 +7152,10 @@ async fn the_song_closes_to_a_strip() {
     w.frames(40);
     w.click("Hide Now Playing view");
     w.frames(1);
-    assert!(w.desk().v.pane == Pane::None && w.find(show).is_some(), "it is gone at once");
+    assert!(
+        w.desk().v.pane == Pane::None && w.find(show).is_some(),
+        "it is gone at once"
+    );
     // Without a song there is nothing to show.
     w.desk().extra.side_width = 0.;
     w.click("More controls");
@@ -4730,7 +7178,10 @@ async fn the_page_keeps_its_width_between_two_panels() {
         let panel = w.node("Panel width").expect("the edge of the panel").rect;
         w.save(&format!("np-9-{width}-between"));
         assert!(!w.desk().v.rail && library.left() >= 279.);
-        assert!((panel.left() - library.right() - shell::PAGE_MIN).abs() < 1.5, "{width}: {library:?} {panel:?}");
+        assert!(
+            (panel.left() - library.right() - shell::PAGE_MIN).abs() < 1.5,
+            "{width}: {library:?} {panel:?}"
+        );
     }
 }
 /// The Spotify bar shows the tempo and key right after the song, and leaves no gap without one.
@@ -4743,30 +7194,64 @@ async fn spotify_bar_tempo() {
         w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
         w.wait().await;
         let song = w.desk().audio.now_playing.clone().expect("a song");
-        let tempo = w.desk().tempo(&song.uri).cloned().expect("the bar asked for the tempo");
+        let tempo = w
+            .desk()
+            .tempo(&song.uri)
+            .cloned()
+            .expect("the bar asked for the tempo");
         let label = format!("{:.0} BPM, {} {}", tempo.bpm, tr("Key"), tempo.key);
         let screen = w.host.ctx.screen;
-        let on_bar = |r: Rect| r.top() >= screen.bottom() - 81. && r.bottom() <= screen.bottom() + 1.;
-        let node = |s: &str| w.host.ctx.access_nodes().iter().rev().find(|n| n.label == s && on_bar(n.rect)).map(|n| n.rect);
+        let on_bar =
+            |r: Rect| r.top() >= screen.bottom() - 81. && r.bottom() <= screen.bottom() + 1.;
+        let node = |s: &str| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .rev()
+                .find(|n| n.label == s && on_bar(n.rect))
+                .map(|n| n.rect)
+        };
         let tempo_a = node(&label);
         if !fits {
-            assert!(tempo_a.is_none(), "{tag}: no room for the tempo: {tempo_a:?}");
-            assert!(node(&song.title).is_some(), "{tag}: the song is still there");
+            assert!(
+                tempo_a.is_none(),
+                "{tag}: no room for the tempo: {tempo_a:?}"
+            );
+            assert!(
+                node(&song.title).is_some(),
+                "{tag}: the song is still there"
+            );
             w.save(&format!("sp-bar-{tag}-narrow"));
             continue;
         }
         let tempo_a = tempo_a.unwrap_or_else(|| panic!("{tag}: the bar shows {label:?}"));
         let title_a = node(&song.title).unwrap_or_else(|| panic!("{tag}: the song title"));
         let seek = node("Seek").unwrap_or_else(|| panic!("{tag}: the seek line"));
-        assert!((tempo_a.left() - title_a.right() - 16.).abs() < 1., "{tag}: tempo follows the text: {title_a:?} {tempo_a:?}");
+        assert!(
+            (tempo_a.left() - title_a.right() - 16.).abs() < 1.,
+            "{tag}: tempo follows the text: {title_a:?} {tempo_a:?}"
+        );
         assert!(on_bar(tempo_a), "{tag}: tempo lies in the bar: {tempo_a:?}");
-        assert!(tempo_a.right() < seek.left(), "{tag}: the timeline stays clear: {tempo_a:?} {seek:?}");
-        let heart = ["Add to Liked Songs", "Remove from Liked Songs"].into_iter().find_map(node);
+        assert!(
+            tempo_a.right() < seek.left(),
+            "{tag}: the timeline stays clear: {tempo_a:?} {seek:?}"
+        );
+        let heart = ["Add to Liked Songs", "Remove from Liked Songs"]
+            .into_iter()
+            .find_map(node);
         if size == NORMAL {
-            let heart = heart.unwrap_or_else(|| panic!("{tag}: the like button fits after the tempo"));
-            assert!((heart.left() - tempo_a.right() - 8.).abs() < 1., "{tag}: {heart:?} follows {tempo_a:?}");
+            let heart =
+                heart.unwrap_or_else(|| panic!("{tag}: the like button fits after the tempo"));
+            assert!(
+                (heart.left() - tempo_a.right() - 8.).abs() < 1.,
+                "{tag}: {heart:?} follows {tempo_a:?}"
+            );
         } else {
-            assert!(heart.is_none(), "{tag}: the like button gives way in a small window");
+            assert!(
+                heart.is_none(),
+                "{tag}: the like button gives way in a small window"
+            );
         }
         w.save(&format!("sp-bar-{tag}"));
     }
@@ -4779,9 +7264,25 @@ async fn spotify_bar_tempo() {
     play_sound(&mut w, "water").await;
     w.wait().await;
     let screen = w.host.ctx.screen;
-    let in_bar = |n: &&Node| n.rect.top() >= screen.bottom() - 81. && n.rect.bottom() <= screen.bottom() + 1.;
-    assert!(w.host.ctx.access_nodes().iter().all(|n| n.label != label || !in_bar(&n)), "a local file has no tempo");
-    assert!(w.host.ctx.access_nodes().iter().any(|n| n.label == song.title && in_bar(&n)), "the local song is still on the bar");
+    let in_bar = |n: &&Node| {
+        n.rect.top() >= screen.bottom() - 81. && n.rect.bottom() <= screen.bottom() + 1.
+    };
+    assert!(
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .all(|n| n.label != label || !in_bar(&n)),
+        "a local file has no tempo"
+    );
+    assert!(
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .any(|n| n.label == song.title && in_bar(&n)),
+        "the local song is still on the bar"
+    );
     w.save("sp-bar-local");
 }
 
@@ -4794,13 +7295,28 @@ fn the_first_start_asks_for_a_version() {
         host.ctx.set_accessibility(true);
         let mut app = Choice(None);
         host.settle(&mut app, 0.5);
-        let image = image::RgbaImage::from_raw(size.0, size.1, host.pixels()).expect("a full frame");
+        let image =
+            image::RgbaImage::from_raw(size.0, size.1, host.pixels()).expect("a full frame");
         let out = PathBuf::from(std::env::var("LAB_OUT").unwrap_or("target/ui-lab/shots".into()));
-        image.save(out.join(format!("sp-00-{tag}-choice.png"))).expect("a writable folder");
-        let named = |role, start: &str| host.ctx.access_nodes().iter().find(|n| n.role == role && n.label.starts_with(start)).map(|n| n.rect);
-        assert!(named(Role::Heading, "How should").is_some() && named(Role::Label, "You can switch").is_some());
+        image
+            .save(out.join(format!("sp-00-{tag}-choice.png")))
+            .expect("a writable folder");
+        let named = |role, start: &str| {
+            host.ctx
+                .access_nodes()
+                .iter()
+                .find(|n| n.role == role && n.label.starts_with(start))
+                .map(|n| n.rect)
+        };
+        assert!(
+            named(Role::Heading, "How should").is_some()
+                && named(Role::Label, "You can switch").is_some()
+        );
         let card = named(Role::Button, "Spotify. Looks").expect("a card");
-        assert!(host.ctx.screen.contains(card.min) && host.ctx.screen.contains(card.max), "{tag}: {card:?}");
+        assert!(
+            host.ctx.screen.contains(card.min) && host.ctx.screen.contains(card.max),
+            "{tag}: {card:?}"
+        );
         for e in [E::PointerMoved(card.center()), E::PointerDown, E::PointerUp] {
             host.step(&mut app, 1. / 60., &[e]);
         }
@@ -4818,7 +7334,14 @@ async fn a_genre_plays_and_opens() {
         let found = Route::Search("jazz".into());
         w.go(found.clone()).await;
         let card = w.node("Jazz").expect("the genre").rect;
-        let button = |w: &Walk, label: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == label && card.contains(n.rect.center())).map(|n| n.rect.center());
+        let button = |w: &Walk, label: &str| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| n.label == label && card.contains(n.rect.center()))
+                .map(|n| n.rect.center())
+        };
         w.at(card.center());
         w.wait().await;
         w.save(&format!("44-{tag}-genre-found"));
@@ -4828,17 +7351,29 @@ async fn a_genre_plays_and_opens() {
         assert_eq!(w.desk().route, found, "{tag}: it stays where it is");
         assert_eq!(w.desk().v.query, "jazz");
         let list = w.desk().audio.context_uri.clone();
-        assert!(w.desk().audio.is_playing() && list.starts_with("spotify:playlist:"), "{tag}: {list}");
+        assert!(
+            w.desk().audio.is_playing() && list.starts_with("spotify:playlist:"),
+            "{tag}: {list}"
+        );
         w.press(button(&w, "Pause").expect("it plays"));
         w.wait().await;
-        assert!(!w.desk().audio.is_playing(), "{tag}: the same button pauses");
+        assert!(
+            !w.desk().audio.is_playing(),
+            "{tag}: the same button pauses"
+        );
         w.press(button(&w, "Play").expect("it is paused"));
         w.wait().await;
-        assert!(w.desk().audio.is_playing() && w.desk().audio.context_uri == list, "{tag}: and goes on");
+        assert!(
+            w.desk().audio.is_playing() && w.desk().audio.context_uri == list,
+            "{tag}: and goes on"
+        );
         w.press(card.min + vec2(40., 40.));
         w.wait().await;
         assert_eq!(w.uri(), "spotify:genre:hills");
-        assert!(w.desk().v.query.is_empty(), "{tag}: opening it is no search");
+        assert!(
+            w.desk().v.query.is_empty(),
+            "{tag}: opening it is no search"
+        );
         w.save(&format!("45-{tag}-genre"));
         w.scroll_to("City pop", 300.).await;
         w.save(&format!("46-{tag}-genre-below"));
@@ -4865,9 +7400,30 @@ async fn covers_rise() {
     let mut w = Walk::playing(NORMAL).await;
     w.go(Route::home()).await;
     let (page, player) = (w.page(), w.desk().v.floating[0].top());
-    let card = |n: &&Node| (n.rect.height() - n.rect.width() - 46.).abs() < 1. && n.rect.left() >= page.left() && n.rect.right() <= page.right() && n.rect.bottom() < player;
-    let b = w.host.ctx.access_nodes().iter().find(card).expect("a card on the page").rect;
-    let play = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == "Play" && b.contains(n.rect.center())).expect("its button").rect.top();
+    let card = |n: &&Node| {
+        (n.rect.height() - n.rect.width() - 46.).abs() < 1.
+            && n.rect.left() >= page.left()
+            && n.rect.right() <= page.right()
+            && n.rect.bottom() < player
+    };
+    let b = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(card)
+        .expect("a card on the page")
+        .rect;
+    let play = |w: &Walk| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == "Play" && b.contains(n.rect.center()))
+            .expect("its button")
+            .rect
+            .top()
+    };
     w.at(Vec2::ZERO);
     w.wait().await;
     let rest = play(&w);
@@ -4878,7 +7434,13 @@ async fn covers_rise() {
     w.save("94-cover-risen");
     assert!((rest - play(&w) - 4.).abs() < 0.1, "{rest} {}", play(&w));
     w.press(b.min + vec2(30., 30.));
-    let from = w.desk().v.cover_morph.as_ref().expect("it opens from the card").from;
+    let from = w
+        .desk()
+        .v
+        .cover_morph
+        .as_ref()
+        .expect("it opens from the card")
+        .from;
     assert!((b.top() - from.top() - 4.).abs() < 0.1, "{b:?} {from:?}");
     // Who wants less movement has none.
     w.go(Route::home()).await;
@@ -4901,7 +7463,10 @@ async fn search_answers_twice() {
     let shelf = w.shelf();
     w.text("ve");
     w.frames(4);
-    assert!(!w.desk().v.search_history_open, "a query replaces the recent searches");
+    assert!(
+        !w.desk().v.search_history_open,
+        "a query replaces the recent searches"
+    );
     assert_eq!(w.uri(), "spotify:playlist:m_rain");
     w.text("ra");
     w.wait().await;
@@ -4909,7 +7474,15 @@ async fn search_answers_twice() {
     assert_eq!(w.shelf(), shelf);
     w.save("41-typed");
     // What is opened from the library ends the search.
-    let p = w.host.ctx.access_nodes().iter().find(|n| n.label == shelf[1] && n.rect.left() < 320.).expect("an entry of the library").rect.center();
+    let p = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == shelf[1] && n.rect.left() < 320.)
+        .expect("an entry of the library")
+        .rect
+        .center();
     w.press(p);
     w.wait().await;
     assert!(w.desk().v.query.is_empty() && !matches!(w.desk().route, Route::Search(_)));
@@ -4923,7 +7496,10 @@ async fn search_answers_twice() {
     w.click("Tracks");
     w.wait().await;
     w.save("42-only-songs");
-    assert!(w.find("Artists").is_some_and(|p| p.x > 320.), "found kinds stay in reach");
+    assert!(
+        w.find("Artists").is_some_and(|p| p.x > 320.),
+        "found kinds stay in reach"
+    );
     w.click("All");
     w.key(Key::Char('k'), true, false);
     w.tap(Key::Escape);
@@ -4940,7 +7516,11 @@ async fn search_answers_twice() {
     w.key(Key::Char('k'), true, false);
     w.text("ода");
     w.wait().await;
-    assert_eq!(w.desk().route, Route::Search("ода".into()), "the field keeps the focus while results change");
+    assert_eq!(
+        w.desk().route,
+        Route::Search("ода".into()),
+        "the field keeps the focus while results change"
+    );
     w.save("43-small-search");
     // Esc returns to the page, and then closes other things again.
     w.tap(Key::Escape);
@@ -4949,7 +7529,10 @@ async fn search_answers_twice() {
     w.tap(Key::Char('q'));
     w.wait().await;
     w.tap(Key::Escape);
-    assert!(w.desk().v.pane == Pane::None, "Esc closes the queue after a search");
+    assert!(
+        w.desk().v.pane == Pane::None,
+        "Esc closes the queue after a search"
+    );
     // The shortcut leaves the big player, which hides the field.
     w.go(Route::Search("vera".into())).await;
     w.desk().expand_player();
@@ -4968,24 +7551,46 @@ async fn the_keyboard_stays_in_an_open_menu() {
     w.frames(1);
     // More artists than fit, all of one name.
     let mut song = fixture::all_tracks()[0].clone();
-    let artist = |n: usize| ArtistRef { uri: format!("spotify:artist:{n}"), name: "Same Name".into(), ..Default::default() };
+    let artist = |n: usize| ArtistRef {
+        uri: format!("spotify:artist:{n}"),
+        name: "Same Name".into(),
+        ..Default::default()
+    };
     song.artists = (0..30).map(artist).collect();
-    song.artists.push(ArtistRef { uri: "spotify:artist:vera".into(), name: "Same Name".into(), ..Default::default() });
-    w.app.0.popup(&mut w.host.ctx, menus::Menu::track(song.clone(), None));
+    song.artists.push(ArtistRef {
+        uri: "spotify:artist:vera".into(),
+        name: "Same Name".into(),
+        ..Default::default()
+    });
+    w.app
+        .0
+        .popup(&mut w.host.ctx, menus::Menu::track(song.clone(), None));
     w.wait().await;
     let mut seen = HashSet::new();
     for _ in 0..40 {
         w.tap(Key::Tab);
         let name = w.on();
-        assert!(!["", "Next", "Previous", "Search"].contains(&name.as_str()), "Tab left the menu for {name:?}");
+        assert!(
+            !["", "Next", "Previous", "Search"].contains(&name.as_str()),
+            "Tab left the menu for {name:?}"
+        );
         seen.insert(name);
     }
-    assert!(seen.contains("Go to artist") && seen.contains("Sleep timer"), "{seen:?}");
+    assert!(
+        seen.contains("Go to artist") && seen.contains("Sleep timer"),
+        "{seen:?}"
+    );
     w.tap(Key::Escape);
     w.wait().await;
-    assert!(w.desk().v.menu.is_none() && w.host.ctx.key_focus() == Some(from), "back to {:?}", w.on());
+    assert!(
+        w.desk().v.menu.is_none() && w.host.ctx.key_focus() == Some(from),
+        "back to {:?}",
+        w.on()
+    );
 
-    w.app.0.popup(&mut w.host.ctx, menus::Menu::track(song, None));
+    w.app
+        .0
+        .popup(&mut w.host.ctx, menus::Menu::track(song, None));
     w.wait().await;
     // The pointer often lies on the menu. It has a say only when it moves.
     let resting = w.find("Play next").expect("a menu");
@@ -5003,25 +7608,47 @@ async fn the_keyboard_stays_in_an_open_menu() {
         w.frames(20);
         assert_eq!(w.on(), "Same Name", "line {n}");
         let id = w.host.ctx.key_focus();
-        let line = w.host.ctx.access_nodes().iter().find(|n| Some(n.id) == id).unwrap().rect;
-        assert!(line.top() > 0. && line.bottom() < w.size.1 as f32, "line {n} is at {line:?}");
+        let line = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| Some(n.id) == id)
+            .unwrap()
+            .rect;
+        assert!(
+            line.top() > 0. && line.bottom() < w.size.1 as f32,
+            "line {n} is at {line:?}"
+        );
     }
     w.save("57-last-artist");
     w.tap(Key::Enter);
     w.wait().await;
-    assert_eq!(w.uri(), "spotify:artist:vera", "the line that was chosen, not the first of that name");
+    assert_eq!(
+        w.uri(),
+        "spotify:artist:vera",
+        "the line that was chosen, not the first of that name"
+    );
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn recent_searches_without_a_mouse() {
     let mut w = Walk::playing(NORMAL).await;
     w.go(list("m_rain")).await;
-    let songs: Vec<_> = fixture::all_tracks()[..12].iter().map(recent_item_from_track).collect();
+    let songs: Vec<_> = fixture::all_tracks()[..12]
+        .iter()
+        .map(recent_item_from_track)
+        .collect();
     w.desk().extra.local_recent = songs;
     w.key(Key::Char('k'), true, false);
     w.wait().await;
     assert!(w.desk().v.search_history_open);
-    let names: Vec<String> = w.desk().history_items().iter().map(|i| i.title.clone()).collect();
+    let names: Vec<String> = w
+        .desk()
+        .history_items()
+        .iter()
+        .map(|i| i.title.clone())
+        .collect();
     for name in &names {
         w.tap(Key::Down);
         w.frames(20);
@@ -5032,7 +7659,10 @@ async fn recent_searches_without_a_mouse() {
         w.tap(Key::Up);
         w.frames(20);
     }
-    assert!(w.desk().v.search_history_open && w.desk().v.searching, "back in the field");
+    assert!(
+        w.desk().v.search_history_open && w.desk().v.searching,
+        "back in the field"
+    );
     // Tab goes the same way, and past the button that removes one.
     w.tap(Key::Tab);
     assert_eq!(w.on(), names[0]);
@@ -5051,7 +7681,11 @@ async fn recent_searches_without_a_mouse() {
     w.tap(Key::Down);
     w.tap(Key::Enter);
     w.wait().await;
-    assert!(!w.desk().v.search_history_open && w.uri() != "spotify:playlist:m_rain", "Enter opens it: {}", w.uri());
+    assert!(
+        !w.desk().v.search_history_open && w.uri() != "spotify:playlist:m_rain",
+        "Enter opens it: {}",
+        w.uri()
+    );
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
@@ -5104,8 +7738,17 @@ async fn pointer_and_menus() {
     w.wait().await;
     assert!(w.desk().v.menu.is_none(), "the menu of a hidden row opened");
     // A playlist in a folder has the menu it has in the column, not the short one of a card.
-    w.go(Route::Library("spotify:user:mira:folder:trips".into())).await;
-    let tile = w.host.ctx.access_nodes().iter().find(|n| n.rect.left() > 320. && n.rect.height() > 150.).expect("a playlist in the folder").rect.center();
+    w.go(Route::Library("spotify:user:mira:folder:trips".into()))
+        .await;
+    let tile = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.rect.left() > 320. && n.rect.height() > 150.)
+        .expect("a playlist in the folder")
+        .rect
+        .center();
     w.right_press(tile);
     assert!(matches!(w.desk().v.menu, Some(menus::Menu::Library(_))));
     // It grows from under the pointer, and flows back there without being in the way.
@@ -5124,7 +7767,14 @@ async fn pointer_and_menus() {
     assert!(w.desk().v.menu.is_none());
     // The three dots in a row and in the head of a page: the menu covers the button it came from.
     w.go(list("m_rain")).await;
-    let dots: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.label == "More options" || n.label == "Song options").map(|n| n.rect).collect();
+    let dots: Vec<_> = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| n.label == "More options" || n.label == "Song options")
+        .map(|n| n.rect)
+        .collect();
     let head = *dots.first().expect("three dots in the head");
     w.press(head.center());
     for n in 0..4 {
@@ -5140,7 +7790,16 @@ async fn pointer_and_menus() {
     // The big player: a press on the cover plays or pauses, and the song has its menu there.
     w.click("Expand player");
     w.wait().await;
-    let art = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Play" || n.label == "Pause").max_by(|a, b| a.rect.height().total_cmp(&b.rect.height())).expect("the cover").rect.center();
+    let art = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| n.label == "Play" || n.label == "Pause")
+        .max_by(|a, b| a.rect.height().total_cmp(&b.rect.height()))
+        .expect("the cover")
+        .rect
+        .center();
     let playing = w.desk().audio.is_playing();
     w.press(art);
     w.wait().await;
@@ -5157,7 +7816,10 @@ async fn pointer_and_menus() {
     w.wait().await;
     w.click("Song options");
     w.wait().await;
-    assert!(matches!(w.desk().v.menu, Some(menus::Menu::Song(..))), "the same menu without a mouse");
+    assert!(
+        matches!(w.desk().v.menu, Some(menus::Menu::Song(..))),
+        "the same menu without a mouse"
+    );
     w.tap(Key::Escape);
     w.wait().await;
     w.tap(Key::Escape);
@@ -5187,7 +7849,10 @@ async fn pointer_and_menus() {
     }
     w.wait().await;
     let (b, bar) = (w.desk().dj.bounds, w.desk().v.floating[0]);
-    assert!(b.top() >= 0. && b.bottom() <= bar.top() && b.left() >= 0. && b.right() <= 1340., "{b:?}");
+    assert!(
+        b.top() >= 0. && b.bottom() <= bar.top() && b.left() >= 0. && b.right() <= 1340.,
+        "{b:?}"
+    );
     w.save("57-dj");
 }
 #[tokio::test(flavor = "multi_thread")]
@@ -5195,7 +7860,10 @@ async fn pointer_and_menus() {
 async fn the_inspector_resizes() {
     let mut w = Walk::playing(NORMAL).await;
     w.go(list("m_rain")).await;
-    assert!(w.find("Panel width").is_none(), "nothing to drag while it is closed");
+    assert!(
+        w.find("Panel width").is_none(),
+        "nothing to drag while it is closed"
+    );
     w.desk().v.pane = Pane::Queue;
     w.wait().await;
     let usual = w.desk().look.side;
@@ -5215,13 +7883,25 @@ async fn the_inspector_resizes() {
     let page = w.page();
     drag(&mut w, -60.);
     w.wait().await;
-    assert!((w.desk().extra.side_width - (usual + 60.)).abs() < 1.5, "it follows the pointer: {}", w.desk().extra.side_width);
-    assert!((page.right() - w.page().right() - 60.).abs() < 1.5, "and the page makes room");
+    assert!(
+        (w.desk().extra.side_width - (usual + 60.)).abs() < 1.5,
+        "it follows the pointer: {}",
+        w.desk().extra.side_width
+    );
+    assert!(
+        (page.right() - w.page().right() - 60.).abs() < 1.5,
+        "and the page makes room"
+    );
     for (dx, width, name) in [(-900., 420., "wide"), (900., 280., "narrow")] {
         drag(&mut w, dx);
         w.wait().await;
         assert_eq!(w.desk().extra.side_width, width, "{name}");
-        for (pane, tag) in [(Pane::Queue, "queue"), (Pane::Lyrics, "lyrics"), (Pane::Details, "details"), (Pane::Connect, "devices")] {
+        for (pane, tag) in [
+            (Pane::Queue, "queue"),
+            (Pane::Lyrics, "lyrics"),
+            (Pane::Details, "details"),
+            (Pane::Connect, "devices"),
+        ] {
             w.desk().v.pane = pane;
             w.wait().await;
             w.save(&format!("65-inspector-{name}-{tag}"));
@@ -5241,7 +7921,11 @@ async fn the_inspector_resizes() {
     drag(&mut w, -900.);
     w.wait().await;
     w.pull(1200.).await;
-    assert!((w.page().width() - 420.).abs() < 1.5, "the page keeps its share: {:?}", w.page());
+    assert!(
+        (w.page().width() - 420.).abs() < 1.5,
+        "the page keeps its share: {:?}",
+        w.page()
+    );
     w.save("66-inspector-and-library");
 }
 #[tokio::test(flavor = "multi_thread")]
@@ -5269,7 +7953,11 @@ async fn a_card_is_dragged_to_the_library() {
             w.save(&format!("67-card-{tag}-{fold}-drag"));
             w.events(&[E::PointerUp]);
             w.wait().await;
-            assert!(!has(&mut w) && w.desk().route == Route::home(), "{tag}: {:?}", w.desk().route);
+            assert!(
+                !has(&mut w) && w.desk().route == Route::home(),
+                "{tag}: {:?}",
+                w.desk().route
+            );
             // The row stays where it was: a drag moves the card and not what it lies in.
             assert_eq!(w.find("Daily Mix 2"), Some(card), "{tag}");
             let shelf = vec2(40., 420.);
@@ -5281,11 +7969,17 @@ async fn a_card_is_dragged_to_the_library() {
             w.frames(6);
             w.save(&format!("67-card-{tag}-{fold}-dropped"));
             // The made-up Spotify refuses it a moment later, and it goes again.
-            assert!(has(&mut w) && w.desk().route == Route::home(), "{tag}: it is in the library");
+            assert!(
+                has(&mut w) && w.desk().route == Route::home(),
+                "{tag}: it is in the library"
+            );
             w.wait().await;
             w.click("Daily Mix 3");
             w.wait().await;
-            assert!(w.desk().route != Route::home(), "{tag}: a click still opens a card");
+            assert!(
+                w.desk().route != Route::home(),
+                "{tag}: a click still opens a card"
+            );
         }
     }
     css::set_skin(Skin::Glass);
@@ -5298,7 +7992,10 @@ async fn apple_sheet_resizes_and_cards_are_dragged() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::item("spotify:artist:juno")).await;
-    assert!(w.find("Panel width").is_none(), "nothing to drag while it is closed");
+    assert!(
+        w.find("Panel width").is_none(),
+        "nothing to drag while it is closed"
+    );
     w.desk().v.pane = Pane::Queue;
     w.wait().await;
     let drag = |w: &mut Walk, dx: f32| {
@@ -5315,12 +8012,28 @@ async fn apple_sheet_resizes_and_cards_are_dragged() {
     w.wait().await;
     w.save("am-98-sheet-edge");
     assert!(w.host.ctx.cursor == rust_glass::context::Cursor::ResizeHorizontal);
-    for (dx, width, name) in [(-60., 336., "some"), (-900., 420., "wide"), (900., 276., "usual")] {
+    for (dx, width, name) in [
+        (-60., 336., "some"),
+        (-900., 420., "wide"),
+        (900., 276., "usual"),
+    ] {
         drag(&mut w, dx);
         w.wait().await;
-        assert!((w.desk().extra.side_width - width).abs() < 1.5, "{name}: {}", w.desk().extra.side_width);
-        assert!((w.desk().v.apple.sheet - (1496. - width)).abs() < 1.5, "{name}");
-        for (route, tag) in [(Route::item("spotify:artist:juno"), "artist"), (list("m_rain"), "list"), (Route::home(), "home"), (apple::Place::Albums.route(), "albums")] {
+        assert!(
+            (w.desk().extra.side_width - width).abs() < 1.5,
+            "{name}: {}",
+            w.desk().extra.side_width
+        );
+        assert!(
+            (w.desk().v.apple.sheet - (1496. - width)).abs() < 1.5,
+            "{name}"
+        );
+        for (route, tag) in [
+            (Route::item("spotify:artist:juno"), "artist"),
+            (list("m_rain"), "list"),
+            (Route::home(), "home"),
+            (apple::Place::Albums.route(), "albums"),
+        ] {
             w.go(route).await;
             w.save(&format!("am-98-sheet-{name}-{tag}"));
         }
@@ -5358,18 +8071,28 @@ async fn apple_sheet_resizes_and_cards_are_dragged() {
         w.save(&format!("am-98-card-{name}"));
         w.events(&[E::PointerUp]);
         w.frames(6);
-        assert!(has(&mut w) == (name == "side") && w.desk().route == Route::home(), "{name}");
+        assert!(
+            has(&mut w) == (name == "side") && w.desk().route == Route::home(),
+            "{name}"
+        );
         w.wait().await;
     }
     w.click("Daily Mix 3");
     w.wait().await;
-    assert!(w.desk().route != Route::home(), "a click still opens a card");
+    assert!(
+        w.desk().route != Route::home(),
+        "a click still opens a card"
+    );
     css::set_skin(Skin::Glass);
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn a_page_under_the_lyrics_does_not_come_back() {
-    for (skin, tag) in [(Skin::Spotify, "sp"), (Skin::Glass, "glass"), (Skin::Apple, "am")] {
+    for (skin, tag) in [
+        (Skin::Spotify, "sp"),
+        (Skin::Glass, "glass"),
+        (Skin::Apple, "am"),
+    ] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         for back in [false, true] {
@@ -5387,13 +8110,20 @@ async fn a_page_under_the_lyrics_does_not_come_back() {
             } else {
                 w.desk().navigate_side(Route::home(), 0)
             }
-            assert!(w.desk().v.prev_route.is_none() && w.desk().v.prev_page.is_none(), "{tag} {back}");
+            assert!(
+                w.desk().v.prev_route.is_none() && w.desk().v.prev_page.is_none(),
+                "{tag} {back}"
+            );
             for n in 1..=6 {
                 w.frames(2);
                 w.save(&format!("71-covered-{tag}-{back}-{n}"));
             }
             w.wait().await;
-            assert!(w.desk().route == Route::home() && !w.desk().v.expanded && w.desk().v.pane != Pane::Lyrics);
+            assert!(
+                w.desk().route == Route::home()
+                    && !w.desk().v.expanded
+                    && w.desk().v.pane != Pane::Lyrics
+            );
         }
         if skin == Skin::Apple {
             continue;
@@ -5417,12 +8147,19 @@ async fn the_library_resizes() {
     w.save("64-library-edge");
     assert!(w.host.ctx.cursor == rust_glass::context::Cursor::ResizeHorizontal);
     w.pull(140.).await;
-    assert_eq!(w.desk().extra.library_width, usual + 140., "it follows the pointer");
+    assert_eq!(
+        w.desk().extra.library_width,
+        usual + 140.,
+        "it follows the pointer"
+    );
     w.save("65-library-wider");
     w.pull(1200.).await;
     assert_eq!(w.page().width(), 420., "and leaves the page its share");
     w.pull(-1200.).await;
-    assert!(w.desk().extra.compact && w.desk().v.rail, "far to the left it folds to covers");
+    assert!(
+        w.desk().extra.compact && w.desk().v.rail,
+        "far to the left it folds to covers"
+    );
     w.pull(60.).await;
     assert!(w.desk().extra.compact, "a nudge is not enough to open it");
     w.pull(160.).await;
@@ -5432,7 +8169,12 @@ async fn the_library_resizes() {
     w.wait().await;
     w.click("Library width");
     w.wait().await;
-    assert!(w.desk().v.rail && ["Search in Library", "Playlists", "Podcasts"].iter().all(|n| w.find(n).is_none()));
+    assert!(
+        w.desk().v.rail
+            && ["Search in Library", "Playlists", "Podcasts"]
+                .iter()
+                .all(|n| w.find(n).is_none())
+    );
     w.at(w.find("Library width").expect("an edge to press"));
     w.wait().await;
     w.save("66-library-folded");
@@ -5444,10 +8186,19 @@ async fn the_library_resizes() {
     w.wait().await;
     let edge = w.node("Library width").expect("an edge").id;
     w.host.ctx.set_focus(Some(edge));
-    for (key, compact, width) in [(Key::Right, false, 300.), (Key::Left, false, 280.), (Key::Left, true, 280.), (Key::Right, false, 280.)] {
+    for (key, compact, width) in [
+        (Key::Right, false, 300.),
+        (Key::Left, false, 280.),
+        (Key::Left, true, 280.),
+        (Key::Right, false, 280.),
+    ] {
         w.tap(key);
         w.frames(2);
-        assert_eq!((w.desk().extra.compact, w.desk().extra.library_width), (compact, width), "{key:?}");
+        assert_eq!(
+            (w.desk().extra.compact, w.desk().extra.library_width),
+            (compact, width),
+            "{key:?}"
+        );
     }
     // With a side panel the page still keeps its share.
     let mut w = Walk::playing((1100, 700)).await;
@@ -5463,12 +8214,17 @@ async fn the_library_resizes() {
     assert!(w.desk().v.rail);
     w.click("Library width");
     w.wait().await;
-    assert!(!w.desk().v.rail && w.find("Profile and settings").is_some() && w.page().width() >= 420.);
+    assert!(
+        !w.desk().v.rail && w.find("Profile and settings").is_some() && w.page().width() >= 420.
+    );
     assert_eq!(w.desk().extra.library_width, 450.);
     w.save("67-small-library");
     w.tap(Key::Char('q'));
     w.wait().await;
-    assert!(w.desk().v.rail && w.find("Library width").is_none(), "the queue takes the room, so there is nothing to drag");
+    assert!(
+        w.desk().v.rail && w.find("Library width").is_none(),
+        "the queue takes the room, so there is nothing to drag"
+    );
     w.tap(Key::Char('q'));
     w.wait().await;
     w.click("Library width");
@@ -5493,7 +8249,17 @@ async fn the_library_sorts_and_searches() {
     let pins = ["Liked Songs", "Your Episodes", "Дорога домой"];
     let lower = |names: &[String]| names.iter().map(|n| n.to_lowercase()).collect::<Vec<_>>();
     let recent = w.shelf();
-    assert_eq!(&recent[..5], [pins[0], pins[1], pins[2], "Long Way Down to Water", "Rain on the window"], "what plays comes first, then what played last");
+    assert_eq!(
+        &recent[..5],
+        [
+            pins[0],
+            pins[1],
+            pins[2],
+            "Long Way Down to Water",
+            "Rain on the window"
+        ],
+        "what plays comes first, then what played last"
+    );
     w.click("Sort and view");
     w.wait().await;
     w.save("68-library-menu");
@@ -5504,12 +8270,24 @@ async fn the_library_sorts_and_searches() {
     assert!(lower(&names[3..]).is_sorted(), "{names:?}");
     w.click("Creator");
     w.wait().await;
-    assert_eq!(&w.shelf()[3..5], ["Kitchen radio", "Новый плейлист"], "your own come first");
+    assert_eq!(
+        &w.shelf()[3..5],
+        ["Kitchen radio", "Новый плейлист"],
+        "your own come first"
+    );
     w.click("Recently added");
     w.wait().await;
     assert_ne!(w.shelf(), recent);
     // The menu stays open, so views can be compared.
-    for (n, view) in ["Compact list", "Compact grid", "Default grid", "Default list"].into_iter().enumerate() {
+    for (n, view) in [
+        "Compact list",
+        "Compact grid",
+        "Default grid",
+        "Default list",
+    ]
+    .into_iter()
+    .enumerate()
+    {
         w.click(view);
         w.wait().await;
         assert_eq!(w.shelf()[..3], pins, "{view}");
@@ -5524,9 +8302,21 @@ async fn the_library_sorts_and_searches() {
     w.desk().extra.library_width = 520.;
     w.wait().await;
     w.save("69-wide-compact-grid");
-    let top = w.host.ctx.access_nodes().iter().find(|n| n.label == pins[0] && n.rect.left() < 320.).expect("the first cover").id;
+    let top = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == pins[0] && n.rect.left() < 320.)
+        .expect("the first cover")
+        .id;
     w.host.ctx.set_focus(Some(top));
-    for (key, at) in [(Key::Right, 1), (Key::Down, 7), (Key::Left, 6), (Key::Up, 0)] {
+    for (key, at) in [
+        (Key::Right, 1),
+        (Key::Down, 7),
+        (Key::Left, 6),
+        (Key::Up, 0),
+    ] {
         w.tap(key);
         w.frames(2);
         assert_eq!(w.desk().v.shelf_row, at, "{key:?}");
@@ -5542,13 +8332,32 @@ async fn the_library_sorts_and_searches() {
     w.wait().await;
     w.text("vera");
     w.wait().await;
-    assert_eq!(w.uri(), "spotify:playlist:m_rain", "it does not search Spotify");
-    assert_eq!(w.shelf(), ["Long Way Down to Water", "Vera Lund"], "names and creators match");
+    assert_eq!(
+        w.uri(),
+        "spotify:playlist:m_rain",
+        "it does not search Spotify"
+    );
+    assert_eq!(
+        w.shelf(),
+        ["Long Way Down to Water", "Vera Lund"],
+        "names and creators match"
+    );
     w.save("69-library-search");
-    let p = w.host.ctx.access_nodes().iter().find(|n| n.label == "Vera Lund" && n.rect.right() < 320.).expect("a match").rect.center();
+    let p = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Vera Lund" && n.rect.right() < 320.)
+        .expect("a match")
+        .rect
+        .center();
     w.press(p);
     w.wait().await;
-    assert_eq!((w.uri().as_str(), w.shelf().len()), ("spotify:artist:vera", 2));
+    assert_eq!(
+        (w.uri().as_str(), w.shelf().len()),
+        ("spotify:artist:vera", 2)
+    );
     // Folded there is no field, so nothing may stay filtered by it.
     w.click("Library width");
     w.wait().await;
@@ -5563,7 +8372,10 @@ async fn the_library_sorts_and_searches() {
     // Playing an entry moves it to the front of Recents.
     w.tap(Key::Escape);
     w.wait().await;
-    assert!(!w.desk().v.library_search && w.shelf() == recent, "Esc shows everything again");
+    assert!(
+        !w.desk().v.library_search && w.shelf() == recent,
+        "Esc shows everything again"
+    );
     w.play("mikro", 0, 1_000, false).await;
     assert_eq!(w.shelf()[3], "Études for Small Rooms");
     // Spotify learns that later, so a load in between must not undo it. A like brings one, for example.
@@ -5572,7 +8384,14 @@ async fn the_library_sorts_and_searches() {
     assert_eq!(w.shelf()[3], "Études for Small Rooms");
     // On its page nothing moves away from under the pointer. The next visit has it in front.
     let tiles = |w: &Walk| {
-        let mut at: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.rect.left() > 330. && n.rect.height() > 150.).map(|n| (n.rect.top() as i32, n.rect.left() as i32, n.label.clone())).collect();
+        let mut at: Vec<_> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.rect.left() > 330. && n.rect.height() > 150.)
+            .map(|n| (n.rect.top() as i32, n.rect.left() as i32, n.label.clone()))
+            .collect();
         at.sort();
         at.into_iter().map(|n| n.2).collect::<Vec<_>>()
     };
@@ -5581,13 +8400,24 @@ async fn the_library_sorts_and_searches() {
     assert_eq!(before[3], "Études for Small Rooms");
     w.save("69-library-page");
     w.play("water", 0, 1_000, false).await;
-    assert_eq!((w.shelf()[3].as_str(), tiles(&w)), ("Long Way Down to Water", before), "the column moves, the page does not");
+    assert_eq!(
+        (w.shelf()[3].as_str(), tiles(&w)),
+        ("Long Way Down to Water", before),
+        "the column moves, the page does not"
+    );
     w.go(list("m_rain")).await;
     w.go(Route::library()).await;
     assert_eq!(tiles(&w)[3], "Long Way Down to Water");
     // What was just saved is the latest of all, before Spotify has answered.
-    let new = LibraryItem { uri: "spotify:album:lime".into(), name: "LOOP 04".into(), kind: LibraryKind::Album, ..Default::default() };
-    w.app.0.change(&mut w.host.ctx, crate::changes::Change::Save(new, true));
+    let new = LibraryItem {
+        uri: "spotify:album:lime".into(),
+        name: "LOOP 04".into(),
+        kind: LibraryKind::Album,
+        ..Default::default()
+    };
+    w.app
+        .0
+        .change(&mut w.host.ctx, crate::changes::Change::Save(new, true));
     w.events(&[]);
     assert_eq!(w.shelf()[3], "LOOP 04");
     w.wait().await;
@@ -5595,7 +8425,13 @@ async fn the_library_sorts_and_searches() {
     w.click("Search in Library");
     w.text("rain");
     w.wait().await;
-    assert_eq!(w.shelf().iter().filter(|n| *n == "Rain on the window").count(), 1);
+    assert_eq!(
+        w.shelf()
+            .iter()
+            .filter(|n| *n == "Rain on the window")
+            .count(),
+        1
+    );
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
@@ -5618,7 +8454,11 @@ async fn zoom_by_keys() {
         w.key(Key::Char('-'), true, false);
     }
     w.frames(2);
-    assert_eq!((w.host.ctx.pixels_per_point, w.desk().v.query.as_str()), (0.7, ""), "and stops at the smallest size");
+    assert_eq!(
+        (w.host.ctx.pixels_per_point, w.desk().v.query.as_str()),
+        (0.7, ""),
+        "and stops at the smallest size"
+    );
     w.tap(Key::Escape);
     w.wait().await;
     w.save("77-zoom-out");
@@ -5643,7 +8483,13 @@ async fn zoom_by_keys() {
 async fn keyboard_alone() {
     let mut w = Walk::playing(NORMAL).await;
     // Past the buttons, the places and the kinds to the list, which is one stop.
-    let names: HashSet<String> = w.desk().library().iter().map(|i| i.name.clone()).filter(|n| n != "Liked Songs").collect();
+    let names: HashSet<String> = w
+        .desk()
+        .library()
+        .iter()
+        .map(|i| i.name.clone())
+        .filter(|n| n != "Liked Songs")
+        .collect();
     let mut stops = 0;
     while !names.contains(&w.on()) {
         w.tap(Key::Tab);
@@ -5674,7 +8520,18 @@ async fn a_song_in_the_history_pauses() {
     w.go(Route::Recents(0)).await;
     w.save("62-recents-playing");
     // The song is there three times. The pointer wakes only the one below it.
-    let song = |w: &Walk, n: usize| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Long Way Down to Water" && n.rect.left() > 320. && n.rect.height() > 50.).nth(n).expect("the song and its album").rect;
+    let song = |w: &Walk, n: usize| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| {
+                n.label == "Long Way Down to Water" && n.rect.left() > 320. && n.rect.height() > 50.
+            })
+            .nth(n)
+            .expect("the song and its album")
+            .rect
+    };
     let last = song(&w, 0);
     w.at(vec2(last.right() - 28., last.center().y));
     w.wait().await;
@@ -5683,10 +8540,17 @@ async fn a_song_in_the_history_pauses() {
     w.press(vec2(last.right() - 28., last.center().y));
     w.wait().await;
     let audio = w.desk().audio.clone();
-    assert!(audio.paused && audio.context_uri == list, "the button says Pause");
+    assert!(
+        audio.paused && audio.context_uri == list,
+        "the button says Pause"
+    );
     w.press(vec2(last.right() - 28., last.center().y));
     w.wait().await;
-    assert!(w.desk().audio.is_playing() && w.desk().audio.context_uri == list && w.desk().audio.position_ms > 70_000);
+    assert!(
+        w.desk().audio.is_playing()
+            && w.desk().audio.context_uri == list
+            && w.desk().audio.position_ms > 70_000
+    );
 }
 /// Fast and out-of-order input. Nothing here waits for motion or loading to finish.
 #[tokio::test(flavor = "multi_thread")]
@@ -5702,7 +8566,11 @@ async fn impatient() {
         }
     }
     w.wait().await;
-    assert_eq!(w.desk().audio.now_playing.as_ref().map(|t| t.uri.as_str()), Some("spotify:track:water6"), "six presses, six songs");
+    assert_eq!(
+        w.desk().audio.now_playing.as_ref().map(|t| t.uri.as_str()),
+        Some("spotify:track:water6"),
+        "six presses, six songs"
+    );
     // Panels, faster than they open.
     for key in ['q', 'l', 'q', 'q', 'l', 'l', 'q'] {
         w.tap(Key::Char(key));
@@ -5712,7 +8580,11 @@ async fn impatient() {
     w.tap(Key::Escape);
     assert!(w.desk().v.pane == Pane::None);
     // Pages, before the previous one has loaded.
-    for r in ["spotify:album:oda", "spotify:artist:teo", "spotify:playlist:m_gym"] {
+    for r in [
+        "spotify:album:oda",
+        "spotify:artist:teo",
+        "spotify:playlist:m_gym",
+    ] {
         w.desk().go(Route::item(r));
         w.frames(1);
     }
@@ -5736,7 +8608,15 @@ async fn impatient() {
     assert!(w.desk().v.cover_morph.is_none(), "the flight ends");
     // An artist is square in the top grid and a circle on the page.
     w.go(Route::home()).await;
-    let tile = w.host.ctx.access_nodes().iter().find(|n| n.label == "Juno Vale" && n.rect.left() > 320.).expect("an artist in the grid").rect.center();
+    let tile = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Juno Vale" && n.rect.left() > 320.)
+        .expect("an artist in the grid")
+        .rect
+        .center();
     w.press(tile);
     w.frames(5);
     w.save("75-artist-flies");
@@ -5749,7 +8629,11 @@ async fn impatient() {
     w.key(Key::Char('a'), true, false);
     w.text("glass");
     w.tap(Key::Enter);
-    assert_eq!(w.desk().route, Route::Search("glass".into()), "at once, not after the pause in typing");
+    assert_eq!(
+        w.desk().route,
+        Route::Search("glass".into()),
+        "at once, not after the pause in typing"
+    );
     w.wait().await;
     assert_eq!(w.desk().route, Route::Search("glass".into()));
     // The big player in and out.
@@ -5784,10 +8668,24 @@ async fn tuner_changes_the_layout_while_it_runs() {
     assert_eq!(w.desk().look, Look::default());
     // The far ends of the sliders still give a usable window.
     w.key(Key::Char('t'), true, true);
-    w.desk().look = Look { side: 240., gap: 28., row: 64., card: 260., radius: 40., ..Default::default() };
+    w.desk().look = Look {
+        side: 240.,
+        gap: 28.,
+        row: 64.,
+        card: 260.,
+        radius: 40.,
+        ..Default::default()
+    };
     w.go(list("m_rain")).await;
     w.save("81-loose");
-    w.desk().look = Look { side: 420., gap: 4., row: 38., card: 120., radius: 8., ..Default::default() };
+    w.desk().look = Look {
+        side: 420.,
+        gap: 4.,
+        row: 38.,
+        card: 120.,
+        radius: 8.,
+        ..Default::default()
+    };
     w.go(Route::home()).await;
     w.save("82-tight");
 }
@@ -5804,7 +8702,10 @@ async fn profile_looks_the_same_at_every_size() {
         // The colored part ends below the picture and above the buttons.
         let (_, art) = w.desk().v.hero_current.clone().expect("a picture");
         let button = w.node("Follow").expect("a button to follow").rect;
-        assert!(button.top() > art.bottom() + 22., "{size:?}: {art:?} {button:?}");
+        assert!(
+            button.top() > art.bottom() + 22.,
+            "{size:?}: {art:?} {button:?}"
+        );
         assert_eq!(art.left(), button.left(), "{size:?}");
         w.at(button.center());
         w.frames(30);
@@ -5816,7 +8717,9 @@ async fn profile_looks_the_same_at_every_size() {
         // Longer words, and a profile that is followed.
         i18n::set(i18n::Language::Russian);
         let route = w.desk().route.clone();
-        let Some(Page::User(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else { panic!("no profile") };
+        let Some(Page::User(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else {
+            panic!("no profile")
+        };
         p.is_following = true;
         p.following = 1;
         w.desk().pages.insert(route, Arc::new(Page::User(p)));
@@ -5835,7 +8738,9 @@ async fn spotify_library_header() {
     w.at(vec2(900., 500.));
     w.wait().await;
     w.save("lib-0-rest");
-    let title = w.find("Collapse Your Library").expect("the name of the library");
+    let title = w
+        .find("Collapse Your Library")
+        .expect("the name of the library");
     w.at(title + vec2(0., 300.));
     for n in 1..=4 {
         w.frames(5);
@@ -5899,7 +8804,11 @@ async fn profile_header_covers_the_page() {
         w.wait().await;
         w.save(&format!("prof-{}-scroll", n + 1));
     }
-    assert!(w.desk().v.page_scroll > 100., "scrolled: {}", w.desk().v.page_scroll);
+    assert!(
+        w.desk().v.page_scroll > 100.,
+        "scrolled: {}",
+        w.desk().v.page_scroll
+    );
 }
 /// The menu of another listener has what Spotify offers there, in that order, and blocking asks first.
 #[tokio::test(flavor = "multi_thread")]
@@ -5909,12 +8818,29 @@ async fn apple_person() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::User("spotify:user:loop".into())).await;
-    w.desk().v.people.insert("loop".into(), Person { hidden: Some(false), blocked: false, known: true });
+    w.desk().v.people.insert(
+        "loop".into(),
+        Person {
+            hidden: Some(false),
+            blocked: false,
+            known: true,
+        },
+    );
     w.wait().await;
     w.click("More options");
     w.wait().await;
     w.save("am-person-menu");
-    menu_order(&w, "a listener", &["Follow", "Hide their activity", "Block", "Report", "Copy link to profile"]);
+    menu_order(
+        &w,
+        "a listener",
+        &[
+            "Follow",
+            "Hide their activity",
+            "Block",
+            "Report",
+            "Copy link to profile",
+        ],
+    );
     w.click("Block");
     w.wait().await;
     w.save("am-person-block");
@@ -5923,10 +8849,27 @@ async fn apple_person() {
     w.wait().await;
     assert!(!w.desk().v.people["loop"].blocked);
     // Known as hidden and blocked.
-    w.desk().v.people.insert("loop".into(), Person { hidden: Some(true), blocked: true, known: true });
+    w.desk().v.people.insert(
+        "loop".into(),
+        Person {
+            hidden: Some(true),
+            blocked: true,
+            known: true,
+        },
+    );
     w.click("More options");
     w.wait().await;
-    menu_order(&w, "a blocked listener", &["Follow", "Show their activity", "Unblock", "Report", "Copy link to profile"]);
+    menu_order(
+        &w,
+        "a blocked listener",
+        &[
+            "Follow",
+            "Show their activity",
+            "Unblock",
+            "Report",
+            "Copy link to profile",
+        ],
+    );
     w.tap(Key::Escape);
     w.wait().await;
     // The search in a menu has the corner of the menu.
@@ -5961,10 +8904,15 @@ async fn two_voices_are_sung_together() {
         provider_display_name: Some("Rustify fixtures".into()),
         ..Default::default()
     };
-    w.desk().pages.insert(Route::Lyrics(uri.clone()), Arc::new(Page::Lyrics(page)));
+    w.desk()
+        .pages
+        .insert(Route::Lyrics(uri.clone()), Arc::new(Page::Lyrics(page)));
     w.desk().extra.lyric_mode = LyricMode::Fill;
     w.desk().v.pane = Pane::Lyrics;
-    for (n, ms) in [6_500, 8_000, 9_500, 11_000, 12_500].into_iter().enumerate() {
+    for (n, ms) in [6_500, 8_000, 9_500, 11_000, 12_500]
+        .into_iter()
+        .enumerate()
+    {
         w.desk().player.seek_ms(ms);
         w.wait().await;
         w.save(&format!("duet-{n}-{ms}"));
@@ -5974,7 +8922,11 @@ async fn two_voices_are_sung_together() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn every_monitor() {
-    for (size, tag) in [((1920, 1080), "full-hd"), ((2560, 1440), "qhd"), ((3840, 2160), "4k")] {
+    for (size, tag) in [
+        ((1920, 1080), "full-hd"),
+        ((2560, 1440), "qhd"),
+        ((3840, 2160), "4k"),
+    ] {
         let mut w = Walk::scaled(size, USUAL * display_scale(size.1 as f32)).await;
         w.play("water", 1, 74_000, true).await;
         w.go(Route::home()).await;
@@ -6002,7 +8954,16 @@ async fn play_sound(w: &mut Walk, album: &str) {
         let noise = seed as f32 / u32::MAX as f32 - 0.5;
         low = low * 0.985 + noise * 0.05;
         let t = n as f64 / rate as f64;
-        let tones: f64 = [(55., 0.2), (110., 0.12), (330., 0.05), (880., 0.03), (2_640., 0.012)].map(|(hz, k)| k * (t * hz * std::f64::consts::TAU).sin()).iter().sum();
+        let tones: f64 = [
+            (55., 0.2),
+            (110., 0.12),
+            (330., 0.05),
+            (880., 0.03),
+            (2_640., 0.012),
+        ]
+        .map(|(hz, k)| k * (t * hz * std::f64::consts::TAU).sin())
+        .iter()
+        .sum();
         wav.extend((((low + noise * 0.03 + tones as f32) * 24_000.) as i16).to_le_bytes());
     }
     std::fs::write(&path, wav).expect("a profile to write to");
@@ -6012,7 +8973,16 @@ async fn play_sound(w: &mut Walk, album: &str) {
     let page = w.desk().pages[&r].clone();
     let mut track = page.playback().expect("a playable page").2[1].clone();
     (track.uri, track.duration_ms) = (uri.into(), len as u64 * 1000 / rate as u64);
-    let file = local_files::LocalFile { uri: uri.into(), path, title: track.title.clone(), artist: String::new(), album: String::new(), duration_ms: track.duration_ms, playable: true, disk: None };
+    let file = local_files::LocalFile {
+        uri: uri.into(),
+        path,
+        title: track.title.clone(),
+        artist: String::new(),
+        album: String::new(),
+        duration_ms: track.duration_ms,
+        playable: true,
+        disk: None,
+    };
     local_files::save_registry(&[file]).expect("a profile to write to");
     w.desk().start("Sound", uri, &[track], 0);
     w.wait().await;
@@ -6027,34 +8997,62 @@ async fn player_bar_columns() {
             background(ctx, self.1, 0x8056fa);
             let small = self.2 < playback::SMALL_BAR;
             let a = rect(8., 8., self.2, if small { 104. } else { 84. });
-            Panel::new("bar", a).padding(0.).show(ctx, |ui| self.0.player_bar(ui, a, small));
+            Panel::new("bar", a)
+                .padding(0.)
+                .show(ctx, |ui| self.0.player_bar(ui, a, small));
         }
     }
-    let Walk { mut host, app: Demo(desk, glow, _), out, .. } = Walk::new((1060, 540)).await;
+    let Walk {
+        mut host,
+        app: Demo(desk, glow, _),
+        out,
+        ..
+    } = Walk::new((1060, 540)).await;
     let mut bar = Bar(desk, glow, 0.);
     for (case, title, second) in [
         ("artists", "8 миля", "VILLIAN"),
-        ("long", "8 миля — a very long title with a featured artist and a remix", "The very long second artist name"),
+        (
+            "long",
+            "8 миля — a very long title with a featured artist and a remix",
+            "The very long second artist name",
+        ),
     ] {
         Arc::make_mut(&mut bar.0.audio).now_playing = Some(Track {
-            uri: "spotify:track:fixture".into(), title: title.into(), explicit: true,
+            uri: "spotify:track:fixture".into(),
+            title: title.into(),
+            explicit: true,
             artist_names: "E madk1d".into(),
-            artists: ["E madk1d", second].into_iter().map(|name| ArtistRef {
-                name: name.into(), uri: format!("spotify:artist:{name}"),
-            }).collect(),
+            artists: ["E madk1d", second]
+                .into_iter()
+                .map(|name| ArtistRef {
+                    name: name.into(),
+                    uri: format!("spotify:artist:{name}"),
+                })
+                .collect(),
             ..Default::default()
         });
         for width in [340, 400, 639, 640, 736, 859, 860, 1040] {
             bar.2 = width as f32;
             host.step(&mut bar, 0.05, &[]);
-            let find = |s: &str| host.ctx.access_nodes().iter().find(|n| n.label == s).map(|n| n.rect);
+            let find = |s: &str| {
+                host.ctx
+                    .access_nodes()
+                    .iter()
+                    .find(|n| n.label == s)
+                    .map(|n| n.rect)
+            };
             let heart = find("Add to Liked Songs");
             if width == 340 {
                 assert!(heart.is_none());
                 continue;
             }
             let heart = heart.expect("heart");
-            assert!(heart.right() < find(if width < 640 { "Previous" } else { "Shuffle" }).unwrap().left());
+            assert!(
+                heart.right()
+                    < find(if width < 640 { "Previous" } else { "Shuffle" })
+                        .unwrap()
+                        .left()
+            );
             for label in [title, "E madk1d", second] {
                 if let Some(column) = find(label) {
                     assert!(column.right() + 7. <= heart.left(), "{width}: {label}");
@@ -6064,8 +9062,10 @@ async fn player_bar_columns() {
                 assert!((heart.left() - find(second).unwrap().right() - 8.).abs() < 1.);
             }
             let image = image::RgbaImage::from_raw(1060, 540, host.pixels()).unwrap();
-            image::imageops::crop_imm(&image, 0, 0, width + 16, 120).to_image()
-                .save(out.join(format!("bar-{case}-{width}.png"))).unwrap();
+            image::imageops::crop_imm(&image, 0, 0, width + 16, 120)
+                .to_image()
+                .save(out.join(format!("bar-{case}-{width}.png")))
+                .unwrap();
         }
     }
 }
@@ -6082,7 +9082,10 @@ async fn equalizer() {
     w.at(rest);
     w.wait().await;
     w.save("90-equalizer-off");
-    assert!(w.desk().v.eq.levels.iter().any(|v| *v > 0.3), "the bars move at volume 0");
+    assert!(
+        w.desk().v.eq.levels.iter().any(|v| *v > 0.3),
+        "the bars move at volume 0"
+    );
     w.click("Equalizer");
     w.click("Flat");
     w.wait().await;
@@ -6105,7 +9108,10 @@ async fn equalizer() {
     assert!(gain > 3., "{gain}");
     // Taken by its point, off its middle, a band stays where it is until the hand moves.
     let mid = a.center().y;
-    let at = vec2(a.center().x + 5., mid - gain * (a.height() - 24. - 12.) * 0.5 / 6. + 7.);
+    let at = vec2(
+        a.center().x + 5.,
+        mid - gain * (a.height() - 24. - 12.) * 0.5 / 6. + 7.,
+    );
     w.at(at);
     w.events(&[E::PointerDown]);
     w.frames(3);
@@ -6114,7 +9120,10 @@ async fn equalizer() {
     w.events(&[E::PointerUp]);
     w.frames(3);
     let moved = w.desk().extra.eq_gains[3];
-    assert!((gain - moved - 1.).abs() < 0.25, "12 points are about one decibel: {gain} {moved}");
+    assert!(
+        (gain - moved - 1.).abs() < 0.25,
+        "12 points are about one decibel: {gain} {moved}"
+    );
     w.wait().await;
     let gain = moved;
     let id = w.node("1000 Hz equalizer").expect("a band").id;
@@ -6132,7 +9141,14 @@ async fn equalizer() {
     // Pro, with the preamp by hand and a name.
     w.click("Pro");
     w.wait().await;
-    for (hz, dy) in [(30, -50.), (95, 24.), (250, -14.), (630, 40.), (4800, -36.), (8000, 60.)] {
+    for (hz, dy) in [
+        (30, -50.),
+        (95, 24.),
+        (250, -14.),
+        (630, 40.),
+        (4800, -36.),
+        (8000, 60.),
+    ] {
         let p = band(&w, hz).center() + vec2(0., dy);
         w.press(p);
         w.frames(2);
@@ -6182,7 +9198,10 @@ async fn equalizer() {
     let before = w.node("Frequency response").and_then(|n| n.value.clone());
     w.tap(Key::Left);
     w.frames(2);
-    assert_ne!(w.node("Frequency response").and_then(|n| n.value.clone()), before);
+    assert_ne!(
+        w.node("Frequency response").and_then(|n| n.value.clone()),
+        before
+    );
     w.save("97-equalizer-response-by-key");
     // Paused, the bars rest.
     w.click("Edit bands");
@@ -6201,7 +9220,8 @@ async fn equalizer_in_small_windows() {
     let mut w = Walk::new(SMALL).await;
     play_sound(&mut w, "harbor").await;
     let extra = &mut w.desk().extra;
-    (extra.eq_enabled, extra.eq_preamp, extra.eq_gains) = (true, Some(-3.5), [4.5, -2.5, 0., 1.5, -6., 6.]);
+    (extra.eq_enabled, extra.eq_preamp, extra.eq_gains) =
+        (true, Some(-3.5), [4.5, -2.5, 0., 1.5, -6., 6.]);
     (extra.eq_preset, extra.eq_effect) = (EQ_CUSTOM, 2);
     w.go(Route::Settings).await;
     w.scroll_to("Equalizer", 60.).await;
@@ -6210,8 +9230,14 @@ async fn equalizer_in_small_windows() {
         let mut w = Walk::new((width, 900)).await;
         play_sound(&mut w, "harbor").await;
         let extra = &mut w.desk().extra;
-        (extra.eq_enabled, extra.eq_pro, extra.eq_preamp, extra.eq_gains) = (true, true, Some(-3.5), [4.5, -2.5, 0., 1.5, -5.5, 6.]);
-        (extra.eq_detail, extra.eq_preset, extra.eq_effect) = ([-1.5, 3.5, -4.5, 2.5, -3.5, 5.5], EQ_CUSTOM, 2);
+        (
+            extra.eq_enabled,
+            extra.eq_pro,
+            extra.eq_preamp,
+            extra.eq_gains,
+        ) = (true, true, Some(-3.5), [4.5, -2.5, 0., 1.5, -5.5, 6.]);
+        (extra.eq_detail, extra.eq_preset, extra.eq_effect) =
+            ([-1.5, 3.5, -4.5, 2.5, -3.5, 5.5], EQ_CUSTOM, 2);
         w.desk().v.pane = Pane::Queue;
         w.go(Route::Settings).await;
         w.scroll_to("Equalizer", 60.).await;
@@ -6231,9 +9257,23 @@ async fn equalizer_in_small_windows() {
         w.desk().player.send(PlayerCommand::SetPaused(true));
         w.wait().await;
         w.desk().extra.no_connect = false;
-        let device = crate::connect::DeviceView { id: "tv".into(), name: "Living room".into(), is_active: true, ..Default::default() };
-        let cluster = crate::connect::ClusterView { active_device_id: "tv".into(), devices: vec![device], ..Default::default() };
-        w.desk().v.connect = crate::connect::ConnectState { enabled: true, connected: true, cluster: Some(cluster), ..Default::default() };
+        let device = crate::connect::DeviceView {
+            id: "tv".into(),
+            name: "Living room".into(),
+            is_active: true,
+            ..Default::default()
+        };
+        let cluster = crate::connect::ClusterView {
+            active_device_id: "tv".into(),
+            devices: vec![device],
+            ..Default::default()
+        };
+        w.desk().v.connect = crate::connect::ConnectState {
+            enabled: true,
+            connected: true,
+            cluster: Some(cluster),
+            ..Default::default()
+        };
         w.wait().await;
         w.save(&format!("9d-equalizer-{tag}-remote"));
         w.click("Play on Rustify to see the spectrum");
@@ -6245,11 +9285,20 @@ async fn equalizer_in_small_windows() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn settings_and_the_title_bar() {
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "flat"), (Skin::Apple, "apple")] {
+    for (skin, tag) in [
+        (Skin::Glass, "glass"),
+        (Skin::Spotify, "flat"),
+        (Skin::Apple, "apple"),
+    ] {
         let mut w = Walk::playing((1496, 939)).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.go(list("m_road")).await;
-        let title = |w: &Walk| w.host.ctx.pressable_at_pointer().is_none_or(|o| o <= Order::Content);
+        let title = |w: &Walk| {
+            w.host
+                .ctx
+                .pressable_at_pointer()
+                .is_none_or(|o| o <= Order::Content)
+        };
         if !chrome::OWN_FRAME {
             // Rows of the page are below the title bar now.
             // Only that of Music begins at the top of the window.
@@ -6260,13 +9309,26 @@ async fn settings_and_the_title_bar() {
             w.wait().await;
             w.at(vec2(760., 24.));
             w.frames(2);
-            assert!(w.desk().v.page_scroll > 100., "{tag}: the wheel does not reach the page from the title bar");
-            assert!(title(&w), "{tag}: something of the page takes the title bar");
+            assert!(
+                w.desk().v.page_scroll > 100.,
+                "{tag}: the wheel does not reach the page from the title bar"
+            );
+            assert!(
+                title(&w),
+                "{tag}: something of the page takes the title bar"
+            );
             let song = w.desk().audio.now_playing.clone().expect("a song").uri;
             w.press(vec2(760., 24.));
             w.press(vec2(760., 24.));
             w.wait().await;
-            assert_eq!((w.desk().audio.now_playing.clone().expect("a song").uri, &w.desk().route), (song, &list("m_road")), "{tag}: a click went through the title bar");
+            assert_eq!(
+                (
+                    w.desk().audio.now_playing.clone().expect("a song").uri,
+                    &w.desk().route
+                ),
+                (song, &list("m_road")),
+                "{tag}: a click went through the title bar"
+            );
             if skin == Skin::Apple {
                 let back = w.find("Back").expect("a way back");
                 assert!(back.y < apple::TOP);
@@ -6285,14 +9347,20 @@ async fn settings_and_the_title_bar() {
             assert!(w.desk().route == Route::Settings);
             continue;
         }
-        assert!(w.desk().v.pane == Pane::None, "{tag}: the lyrics are still over the settings");
+        assert!(
+            w.desk().v.pane == Pane::None,
+            "{tag}: the lyrics are still over the settings"
+        );
         let left: rust_glass::animation::Spring = w.host.ctx.get(Id::new("inspector"));
         assert!(left.value < 0.01, "{tag}: they slide away");
         w.wait().await;
         w.save(&format!("9e-settings-{tag}"));
         w.tap(Key::Char('l'));
         w.wait().await;
-        assert!(w.desk().route == Route::home() && w.desk().v.pane == Pane::Lyrics, "{tag}: the lyrics open over the settings");
+        assert!(
+            w.desk().route == Route::home() && w.desk().v.pane == Pane::Lyrics,
+            "{tag}: the lyrics open over the settings"
+        );
         w.tap(Key::Char('l'));
         w.wait().await;
     }
@@ -6308,25 +9376,69 @@ async fn devices_get_names() {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.desk().extra.device_names.clear();
         w.desk().extra.no_connect = false;
-        let device = |id: &str, name: &str, kind| DeviceView { id: id.into(), name: name.into(), kind, can_play: true, can_transfer: true, can_be_controlled: true, ..Default::default() };
+        let device = |id: &str, name: &str, kind| DeviceView {
+            id: id.into(),
+            name: name.into(),
+            kind,
+            can_play: true,
+            can_transfer: true,
+            can_be_controlled: true,
+            ..Default::default()
+        };
         let devices = vec![
-            DeviceView { is_active: true, ..device("tv", "Living room", DeviceKind::Tv) },
-            DeviceView { is_self: true, ..device("me", "Rustify", DeviceKind::Computer) },
-            device("id", "9f3c51d2e8a94b7c9f3c51d2e8a94b7c9f3c51d2", DeviceKind::Speaker),
-            DeviceView { is_offline: true, ..device("car", "Car", DeviceKind::Automobile) },
+            DeviceView {
+                is_active: true,
+                ..device("tv", "Living room", DeviceKind::Tv)
+            },
+            DeviceView {
+                is_self: true,
+                ..device("me", "Rustify", DeviceKind::Computer)
+            },
+            device(
+                "id",
+                "9f3c51d2e8a94b7c9f3c51d2e8a94b7c9f3c51d2",
+                DeviceKind::Speaker,
+            ),
+            DeviceView {
+                is_offline: true,
+                ..device("car", "Car", DeviceKind::Automobile)
+            },
         ];
-        let cluster = ClusterView { active_device_id: "tv".into(), devices, ..Default::default() };
-        w.desk().v.connect = ConnectState { enabled: true, connected: true, local_id: "me".into(), cluster: Some(cluster), ..Default::default() };
+        let cluster = ClusterView {
+            active_device_id: "tv".into(),
+            devices,
+            ..Default::default()
+        };
+        w.desk().v.connect = ConnectState {
+            enabled: true,
+            connected: true,
+            local_id: "me".into(),
+            cluster: Some(cluster),
+            ..Default::default()
+        };
         w.desk().v.pane = Pane::Connect;
         w.wait().await;
         w.save(&format!("25-names-{tag}"));
         // The keyboard gets to every pencil, and shows it.
-        let line = w.node("9f3c51d2e8a94b7c9f3c51d2e8a94b7c9f3c51d2").unwrap().rect;
+        let line = w
+            .node("9f3c51d2e8a94b7c9f3c51d2e8a94b7c9f3c51d2")
+            .unwrap()
+            .rect;
         let pencil = |w: &Walk, line: Rect| {
-            let all = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Rename");
-            all.map(|n| n.rect.center()).find(|p| p.y > line.top() && p.y < line.bottom()).expect("a pencil")
+            let all = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| n.label == "Rename");
+            all.map(|n| n.rect.center())
+                .find(|p| p.y > line.top() && p.y < line.bottom())
+                .expect("a pencil")
         };
-        let id = w.node("9f3c51d2e8a94b7c9f3c51d2e8a94b7c9f3c51d2").unwrap().id;
+        let id = w
+            .node("9f3c51d2e8a94b7c9f3c51d2e8a94b7c9f3c51d2")
+            .unwrap()
+            .id;
         w.host.ctx.set_focus(Some(id));
         w.tap(Key::Tab);
         w.frames(40);
@@ -6350,7 +9462,10 @@ async fn devices_get_names() {
         w.save(&format!("25-names-{tag}-typed"));
         w.click("Save");
         w.wait().await;
-        assert_eq!(w.desk().extra.device_names.get("id").map(String::as_str), Some("Kitchen"));
+        assert_eq!(
+            w.desk().extra.device_names.get("id").map(String::as_str),
+            Some("Kitchen")
+        );
         assert!(label(&w, "Kitchen") && !label(&w, "Save"));
         w.at(Vec2::ZERO);
         w.wait().await;
@@ -6388,16 +9503,45 @@ async fn devices_play_on_their_own() {
     use crate::connect::{ClusterView, ConnectState, DeviceKind, DeviceView};
     let label = |w: &Walk, s: &str| w.host.ctx.access_nodes().iter().any(|n| n.label == s);
     let (sync, again) = ("Sync with Connect", "Try again");
-    for (skin, size, tag) in [(Skin::Glass, NORMAL, "glass"), (Skin::Spotify, NORMAL, "spotify"), (Skin::Apple, NORMAL, "music"), (Skin::Glass, SMALL, "small")] {
+    for (skin, size, tag) in [
+        (Skin::Glass, NORMAL, "glass"),
+        (Skin::Spotify, NORMAL, "spotify"),
+        (Skin::Apple, NORMAL, "music"),
+        (Skin::Glass, SMALL, "small"),
+    ] {
         let mut w = Walk::new(size).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.play("water", 1, 74_000, false).await;
         w.desk().extra.no_connect = false;
         let me = w.desk().v.connect.local_id.clone();
-        let device = |id: &str, name: &str, kind| DeviceView { id: id.into(), name: name.into(), kind, can_play: true, can_transfer: true, ..Default::default() };
-        let devices = vec![DeviceView { is_self: true, ..device(&me, crate::connect::device_name(), DeviceKind::Computer) }, device("phone", "Phone", DeviceKind::Phone), device("tv", "Living room", DeviceKind::Tv)];
-        let cluster = ClusterView { active_device_id: me.clone(), devices, ..Default::default() };
-        let state = ConnectState { enabled: true, connected: true, local_id: me, cluster: Some(cluster), ..Default::default() };
+        let device = |id: &str, name: &str, kind| DeviceView {
+            id: id.into(),
+            name: name.into(),
+            kind,
+            can_play: true,
+            can_transfer: true,
+            ..Default::default()
+        };
+        let devices = vec![
+            DeviceView {
+                is_self: true,
+                ..device(&me, crate::connect::device_name(), DeviceKind::Computer)
+            },
+            device("phone", "Phone", DeviceKind::Phone),
+            device("tv", "Living room", DeviceKind::Tv),
+        ];
+        let cluster = ClusterView {
+            active_device_id: me.clone(),
+            devices,
+            ..Default::default()
+        };
+        let state = ConnectState {
+            enabled: true,
+            connected: true,
+            local_id: me,
+            cluster: Some(cluster),
+            ..Default::default()
+        };
         w.desk().v.connect = state.clone();
         w.desk().v.pane = Pane::Connect;
         w.wait().await;
@@ -6411,9 +9555,17 @@ async fn devices_play_on_their_own() {
         }
         w.at(Vec2::ZERO);
         w.wait().await;
-        assert!(w.desk().extra.no_connect && !label(&w, "Phone") && !label(&w, "Don't see your device?"));
+        assert!(
+            w.desk().extra.no_connect
+                && !label(&w, "Phone")
+                && !label(&w, "Don't see your device?")
+        );
         assert!(w.desk().audio.is_playing(), "the song here goes on");
-        assert_eq!(w.find(sync), Some(place), "the switch stays under the pointer");
+        assert_eq!(
+            w.find(sync),
+            Some(place),
+            "the switch stays under the pointer"
+        );
         w.save(&format!("27-sync-{tag}-off"));
         // The keyboard turns it on, and the devices are not there at once.
         let id = w.node(sync).unwrap().id;
@@ -6424,7 +9576,12 @@ async fn devices_play_on_their_own() {
         assert!(w.desk().audio.is_playing(), "and still does");
         w.save(&format!("27-sync-{tag}-connecting"));
         w.host.ctx.set_focus(None);
-        w.desk().v.connect = ConnectState { cluster: None, connected: false, status: "Connection timed out".into(), ..state.clone() };
+        w.desk().v.connect = ConnectState {
+            cluster: None,
+            connected: false,
+            status: "Connection timed out".into(),
+            ..state.clone()
+        };
         w.wait().await;
         assert!(label(&w, again));
         w.save(&format!("27-sync-{tag}-failed"));
@@ -6442,7 +9599,11 @@ async fn devices_play_on_their_own() {
         w.desk().v.connect = state;
         w.wait().await;
         assert!(label(&w, "Phone") && !label(&w, again));
-        w.desk().v.outputs = Some(["Speakers (Realtek)", "Headphones"].map(|n| (n.to_string(), n.to_string())).into());
+        w.desk().v.outputs = Some(
+            ["Speakers (Realtek)", "Headphones"]
+                .map(|n| (n.to_string(), n.to_string()))
+                .into(),
+        );
         w.desk().v.pane = Pane::AudioOutput;
         w.wait().await;
         w.click("Headphones");
@@ -6470,7 +9631,14 @@ async fn zoom_in_settings() {
     let mut w = Walk::playing(NORMAL).await;
     w.go(Route::Settings).await;
     w.scroll_to("100%", 420.).await;
-    for (label, expected) in [("120%", 1.2), ("70%", 0.7), ("Spacious zoom", 1.3), ("Dense zoom", 0.7), ("Default zoom", 1.), ("90%", 0.9)] {
+    for (label, expected) in [
+        ("120%", 1.2),
+        ("70%", 0.7),
+        ("Spacious zoom", 1.3),
+        ("Dense zoom", 0.7),
+        ("Default zoom", 1.),
+        ("90%", 0.9),
+    ] {
         w.scroll_to("100%", 300.).await;
         w.click(label);
         w.wait().await;
@@ -6480,10 +9648,24 @@ async fn zoom_in_settings() {
     w.wait().await;
     assert_eq!((scale(&w), w.desk().extra.zoom), (1., 0));
     // One Tab stop, and the arrows move on from there. The focus follows the choice.
-    let stop = |w: &Walk, label: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == label).expect("a stop").id;
+    let stop = |w: &Walk, label: &str| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == label)
+            .expect("a stop")
+            .id
+    };
     let id = stop(&w, "100%");
     w.host.ctx.set_focus(Some(id));
-    for (key, expected) in [(Key::Right, 1.1), (Key::Right, 1.2), (Key::Left, 1.1), (Key::Left, 1.), (Key::Left, 0.9)] {
+    for (key, expected) in [
+        (Key::Right, 1.1),
+        (Key::Right, 1.2),
+        (Key::Left, 1.1),
+        (Key::Left, 1.),
+        (Key::Left, 0.9),
+    ] {
         w.tap(key);
         w.frames(3);
         assert_eq!(scale(&w), expected, "{key:?}");
@@ -6517,11 +9699,20 @@ async fn zoom_in_settings() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn settings_at_every_size() {
     const CLOSE: &str = "Close button should minimize the Rustify window";
-    for (size, tag) in [(SMALL, "small"), (NORMAL, "normal"), (WIDE, "wide"), ((2560, 1400), "huge")] {
+    for (size, tag) in [
+        (SMALL, "small"),
+        (NORMAL, "normal"),
+        (WIDE, "wide"),
+        ((2560, 1400), "huge"),
+    ] {
         let mut w = Walk::playing(size).await;
         w.go(Route::Settings).await;
         w.save(&format!("90-{tag}-settings"));
-        for (pane, zoom, also) in [(Pane::None, 0, ""), (Pane::Queue, 0, "-queue"), (Pane::None, 3, "-130")] {
+        for (pane, zoom, also) in [
+            (Pane::None, 0, ""),
+            (Pane::Queue, 0, "-queue"),
+            (Pane::None, 3, "-130"),
+        ] {
             // The smallest window has no room to zoom in.
             if size == SMALL && zoom > 0 {
                 continue;
@@ -6531,10 +9722,16 @@ async fn settings_at_every_size() {
             w.wait().await;
             w.scroll_to("100%", 260.).await;
             let (a, page) = (w.node("100%").expect("the usual size").rect, w.page());
-            assert!((a.center().x - page.center().x).abs() <= 1., "{tag}{also}: the settings are not in the middle of the page");
+            assert!(
+                (a.center().x - page.center().x).abs() <= 1.,
+                "{tag}{also}: the settings are not in the middle of the page"
+            );
             assert!(a.width() >= 30. && a.height() >= 30.);
             let first = w.node("Dense zoom").expect("a picture").rect;
-            assert!(first.left() >= page.left(), "{tag}{also}: the pictures leave the page");
+            assert!(
+                first.left() >= page.left(),
+                "{tag}{also}: the pictures leave the page"
+            );
             w.save(&format!("91-{tag}{also}-zoom"));
             w.scroll_to(CLOSE, 200.).await;
             w.save(&format!("92-{tag}{also}-window"));
@@ -6574,12 +9771,19 @@ async fn proxy_in_settings() {
         w.text("m.example.com");
         w.wait().await;
         assert_eq!(w.desk().audio.volume, volume, "M is a letter here");
-        for (label, text) in [("Port", "1080"), ("Username", "listener"), ("Password", "secret")] {
+        for (label, text) in [
+            ("Port", "1080"),
+            ("Username", "listener"),
+            ("Password", "secret"),
+        ] {
             w.click(label);
             w.text(text);
             w.wait().await;
         }
-        assert_eq!(w.node("Host").and_then(|n| n.value.clone()).as_deref(), Some("m.example.com"));
+        assert_eq!(
+            w.node("Host").and_then(|n| n.value.clone()).as_deref(),
+            Some("m.example.com")
+        );
         assert!(w.find(APPLY).is_some());
         w.save(&format!("97-{tag}-proxy-filled"));
         // SOCKS4 has no login. What was typed there comes back with SOCKS5.
@@ -6593,7 +9797,10 @@ async fn proxy_in_settings() {
         w.wait().await;
         w.click("SOCKS5");
         w.wait().await;
-        assert_eq!(w.node("Username").and_then(|n| n.value.clone()).as_deref(), Some("listener"));
+        assert_eq!(
+            w.node("Username").and_then(|n| n.value.clone()).as_deref(),
+            Some("listener")
+        );
         assert!(!w.desk().v.reconnect);
     }
 }
@@ -6680,7 +9887,13 @@ async fn playback_shortcuts() {
     let page = w.desk().route.clone();
     w.go(list("m_rain")).await;
     for (key, route) in [(Key::Left, page), (Key::Right, list("m_rain"))] {
-        w.events(&[E::Modifiers(Modifiers { alt: true, ..Default::default() }), E::Key(key)]);
+        w.events(&[
+            E::Modifiers(Modifiers {
+                alt: true,
+                ..Default::default()
+            }),
+            E::Key(key),
+        ]);
         w.events(&[E::Modifiers(Modifiers::default())]);
         w.wait().await;
         assert_eq!(w.desk().route, route, "{key:?}");
@@ -6700,8 +9913,20 @@ async fn icon_of_the_app_in_settings() {
                 w.click(&format!("App icon: {look}"));
                 w.wait().await;
                 assert_eq!((w.desk().extra.icon, chosen()), (icon, icon));
-                let nodes: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.label.starts_with("App icon: ")).map(|n| n.rect).collect();
-                assert!(nodes.len() == 6 && nodes.iter().all(|r| w.host.ctx.screen.contains(r.min) && w.host.ctx.screen.contains(r.max)), "{name} {tag}: {nodes:?}");
+                let nodes: Vec<_> = w
+                    .host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .filter(|n| n.label.starts_with("App icon: "))
+                    .map(|n| n.rect)
+                    .collect();
+                assert!(
+                    nodes.len() == 6
+                        && nodes.iter().all(|r| w.host.ctx.screen.contains(r.min)
+                            && w.host.ctx.screen.contains(r.max)),
+                    "{name} {tag}: {nodes:?}"
+                );
             }
             w.click("App icon: Dark");
             w.wait().await;
@@ -6722,24 +9947,52 @@ async fn icon_of_the_app_in_settings() {
 async fn controls_answer_to_the_pointer() {
     let mut w = Walk::playing(NORMAL).await;
     let shot = |w: &Walk, a: Rect| {
-        let image = image::RgbaImage::from_raw(w.size.0, w.size.1, w.host.pixels()).expect("a full frame");
-        image::imageops::crop_imm(&image, a.left() as u32, a.top() as u32, a.width() as u32, a.height() as u32).to_image()
+        let image =
+            image::RgbaImage::from_raw(w.size.0, w.size.1, w.host.pixels()).expect("a full frame");
+        image::imageops::crop_imm(
+            &image,
+            a.left() as u32,
+            a.top() as u32,
+            a.width() as u32,
+            a.height() as u32,
+        )
+        .to_image()
     };
     for name in ["Volume", "Seek", "Remove from Liked Songs"] {
         let bar = w.app.0.v.floating[0];
-        let a = w.host.ctx.access_nodes().iter().find(|n| n.label == name && bar.contains(n.rect.center())).unwrap_or_else(|| panic!("no {name:?}")).rect;
+        let a = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == name && bar.contains(n.rect.center()))
+            .unwrap_or_else(|| panic!("no {name:?}"))
+            .rect;
         w.at(Vec2::ZERO);
         w.frames(40);
         let still = shot(&w, a);
         w.at(a.center());
         w.frames(40);
         let near = shot(&w, a);
-        let changed = still.pixels().zip(near.pixels()).filter(|(a, b)| a.0.iter().zip(&b.0).any(|(a, b)| a.abs_diff(*b) > 24)).count();
-        assert!(changed > 30, "{name}: only {changed} pixels change under the pointer");
-        w.save(&format!("98-near-{}", name.split(' ').next().unwrap().to_lowercase()));
+        let changed = still
+            .pixels()
+            .zip(near.pixels())
+            .filter(|(a, b)| a.0.iter().zip(&b.0).any(|(a, b)| a.abs_diff(*b) > 24))
+            .count();
+        assert!(
+            changed > 30,
+            "{name}: only {changed} pixels change under the pointer"
+        );
+        w.save(&format!(
+            "98-near-{}",
+            name.split(' ').next().unwrap().to_lowercase()
+        ));
     }
     w.go(Route::Settings).await;
-    for (language, name) in [(i18n::Language::Russian, "Русский"), (i18n::Language::English, "English")] {
+    for (language, name) in [
+        (i18n::Language::Russian, "Русский"),
+        (i18n::Language::English, "English"),
+    ] {
         i18n::set(language);
         w.desk().extra.language = Some(language);
         w.wait().await;
@@ -6749,10 +10002,18 @@ async fn controls_answer_to_the_pointer() {
         w.save(&format!("98-languages-{name}"));
         w.press(button.center());
         w.wait().await;
-        assert_eq!(i18n::current(), language, "a second click in the same place changes nothing");
+        assert_eq!(
+            i18n::current(),
+            language,
+            "a second click in the same place changes nothing"
+        );
     }
-    css::set_theme(css::parse_css_with_stats(include_str!("../../../../themes/true-black.css")).0, false);
-    w.scroll_to("Close button should minimize the Rustify window", 300.).await;
+    css::set_theme(
+        css::parse_css_with_stats(include_str!("../../../../themes/true-black.css")).0,
+        false,
+    );
+    w.scroll_to("Close button should minimize the Rustify window", 300.)
+        .await;
     w.desk().extra.eco = true;
     w.wait().await;
     w.save("98-true-black");
@@ -6764,7 +10025,11 @@ async fn covers_and_debug_info_in_settings() {
     let mut w = Walk::playing(NORMAL).await;
     w.adjust().await;
     w.scroll_to("Library as covers only", 200.).await;
-    for quality in [ArtworkQuality::Low, ArtworkQuality::Highest, ArtworkQuality::Default] {
+    for quality in [
+        ArtworkQuality::Low,
+        ArtworkQuality::Highest,
+        ArtworkQuality::Default,
+    ] {
         w.click(quality.label());
         w.wait().await;
         assert_eq!(w.desk().extra.artwork, quality);
@@ -6777,9 +10042,28 @@ async fn covers_and_debug_info_in_settings() {
     w.click("Copy debug info");
     w.frames(12);
     w.save("96-debug-info");
-    let copied: Vec<_> = w.host.ctx.host_commands.iter().filter_map(|c| if let rust_glass::context::HostCommand::Copy(s) = c { Some(s.clone()) } else { None }).collect();
-    let [text] = &copied[..] else { panic!("copied {} times", copied.len()) };
-    assert!(text.starts_with(&format!("**Rustify** {}", debug_info::build())) && text.contains("- RAM: ") && !text.contains("Mira"), "{text}");
+    let copied: Vec<_> = w
+        .host
+        .ctx
+        .host_commands
+        .iter()
+        .filter_map(|c| {
+            if let rust_glass::context::HostCommand::Copy(s) = c {
+                Some(s.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    let [text] = &copied[..] else {
+        panic!("copied {} times", copied.len())
+    };
+    assert!(
+        text.starts_with(&format!("**Rustify** {}", debug_info::build()))
+            && text.contains("- RAM: ")
+            && !text.contains("Mira"),
+        "{text}"
+    );
 }
 
 /// The search is above every page, the player keeps its buttons in place, and the glass can be
@@ -6788,20 +10072,49 @@ async fn covers_and_debug_info_in_settings() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn glass_layout() {
     const RIGHT: [&str; 4] = ["Spotify DJ", "Lyrics", "Queue", "More controls"];
-    for (size, tag) in [(SMALL, "small"), ((1000, 640), "medium"), (NORMAL, "normal"), (WIDE, "wide")] {
+    for (size, tag) in [
+        (SMALL, "small"),
+        ((1000, 640), "medium"),
+        (NORMAL, "normal"),
+        (WIDE, "wide"),
+    ] {
         let mut w = Walk::playing(size).await;
         w.save(&format!("85-{tag}-home"));
         let places = |w: &Walk| {
             let bar = w.app.0.v.floating[0];
-            RIGHT.map(|name| w.host.ctx.access_nodes().iter().find(|n| n.label == name && bar.contains(n.rect.center())).unwrap_or_else(|| panic!("{tag}: no {name:?}")).rect)
+            RIGHT.map(|name| {
+                w.host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .find(|n| n.label == name && bar.contains(n.rect.center()))
+                    .unwrap_or_else(|| panic!("{tag}: no {name:?}"))
+                    .rect
+            })
         };
         let before = places(&w);
-        assert!(before.is_sorted_by(|a, b| a.right() <= b.left() + 1.), "{tag}: {before:?}");
-        assert!(before.iter().all(|r| w.app.0.v.floating[0].contains(r.center())), "{tag}: {before:?}");
-        for (route, name) in [(Route::home(), "home"), (Route::Recents(0), "recents"), (Route::item("spotify:artist:juno"), "artist"), (Route::Settings, "settings")] {
+        assert!(
+            before.is_sorted_by(|a, b| a.right() <= b.left() + 1.),
+            "{tag}: {before:?}"
+        );
+        assert!(
+            before
+                .iter()
+                .all(|r| w.app.0.v.floating[0].contains(r.center())),
+            "{tag}: {before:?}"
+        );
+        for (route, name) in [
+            (Route::home(), "home"),
+            (Route::Recents(0), "recents"),
+            (Route::item("spotify:artist:juno"), "artist"),
+            (Route::Settings, "settings"),
+        ] {
             w.go(route).await;
             let field = w.desk().v.search_rect;
-            assert!(field.width() > 180. && w.page().contains(field.center()), "{tag} {name}: {field:?}");
+            assert!(
+                field.width() > 180. && w.page().contains(field.center()),
+                "{tag} {name}: {field:?}"
+            );
         }
         w.desk().v.pane = Pane::Queue;
         w.wait().await;
@@ -6812,10 +10125,16 @@ async fn glass_layout() {
         w.wait().await;
         w.save(&format!("85-{tag}-stage"));
         let dj = w.desk().dj.anchor;
-        assert!(dj.right() <= size.0 as f32 && dj.top() < 120., "{tag}: the DJ moves into the big player, {dj:?}");
+        assert!(
+            dj.right() <= size.0 as f32 && dj.top() < 120.,
+            "{tag}: the DJ moves into the big player, {dj:?}"
+        );
         w.desk().v.expanded = false;
         w.wait().await;
-        assert!(w.node("Mini player").is_none() && w.node("Full screen").is_none(), "{tag}: they are in the menu");
+        assert!(
+            w.node("Mini player").is_none() && w.node("Full screen").is_none(),
+            "{tag}: they are in the menu"
+        );
         w.click("More controls");
         w.wait().await;
         w.click("Mini player");
@@ -6823,11 +10142,18 @@ async fn glass_layout() {
     }
 
     let mut w = Walk::playing(NORMAL).await;
-    for (n, name) in ["Home", "Library", "Recents", "Local files", "Themes"].into_iter().enumerate() {
+    for (n, name) in ["Home", "Library", "Recents", "Local files", "Themes"]
+        .into_iter()
+        .enumerate()
+    {
         let p = w.top(name);
         w.press(p);
         w.wait().await;
-        assert_eq!(model::sidebar_index(&w.desk().route), Some([0, 5, 2, 3, 4][n]), "{name}");
+        assert_eq!(
+            model::sidebar_index(&w.desk().route),
+            Some([0, 5, 2, 3, 4][n]),
+            "{name}"
+        );
         w.save(&format!("86-place-{n}"));
     }
     // Liked Songs is the first of the lists, and nowhere else in the column, open or folded.
@@ -6835,8 +10161,18 @@ async fn glass_layout() {
         w.desk().extra.compact = compact;
         w.go(Route::home()).await;
         let edge = w.desk().v.library_edge.right();
-        let all: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Liked Songs" && n.rect.right() <= edge).map(|n| n.rect).collect();
-        assert!(all.len() == 1 && all[0].top() > w.top("Library").y, "{tag}: {all:?}");
+        let all: Vec<_> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "Liked Songs" && n.rect.right() <= edge)
+            .map(|n| n.rect)
+            .collect();
+        assert!(
+            all.len() == 1 && all[0].top() > w.top("Library").y,
+            "{tag}: {all:?}"
+        );
         w.press(all[0].center());
         w.wait().await;
         assert_eq!(w.desk().route, Route::item(LIKED), "{tag}");
@@ -6845,11 +10181,22 @@ async fn glass_layout() {
     w.desk().extra.compact = false;
     w.wait().await;
     let p = w.top("Search");
-    let p = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Search" && n.rect.left() < 300.).map(|n| n.rect.center()).next().unwrap_or(p);
+    let p = w
+        .host
+        .ctx
+        .access_nodes()
+        .iter()
+        .filter(|n| n.label == "Search" && n.rect.left() < 300.)
+        .map(|n| n.rect.center())
+        .next()
+        .unwrap_or(p);
     w.press(p);
     w.wait().await;
     let v = &w.desk().v;
-    assert!(!v.searching && !v.search_history_open, "it shows what there is to browse, and the field waits for a press");
+    assert!(
+        !v.searching && !v.search_history_open,
+        "it shows what there is to browse, and the field waits for a press"
+    );
     assert_eq!(w.desk().route, Route::Search(String::new()));
     w.save("86-place-search");
 
@@ -6881,7 +10228,11 @@ async fn glass_layout() {
     w.save("87-glass-reset");
     w.click("Reset theme settings");
     w.wait().await;
-    assert!(w.host.ctx.theme == usual && w.desk().look.radius == usual_radius && w.find("Reset theme settings").is_none());
+    assert!(
+        w.host.ctx.theme == usual
+            && w.desk().look.radius == usual_radius
+            && w.find("Reset theme settings").is_none()
+    );
     // The search finds all of it, and one part alone.
     w.go(Route::Settings).await;
     assert!(w.find("Blur").is_none(), "only the search has it here");
@@ -6914,7 +10265,14 @@ async fn glass_layout() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn pages_change_without_a_flash() {
     for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "sp")] {
-        for (name, loaded) in [("Recents", true), ("Recents", false), ("Local files", true), ("Daily Mix 2", false), ("Daily Mix 2", true), ("Show all", true)] {
+        for (name, loaded) in [
+            ("Recents", true),
+            ("Recents", false),
+            ("Local files", true),
+            ("Daily Mix 2", false),
+            ("Daily Mix 2", true),
+            ("Show all", true),
+        ] {
             let mut w = Walk::playing(NORMAL).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
             w.wait().await;
@@ -6932,7 +10290,10 @@ async fn pages_change_without_a_flash() {
                 w.wait().await;
             }
             let left = w.desk().v.library_edge.right() + 30.;
-            let body = Rect { min: vec2(left, 130.), max: vec2(NORMAL.0 as f32 - 60., NORMAL.1 as f32 - 120.) };
+            let body = Rect {
+                min: vec2(left, 130.),
+                max: vec2(NORMAL.0 as f32 - 60., NORMAL.1 as f32 - 120.),
+            };
             let light = |w: &Walk| {
                 let (pixels, wide) = (w.host.pixels(), w.size.0 as usize);
                 let (mut sum, mut n) = (0u64, 0u64);
@@ -6955,7 +10316,11 @@ async fn pages_change_without_a_flash() {
                 w.host.step(&mut w.app, 1. / 120., &[]);
                 seen.push(light(&w));
                 if n < 24 && n % 3 == 0 {
-                    w.save(&format!("98-{tag}-{}-{loaded}-{:02}", name.replace(' ', "-"), n));
+                    w.save(&format!(
+                        "98-{tag}-{}-{loaded}-{:02}",
+                        name.replace(' ', "-"),
+                        n
+                    ));
                 }
                 tokio::time::sleep(Duration::from_millis(2)).await;
             }
@@ -6965,8 +10330,14 @@ async fn pages_change_without_a_flash() {
             let step = seen.windows(2).map(|s| s[1] - s[0]).fold(0., f32::max);
             println!("{tag} {name} {loaded}: {first:.1} -> {last:.1}, {least:.1}..{most:.1}, step {step:.1}");
             // The cover that flies and the colors of the next page add a little light of their own.
-            assert!(most < first.max(last) + 12., "{tag} {name} {loaded}: a flash: {seen:.1?}");
-            assert!(loaded || step < (last - least) * 0.4 + 0.6, "{tag} {name} {loaded}: it pops in: {seen:.1?}");
+            assert!(
+                most < first.max(last) + 12.,
+                "{tag} {name} {loaded}: a flash: {seen:.1?}"
+            );
+            assert!(
+                loaded || step < (last - least) * 0.4 + 0.6,
+                "{tag} {name} {loaded}: it pops in: {seen:.1?}"
+            );
         }
     }
 }
@@ -6976,8 +10347,22 @@ async fn pages_change_without_a_flash() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn menus_read_without_blur() {
     use crate::glass::GlassStyle;
-    let bare = GlassStyle { blur: Some(0), ..Default::default() };
-    for (style, tag) in [(GlassStyle::default(), "usual"), (GlassStyle::PRESETS[0].1, "clear"), (bare, "bare"), (GlassStyle { clear: Some(100), ..bare }, "bare-clear")] {
+    let bare = GlassStyle {
+        blur: Some(0),
+        ..Default::default()
+    };
+    for (style, tag) in [
+        (GlassStyle::default(), "usual"),
+        (GlassStyle::PRESETS[0].1, "clear"),
+        (bare, "bare"),
+        (
+            GlassStyle {
+                clear: Some(100),
+                ..bare
+            },
+            "bare-clear",
+        ),
+    ] {
         let mut w = Walk::playing(NORMAL).await;
         *w.desk().extra.glass_mut() = style;
         w.go(list("m_road")).await;
@@ -6985,10 +10370,19 @@ async fn menus_read_without_blur() {
         w.wait().await;
         w.save(&format!("99-{tag}-menu"));
         // The names of the songs below lie under the empty ends of these lines.
-        let lines = w.node("Move up").expect("the menu of a song").rect.union(w.node("Move down").expect("its end").rect);
+        let lines = w
+            .node("Move up")
+            .expect("the menu of a song")
+            .rect
+            .union(w.node("Move down").expect("its end").rect);
         let (pixels, wide) = (w.host.pixels(), w.size.0 as usize);
-        let inside = (lines.top() as usize..lines.bottom() as usize).flat_map(|y| (lines.left() as usize + 145..lines.right() as usize - 40).map(move |x| (x, y)));
-        let light = inside.map(|(x, y)| pixels[(y * wide + x) * 4 + 1]).max().unwrap();
+        let inside = (lines.top() as usize..lines.bottom() as usize).flat_map(|y| {
+            (lines.left() as usize + 145..lines.right() as usize - 40).map(move |x| (x, y))
+        });
+        let light = inside
+            .map(|(x, y)| pixels[(y * wide + x) * 4 + 1])
+            .max()
+            .unwrap();
         println!("{tag}: {light}");
         assert!(light < 100, "{tag}: {light}");
         w.tap(Key::Escape);
@@ -7019,10 +10413,23 @@ async fn both_versions_have_one_size() {
         w.wait().await;
         w.save(&format!("89-size-{tag}"));
         let nodes = w.host.ctx.access_nodes();
-        let of = |name: &str| nodes.iter().find(|n| n.label == name && n.rect.left() > 330.).unwrap_or_else(|| panic!("{tag}: no {name:?}")).rect;
+        let of = |name: &str| {
+            nodes
+                .iter()
+                .find(|n| n.label == name && n.rect.left() > 330.)
+                .unwrap_or_else(|| panic!("{tag}: no {name:?}"))
+                .rect
+        };
         sizes.push((of("Daily Mix 2").width(), of("Juno Vale").height()));
-        let (seek, volume, lyrics) = (w.node("Seek").unwrap().rect, w.node("Volume").expect("the volume").rect, w.node("Lyrics").unwrap().rect);
-        assert!(volume.width() > 40. && lyrics.left() > seek.right(), "{tag}: {seek:?} {volume:?} {lyrics:?}");
+        let (seek, volume, lyrics) = (
+            w.node("Seek").unwrap().rect,
+            w.node("Volume").expect("the volume").rect,
+            w.node("Lyrics").unwrap().rect,
+        );
+        assert!(
+            volume.width() > 40. && lyrics.left() > seek.right(),
+            "{tag}: {seek:?} {volume:?} {lyrics:?}"
+        );
         for n in 0..3 {
             w.at(vec2(700., 400.));
             w.events(&[E::Scroll(vec2(0., -70.))]);
@@ -7044,7 +10451,11 @@ async fn covers_and_lyrics_move_to_their_places() {
         w.wait().await;
         let all = |w: &Walk, name: &str| {
             let nodes = w.host.ctx.access_nodes();
-            nodes.iter().filter(|n| n.label == name && n.rect.left() > 330. && n.rect.width() > 100.).map(|n| n.rect).collect::<Vec<_>>()
+            nodes
+                .iter()
+                .filter(|n| n.label == name && n.rect.left() > 330. && n.rect.width() > 100.)
+                .map(|n| n.rect)
+                .collect::<Vec<_>>()
         };
         let shelf = all(&w, "Daily Mix 1")[0];
         let p = w.top("Show all");
@@ -7057,7 +10468,10 @@ async fn covers_and_lyrics_move_to_their_places() {
         w.wait().await;
         w.save(&format!("90-all-{tag}-9"));
         let grid = all(&w, "Daily Mix 1")[0];
-        assert!(grid.top() < shelf.top() && w.desk().v.flight.is_none(), "{tag}: {shelf:?} {grid:?}");
+        assert!(
+            grid.top() < shelf.top() && w.desk().v.flight.is_none(),
+            "{tag}: {shelf:?} {grid:?}"
+        );
         w.desk().history_back();
         for n in 0..5 {
             w.save(&format!("91-back-{tag}-{n}"));
@@ -7065,10 +10479,21 @@ async fn covers_and_lyrics_move_to_their_places() {
         }
         w.wait().await;
         w.save(&format!("91-back-{tag}-9"));
-        assert_eq!(all(&w, "Daily Mix 1"), [shelf], "{tag}: the shelf is as it was");
+        assert_eq!(
+            all(&w, "Daily Mix 1"),
+            [shelf],
+            "{tag}: the shelf is as it was"
+        );
         w.desk().history_forward();
         w.frames(4);
-        assert!(w.desk().v.flight.as_ref().is_some_and(|f| !f.back && !f.shelf.tiles.is_empty()), "{tag}");
+        assert!(
+            w.desk()
+                .v
+                .flight
+                .as_ref()
+                .is_some_and(|f| !f.back && !f.shelf.tiles.is_empty()),
+            "{tag}"
+        );
         w.wait().await;
         assert_eq!(all(&w, "Daily Mix 1"), [grid], "{tag}");
     }
@@ -7083,7 +10508,15 @@ async fn covers_and_lyrics_move_to_their_places() {
         for (way, from) in [("in", 0), ("out", 1)] {
             assert_eq!(w.desk().v.stage.mode, from);
             // The one in the big player, not the tab of the panel.
-            let p = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Lyrics").map(|n| n.rect.center()).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+            let p = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| n.label == "Lyrics")
+                .map(|n| n.rect.center())
+                .max_by(|a, b| a.y.total_cmp(&b.y))
+                .unwrap();
             w.press(p);
             w.at(Vec2::ZERO);
             for n in 0..6 {
@@ -7108,18 +10541,29 @@ async fn keys_of_the_listener() {
     w.click("Queue, Q");
     w.wait().await;
     w.save("93-keys-waiting");
-    w.events(&[E::Modifiers(Modifiers { alt: true, shift: true, ..Default::default() })]);
+    w.events(&[E::Modifiers(Modifiers {
+        alt: true,
+        shift: true,
+        ..Default::default()
+    })]);
     w.save("93-keys-held");
     w.events(&[E::Modifiers(Modifiers::default())]);
     w.tap(Key::Char('m'));
     w.wait().await;
     w.save("93-keys-taken");
-    assert_eq!((w.desk().audio.volume, w.desk().v.pane), (muted, Pane::None), "only the keys change");
+    assert_eq!(
+        (w.desk().audio.volume, w.desk().v.pane),
+        (muted, Pane::None),
+        "only the keys change"
+    );
     assert!(w.node("Queue, M").is_some() && w.node("Mute, No keys").is_some());
     w.tap(Key::Char('q'));
     assert_eq!(w.desk().v.pane, Pane::None);
     w.tap(Key::Char('m'));
-    assert_eq!((w.desk().audio.volume, w.desk().v.pane), (muted, Pane::Queue));
+    assert_eq!(
+        (w.desk().audio.volume, w.desk().v.pane),
+        (muted, Pane::Queue)
+    );
     w.desk().v.pane = Pane::None;
     w.wait().await;
     // Esc keeps the keys and closes nothing, a press elsewhere ends the wait too.
@@ -7127,7 +10571,9 @@ async fn keys_of_the_listener() {
     w.frames(2);
     w.tap(Key::Escape);
     w.frames(2);
-    assert!(w.desk().v.recording.is_none() && w.desk().route == route && w.node("Lyrics, L").is_some());
+    assert!(
+        w.desk().v.recording.is_none() && w.desk().route == route && w.node("Lyrics, L").is_some()
+    );
     w.click("Lyrics, L");
     w.press(vec2(w.page().left() + 2., 300.));
     w.tap(Key::Char('j'));
@@ -7140,12 +10586,17 @@ async fn keys_of_the_listener() {
     w.scroll_to("Default keys", 600.).await;
     w.click("Default keys");
     w.wait().await;
-    assert!(w.node("Default keys").is_none() && w.node("Mute, M").is_some() && w.node("Lyrics, L").is_some());
+    assert!(
+        w.node("Default keys").is_none()
+            && w.node("Mute, M").is_some()
+            && w.node("Lyrics, L").is_some()
+    );
     for size in [SMALL, WIDE] {
         let mut w = Walk::playing(size).await;
         crate::i18n::set(crate::i18n::Language::German);
         w.go(Route::Settings).await;
-        w.scroll_to(&format!("{}, {}", tr("Play or pause"), tr("Space")), 200.).await;
+        w.scroll_to(&format!("{}, {}", tr("Play or pause"), tr("Space")), 200.)
+            .await;
         w.save(&format!("93-keys-{}", size.0));
         crate::i18n::set(crate::i18n::Language::English);
     }
@@ -7169,23 +10620,55 @@ async fn keys_for_other_windows() {
 
     w.click("Mute, No keys");
     w.frames(2);
-    assert!(w.desk().hotkeys.is_none(), "the old keys come here while new ones are pressed");
+    assert!(
+        w.desk().hotkeys.is_none(),
+        "the old keys come here while new ones are pressed"
+    );
     w.tap(Key::Char('m'));
     w.frames(3);
     w.save("94-other-more");
-    assert!(w.desk().v.recording.is_some(), "a letter alone is for typing");
-    w.events(&[E::Modifiers(Modifiers { ctrl: true, command: true, shift: true, ..Default::default() }), E::Place('1'), E::Key(Key::Char('!'))]);
+    assert!(
+        w.desk().v.recording.is_some(),
+        "a letter alone is for typing"
+    );
+    w.events(&[
+        E::Modifiers(Modifiers {
+            ctrl: true,
+            command: true,
+            shift: true,
+            ..Default::default()
+        }),
+        E::Place('1'),
+        E::Key(Key::Char('!')),
+    ]);
     w.events(&[E::Modifiers(Modifiers::default())]);
     w.wait().await;
-    assert!(w.node("Mute, Ctrl+Shift+1").is_some() && w.desk().v.recording.is_none() && w.desk().hotkeys.is_some());
+    assert!(
+        w.node("Mute, Ctrl+Shift+1").is_some()
+            && w.desk().v.recording.is_none()
+            && w.desk().hotkeys.is_some()
+    );
     // The same keys in the window would not get there any more, so they are given up.
-    let count = |w: &Walk, s: &str| w.host.ctx.access_nodes().iter().filter(|n| n.label == s).count();
+    let count = |w: &Walk, s: &str| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == s)
+            .count()
+    };
     assert_eq!(count(&w, "Next track, Ctrl+→"), 1);
     w.click("Next track, Ctrl+Alt+Shift+→");
     w.key(Key::Right, true, false);
     w.wait().await;
     w.save("94-other-changed");
-    assert_eq!((count(&w, "Next track, Ctrl+→"), count(&w, "Next track, No keys")), (1, 1));
+    assert_eq!(
+        (
+            count(&w, "Next track, Ctrl+→"),
+            count(&w, "Next track, No keys")
+        ),
+        (1, 1)
+    );
     // Both lists go back to what they were.
     for left in [1, 0] {
         w.scroll_to("Default keys", 500.).await;
@@ -7195,10 +10678,18 @@ async fn keys_for_other_windows() {
     }
     assert!(w.node("Mute, No keys").is_some() && count(&w, "Next track, Ctrl+→") == 1);
 
-    let bound = vec![(Action::GlobalPlay, "Ctrl+Alt+Shift+Space".to_owned()), (Action::GlobalMute, "Meta+M".to_owned())];
+    let bound = vec![
+        (Action::GlobalPlay, "Ctrl+Alt+Shift+Space".to_owned()),
+        (Action::GlobalMute, "Meta+M".to_owned()),
+    ];
     let lines = |w: &Walk| w.node("Mute, No keys").is_some() || w.node("Mute, Meta+M").is_some();
     for (n, (status, shown)) in [
-        (Status::Ready { taken: vec![Action::GlobalPlay, Action::GlobalNext] }, true),
+        (
+            Status::Ready {
+                taken: vec![Action::GlobalPlay, Action::GlobalNext],
+            },
+            true,
+        ),
         (Status::Desktop(bound), true),
         (Status::Waiting, false),
         (Status::Refused, false),
@@ -7216,7 +10707,10 @@ async fn keys_for_other_windows() {
             assert!(w.node("Next track, No keys").is_some());
             w.click("Mute, Meta+M");
             w.wait().await;
-            assert!(w.desk().v.recording.is_none(), "they are changed at the desktop");
+            assert!(
+                w.desk().v.recording.is_none(),
+                "they are changed at the desktop"
+            );
         }
     }
     w.desk().hotkeys = Some(Hotkeys::fake(Status::Ready { taken: vec![] }));
@@ -7225,7 +10719,9 @@ async fn keys_for_other_windows() {
         w.wait().await;
         w.save(&format!("94-other-search-{n}"));
         assert!(w.node("Mute, No keys").is_some());
-        let switch = w.node("Shortcuts in other windows").is_some_and(|n| n.role == Role::Switch);
+        let switch = w
+            .node("Shortcuts in other windows")
+            .is_some_and(|n| n.role == Role::Switch);
         assert_eq!((w.node("Mute, M").is_some(), switch), (n == 0, n == 1));
     }
     for (n, size) in [SMALL, WIDE].into_iter().enumerate() {
@@ -7237,7 +10733,9 @@ async fn keys_for_other_windows() {
         w.desk().extra.hotkeys = true;
         w.go(Route::Settings).await;
         w.scroll_to(tr("Shortcuts in other windows"), 200.).await;
-        w.desk().hotkeys = Some(Hotkeys::fake(Status::Ready { taken: vec![Action::GlobalLouder] }));
+        w.desk().hotkeys = Some(Hotkeys::fake(Status::Ready {
+            taken: vec![Action::GlobalLouder],
+        }));
         w.wait().await;
         w.save(&format!("94-other-{}", size.0));
         crate::i18n::set(crate::i18n::Language::English);
@@ -7250,9 +10748,21 @@ async fn keys_for_other_windows() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn what_the_keyboard_and_screen_readers_find() {
     let mut w = Walk::new(NORMAL).await;
-    let titles = |w: &Walk| -> Vec<String> { w.host.ctx.access_nodes().iter().filter(|n| n.role == Role::Heading).map(|n| n.label.clone()).collect() };
+    let titles = |w: &Walk| -> Vec<String> {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.role == Role::Heading)
+            .map(|n| n.label.clone())
+            .collect()
+    };
     w.go(Route::Settings).await;
-    assert!(titles(&w).iter().any(|t| t == "Settings") && titles(&w).iter().any(|t| t == "Playback"), "{:?}", titles(&w));
+    assert!(
+        titles(&w).iter().any(|t| t == "Settings") && titles(&w).iter().any(|t| t == "Playback"),
+        "{:?}",
+        titles(&w)
+    );
     const OTHER: &str = "Close button should minimize the Rustify window";
     assert!(w.host.ctx.access_nodes().iter().any(|n| n.label == OTHER));
     for query in ["zoom", "proxy", "language", "nothing like this"] {
@@ -7260,27 +10770,49 @@ async fn what_the_keyboard_and_screen_readers_find() {
         w.wait().await;
         w.save(&format!("99-search-{}", query.split(' ').next().unwrap()));
         let nodes = w.host.ctx.access_nodes();
-        let away: Vec<_> = nodes.iter().filter(|n| n.rect.left() < -1000. && n.focusable).map(|n| &n.label).collect();
+        let away: Vec<_> = nodes
+            .iter()
+            .filter(|n| n.rect.left() < -1000. && n.focusable)
+            .map(|n| &n.label)
+            .collect();
         assert!(away.is_empty(), "{query}: {away:?} are out of sight");
-        assert!(nodes.iter().all(|n| n.label != OTHER && n.label != "Reduce motion"));
+        assert!(nodes
+            .iter()
+            .all(|n| n.label != OTHER && n.label != "Reduce motion"));
     }
     w.desk().v.settings_query.clear();
 
-    let (outer, inner) = (Route::Library("spotify:user:mira:folder:trips".into()), Route::Library("spotify:user:mira:folder:drafts".into()));
+    let (outer, inner) = (
+        Route::Library("spotify:user:mira:folder:trips".into()),
+        Route::Library("spotify:user:mira:folder:drafts".into()),
+    );
     w.go(outer.clone()).await;
     let inside = w.desk().pages[&outer].clone();
     w.desk().pages.insert(inner.clone(), inside);
     if let Page::Library(l) = Arc::make_mut(w.desk().pages.get_mut(&outer).unwrap()) {
-        l.items.push(LibraryItem { uri: inner.uri().into(), name: "Черновики".into(), kind: LibraryKind::Folder, ..Default::default() });
+        l.items.push(LibraryItem {
+            uri: inner.uri().into(),
+            name: "Черновики".into(),
+            kind: LibraryKind::Folder,
+            ..Default::default()
+        });
     }
     w.go(inner).await;
     w.save("99-folder-in-a-folder");
-    assert!(titles(&w).iter().any(|t| t == "Черновики"), "{:?}", titles(&w));
+    assert!(
+        titles(&w).iter().any(|t| t == "Черновики"),
+        "{:?}",
+        titles(&w)
+    );
 
     w.desk().v.files_tab = 1;
     w.desk().visit(Route::Files);
     w.wait().await;
-    assert!(titles(&w).iter().any(|t| t == "Local files"), "{:?}", titles(&w));
+    assert!(
+        titles(&w).iter().any(|t| t == "Local files"),
+        "{:?}",
+        titles(&w)
+    );
 }
 /// Never goes back to Rustify's activity: that would connect to Discord.
 #[tokio::test(flavor = "multi_thread")]
@@ -7300,7 +10832,10 @@ async fn discord_activity_in_settings() {
         for source in ["Rustify", "Spotify", "Rustify", "Spotify"] {
             w.click(source);
             let v = &w.desk().v;
-            assert!(!v.own_presence && v.discord_due.is_some(), "more of them wait for the last one");
+            assert!(
+                !v.own_presence && v.discord_due.is_some(),
+                "more of them wait for the last one"
+            );
         }
         assert!(w.desk().presence.is_none());
         w.save(&format!("98-{tag}-discord-spotify"));
@@ -7315,7 +10850,12 @@ async fn discord_activity_in_settings() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn library_search_opens_in_its_line() {
-    for (size, ppp, width, tag) in [(NORMAL, 1., 0., "usual"), ((1500, 900), 1.25, 0., "125"), (NORMAL, 1., 420., "wide"), (SMALL, 1., 0., "low")] {
+    for (size, ppp, width, tag) in [
+        (NORMAL, 1., 0., "usual"),
+        ((1500, 900), 1.25, 0., "125"),
+        (NORMAL, 1., 420., "wide"),
+        (SMALL, 1., 0., "low"),
+    ] {
         let mut w = Walk::scaled(size, ppp).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
         w.desk().extra.library_width = width;
@@ -7325,9 +10865,17 @@ async fn library_search_opens_in_its_line() {
         w.wait().await;
         let place = |w: &Walk, label: &str| {
             let edge = w.desk_ref().v.library_edge.right();
-            w.host.ctx.access_nodes().iter().filter(|n| n.label == label && n.rect.right() <= edge).map(|n| n.rect).max_by(|a, b| a.top().total_cmp(&b.top()))
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| n.label == label && n.rect.right() <= edge)
+                .map(|n| n.rect)
+                .max_by(|a, b| a.top().total_cmp(&b.top()))
         };
-        let still = |w: &Walk| ["Sort and view", "Create playlist or folder", "Albums"].map(|n| place(w, n));
+        let still = |w: &Walk| {
+            ["Sort and view", "Create playlist or folder", "Albums"].map(|n| place(w, n))
+        };
         let (rest, name) = (still(&w), place(&w, "Library").expect("the name"));
         let start = place(&w, "Search in Library").expect("the magnifier");
         assert!(rest.iter().all(|r| r.is_some()), "{tag}: {rest:?}");
@@ -7339,7 +10887,11 @@ async fn library_search_opens_in_its_line() {
         for n in 0..36 {
             w.frames(1);
             let cross = place(&w, "Cancel search").expect("the cross").left();
-            assert!(cross <= last && still(&w) == rest, "{tag} {n}: {cross} after {last}, {:?}", still(&w));
+            assert!(
+                cross <= last && still(&w) == rest,
+                "{tag} {n}: {cross} after {last}, {:?}",
+                still(&w)
+            );
             last = cross;
             if n % 4 == 1 && n < 24 {
                 w.save(&format!("94-find-{tag}-{:02}", n))
@@ -7352,8 +10904,18 @@ async fn library_search_opens_in_its_line() {
         w.save(&format!("94-find-{tag}-30"));
         let field = place(&w, "Library search").expect("the field");
         let cross = place(&w, "Cancel search").unwrap();
-        assert!(cross.left() < name.left() + 12. && field.left() > cross.right() && field.right() < rest[0].unwrap().left(), "{tag}: {cross:?} {field:?}");
-        assert!(name.top() <= field.top() && field.bottom() <= name.bottom() && place(&w, "Library").is_none(), "{tag}: in the line, in place of the name");
+        assert!(
+            cross.left() < name.left() + 12.
+                && field.left() > cross.right()
+                && field.right() < rest[0].unwrap().left(),
+            "{tag}: {cross:?} {field:?}"
+        );
+        assert!(
+            name.top() <= field.top()
+                && field.bottom() <= name.bottom()
+                && place(&w, "Library").is_none(),
+            "{tag}: in the line, in place of the name"
+        );
         assert_eq!(w.desk().v.library_query, "vera");
         // The order works on what was found.
         w.desk().v.library_query = "r".into();
@@ -7361,14 +10923,27 @@ async fn library_search_opens_in_its_line() {
         for sort in [LibrarySort::Name, LibrarySort::Recents] {
             w.desk().extra.library_sort = sort;
             w.frames(2);
-            found.push(w.desk().found(false).unwrap().iter().map(|i| i.name.clone()).collect::<Vec<_>>())
+            found.push(
+                w.desk()
+                    .found(false)
+                    .unwrap()
+                    .iter()
+                    .map(|i| i.name.clone())
+                    .collect::<Vec<_>>(),
+            )
         }
-        assert!(found[0].len() > 1 && found[0].len() == found[1].len() && found[0] != found[1], "{found:?}");
+        assert!(
+            found[0].len() > 1 && found[0].len() == found[1].len() && found[0] != found[1],
+            "{found:?}"
+        );
         w.desk().v.library_query = "vera".into();
         w.press(rest[0].unwrap().center());
         w.wait().await;
         w.save(&format!("94-find-{tag}-31"));
-        assert!(w.node("Creator").is_some() && w.desk().v.library_search, "{tag}");
+        assert!(
+            w.node("Creator").is_some() && w.desk().v.library_search,
+            "{tag}"
+        );
         w.tap(Key::Escape);
         w.wait().await;
         assert!(w.desk().v.library_search, "Escape closes the menu first");
@@ -7381,15 +10956,31 @@ async fn library_search_opens_in_its_line() {
             }
         }
         w.wait().await;
-        assert_eq!((place(&w, "Search in Library"), place(&w, "Library"), place(&w, "Library search")), (Some(start), Some(name), None), "{tag}: all as before");
-        assert!(w.desk().v.library_query.is_empty() && w.host.ctx.key_focus().is_none() && w.desk().found(false).unwrap().len() > 10);
+        assert_eq!(
+            (
+                place(&w, "Search in Library"),
+                place(&w, "Library"),
+                place(&w, "Library search")
+            ),
+            (Some(start), Some(name), None),
+            "{tag}: all as before"
+        );
+        assert!(
+            w.desk().v.library_query.is_empty()
+                && w.host.ctx.key_focus().is_none()
+                && w.desk().found(false).unwrap().len() > 10
+        );
         // Turned around on the way.
         w.press(start.center());
         w.frames(6);
         w.tap(Key::Escape);
         w.wait().await;
         assert_eq!(place(&w, "Search in Library"), Some(start), "{tag}");
-        assert_eq!(w.uri(), Route::home().uri(), "{tag}: the page is left alone")
+        assert_eq!(
+            w.uri(),
+            Route::home().uri(),
+            "{tag}: the page is left alone"
+        )
     }
 }
 /// The same in the Spotify version, where the magnifier is on the left and stays there.
@@ -7404,7 +10995,12 @@ async fn spotify_library_search_opens_in_its_line() {
         w.wait().await;
         let place = |w: &Walk, label: &str| {
             let edge = w.desk_ref().v.library_edge.right();
-            w.host.ctx.access_nodes().iter().find(|n| n.label == label && n.rect.right() <= edge).map(|n| n.rect)
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| n.label == label && n.rect.right() <= edge)
+                .map(|n| n.rect)
         };
         let start = place(&w, "Search in Library").expect("the magnifier");
         let sort = place(&w, "Sort and view").expect("the order");
@@ -7414,7 +11010,11 @@ async fn spotify_library_search_opens_in_its_line() {
         let mut last = 0.;
         for n in 0..36 {
             w.frames(1);
-            assert_eq!(place(&w, "Cancel search"), Some(start), "{tag}: the cross stays where the magnifier was");
+            assert_eq!(
+                place(&w, "Cancel search"),
+                Some(start),
+                "{tag}: the cross stays where the magnifier was"
+            );
             let field = place(&w, "Library search").expect("the field").width();
             assert!(field >= last, "{tag} {n}: {field} after {last}");
             last = field;
@@ -7426,8 +11026,16 @@ async fn spotify_library_search_opens_in_its_line() {
         w.at(Vec2::ZERO);
         w.wait().await;
         w.save(&format!("96-find-{tag}-30"));
-        let (field, now) = (place(&w, "Library search").unwrap(), place(&w, "Sort and view").unwrap());
-        assert!(field.left() > start.right() && field.right() < now.left() && now.right() == sort.right(), "{tag}: {field:?} {now:?}");
+        let (field, now) = (
+            place(&w, "Library search").unwrap(),
+            place(&w, "Sort and view").unwrap(),
+        );
+        assert!(
+            field.left() > start.right()
+                && field.right() < now.left()
+                && now.right() == sort.right(),
+            "{tag}: {field:?} {now:?}"
+        );
         assert!(w.desk().v.library_query == "vera" && w.shelf().len() >= 2);
         w.press(start.center());
         for n in 0..36 {
@@ -7437,7 +11045,15 @@ async fn spotify_library_search_opens_in_its_line() {
             }
         }
         w.wait().await;
-        assert_eq!((place(&w, "Search in Library"), place(&w, "Sort and view"), place(&w, "Library search")), (Some(start), Some(sort), None), "{tag}: all as before");
+        assert_eq!(
+            (
+                place(&w, "Search in Library"),
+                place(&w, "Sort and view"),
+                place(&w, "Library search")
+            ),
+            (Some(start), Some(sort), None),
+            "{tag}: all as before"
+        );
         assert!(w.desk().v.library_query.is_empty() && w.host.ctx.key_focus().is_none());
     }
 }
@@ -7461,7 +11077,11 @@ async fn themes_are_a_page() {
     // The page of a theme has pictures, the author and the days.
     w.click("Liquid Glass");
     w.wait().await;
-    assert!(w.desk().route == Route::Theme("liquid-glass".into()) && !label(&w, "Open file") && !label(&w, "Use theme"));
+    assert!(
+        w.desk().route == Route::Theme("liquid-glass".into())
+            && !label(&w, "Open file")
+            && !label(&w, "Use theme")
+    );
     w.save("63-theme-page");
     if label(&w, "Next picture") {
         w.click("Next picture");
@@ -7489,7 +11109,10 @@ async fn themes_are_a_page() {
     w.wait().await;
     assert!(css::spotify() && w.desk().route == Route::Themes);
     w.save("63-themes-spotify");
-    assert!(!label(&w, "From the theme"), "there is no cover behind the panels");
+    assert!(
+        !label(&w, "From the theme"),
+        "there is no cover behind the panels"
+    );
     let card = w.node("Liquid Glass").unwrap().rect;
     w.at(card.center());
     w.frames(40);
@@ -7514,14 +11137,21 @@ async fn themes_are_a_page() {
     let between = css::active();
     w.wait().await;
     let nord = css::active();
-    assert!(w.desk().route == Route::Themes && nord.accent != usual.accent && between.accent != nord.accent);
+    assert!(
+        w.desk().route == Route::Themes
+            && nord.accent != usual.accent
+            && between.accent != nord.accent
+    );
     assert!(folder.join("nord.css").is_file() && w.desk().extra.theme.as_deref() == Some("nord"));
     // The cover lies over its background until the listener wants to see that.
     assert_eq!(nord.wallpaper_alpha(), 1.);
     w.save("63-themes-nord-music");
     w.click("From the theme");
     w.wait().await;
-    assert!(w.desk().extra.theme_choice("background") == "From the theme" && css::active().wallpaper_alpha() == 0.);
+    assert!(
+        w.desk().extra.theme_choice("background") == "From the theme"
+            && css::active().wallpaper_alpha() == 0.
+    );
     w.save("63-themes-nord");
     w.go(list("m_rain")).await;
     w.desk().v.pane = Pane::Queue;
@@ -7546,7 +11176,10 @@ async fn themes_are_a_page() {
     w.click("Remove theme");
     w.wait().await;
     assert!(!folder.join("nord.css").exists() && w.desk().extra.theme.is_none());
-    assert!(label(&w, "Use theme") && !label(&w, "Open file"), "it can be had again");
+    assert!(
+        label(&w, "Use theme") && !label(&w, "Open file"),
+        "it can be had again"
+    );
     w.save("63-theme-page-use");
     w.click("Use theme");
     w.wait().await;
@@ -7576,17 +11209,39 @@ async fn themes_are_a_page() {
     w.scroll_to("Corners of the panels", 400.).await;
     w.save("63-theme-shape");
     let slide = |w: &mut Walk, name: &str, part: f32| {
-        let slider = w.host.ctx.access_nodes().iter().rev().find(|n| n.label == name && n.rect.width() > 60.).map(|n| n.rect).expect("a slider");
-        w.press(vec2(slider.left() + slider.width() * part, slider.center().y));
+        let slider = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .rev()
+            .find(|n| n.label == name && n.rect.width() > 60.)
+            .map(|n| n.rect)
+            .expect("a slider");
+        w.press(vec2(
+            slider.left() + slider.width() * part,
+            slider.center().y,
+        ));
     };
     slide(&mut w, "Corners of the panels", 0.05);
     slide(&mut w, "Height of a song", 0.8);
     w.wait().await;
     let look = w.desk().look;
     let kept = w.desk().extra.shapes["liquid-glass"].clone();
-    assert!(look.radius < 6. && look.row > 60. && kept["--radius"] == look.radius && kept["--row-height"] == look.row && kept.len() == 2, "{kept:?}");
+    assert!(
+        look.radius < 6.
+            && look.row > 60.
+            && kept["--radius"] == look.radius
+            && kept["--row-height"] == look.row
+            && kept.len() == 2,
+        "{kept:?}"
+    );
     w.save("63-theme-shape-changed");
-    for (name, route, pane) in [("list", list("m_rain"), Pane::Queue), ("home", Route::home(), Pane::None), ("settings", Route::Settings, Pane::None)] {
+    for (name, route, pane) in [
+        ("list", list("m_rain"), Pane::Queue),
+        ("home", Route::home(), Pane::None),
+        ("settings", Route::Settings, Pane::None),
+    ] {
         w.go(route).await;
         w.desk().v.pane = pane;
         w.wait().await;
@@ -7595,11 +11250,20 @@ async fn themes_are_a_page() {
     }
     // Spotify has a shape and settings of its own. The tab changes with the theme.
     w.adjust().await;
-    assert!(label(&w, "Refraction") && label(&w, "Blurred artwork") && !label(&w, "Color from the cover"));
+    assert!(
+        label(&w, "Refraction")
+            && label(&w, "Blurred artwork")
+            && !label(&w, "Color from the cover")
+    );
     w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
     w.wait().await;
     assert_eq!(w.desk().look, Look::usual(Skin::Spotify));
-    assert!(label(&w, "Color from the cover") && !label(&w, "Refraction") && !label(&w, "Blurred artwork") && !label(&w, "Reset theme settings"));
+    assert!(
+        label(&w, "Color from the cover")
+            && !label(&w, "Refraction")
+            && !label(&w, "Blurred artwork")
+            && !label(&w, "Reset theme settings")
+    );
     w.scroll_up().await;
     w.save("63-appearance-spotify");
     slide(&mut w, "Color from the cover", 0.02);
@@ -7622,13 +11286,25 @@ async fn themes_are_a_page() {
         w.press(reset);
         w.wait().await;
     }
-    assert!(w.desk().look == Look::usual(Skin::Glass) && w.desk().extra.shapes["liquid-glass"].is_empty());
+    assert!(
+        w.desk().look == Look::usual(Skin::Glass)
+            && w.desk().extra.shapes["liquid-glass"].is_empty()
+    );
     // A color theme of the listener's own begins with the colors that are shown, and is changed on its page.
     w.scroll_up().await;
     w.click("Themes");
     w.wait().await;
     w.scroll_to("Open folder", 500.).await;
-    assert!(w.host.ctx.access_nodes().iter().filter(|n| n.label == "Open folder").count() == 1 && label(&w, "Open file"));
+    assert!(
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "Open folder")
+            .count()
+            == 1
+            && label(&w, "Open file")
+    );
     w.save("63-themes-below");
     i18n::set(i18n::Language::Russian);
     w.frames(40);
@@ -7642,25 +11318,43 @@ async fn themes_are_a_page() {
     w.wait().await;
     let mine = folder.join("my-colors.css");
     let text = std::fs::read_to_string(&mine).expect("a file to write in");
-    assert!(w.desk().route == Route::Theme("my-colors".into()) && w.desk().extra.theme.as_deref() == Some("my-colors"));
-    assert!(css::active().accent == nord.accent && label(&w, "Suggest for everyone") && label(&w, "Open file"));
+    assert!(
+        w.desk().route == Route::Theme("my-colors".into())
+            && w.desk().extra.theme.as_deref() == Some("my-colors")
+    );
+    assert!(
+        css::active().accent == nord.accent
+            && label(&w, "Suggest for everyone")
+            && label(&w, "Open file")
+    );
     w.save("63-theme-page-new");
     // As long as it is as it began there is no second one.
     w.go(Route::Themes).await;
     w.scroll_to("New color theme", 400.).await;
     w.click("New color theme");
     w.wait().await;
-    assert!(w.desk().route == Route::Theme("my-colors".into()) && !folder.join("my-colors-2.css").exists());
+    assert!(
+        w.desk().route == Route::Theme("my-colors".into())
+            && !folder.join("my-colors-2.css").exists()
+    );
     w.scroll_to("Accent", 400.).await;
     w.save("63-theme-editor-colors");
     // The app follows the file, and says what is wrong with it. An empty one is still being written.
     w.scroll_up().await;
     let orange = format!("{text}\n:root {{ --accent: #ff8800; }}\n");
-    std::fs::write(&mine, format!("{orange}\n:root {{ --shadow: 3px; --radius: 4px; --muted: #444444 }}\n")).unwrap();
+    std::fs::write(
+        &mine,
+        format!("{orange}\n:root {{ --shadow: 3px; --radius: 4px; --muted: #444444 }}\n"),
+    )
+    .unwrap();
     for _ in 0..3 {
         w.wait().await;
     }
-    assert!(css::active().accent == Some(Color::hex(0xff8800)) && w.desk().look == Look::usual(Skin::Glass), "only its colors count");
+    assert!(
+        css::active().accent == Some(Color::hex(0xff8800))
+            && w.desk().look == Look::usual(Skin::Glass),
+        "only its colors count"
+    );
     w.save("63-theme-page-faults");
     for content in ["", &orange] {
         std::fs::write(&mine, content).unwrap();
@@ -7686,7 +11380,10 @@ async fn themes_are_a_page() {
     w.wait().await;
     w.click("Remove theme");
     w.wait().await;
-    assert!(!mine.exists() && folder.join("removed/my-colors.css").is_file(), "work of one's own is kept");
+    assert!(
+        !mine.exists() && folder.join("removed/my-colors.css").is_file(),
+        "work of one's own is kept"
+    );
     assert!(w.desk().route == Route::Themes && w.desk().extra.theme.is_none());
     w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
     w.wait().await;
@@ -7700,7 +11397,10 @@ async fn themes_are_a_page() {
         app.0.add_theme(&mut host.ctx, &file);
     }
     w.wait().await;
-    assert!(css::active().accent == Some(Color::hex(0x88aaff)) && w.desk().extra.theme.as_deref() == Some("spotify-2"));
+    assert!(
+        css::active().accent == Some(Color::hex(0x88aaff))
+            && w.desk().extra.theme.as_deref() == Some("spotify-2")
+    );
     // One for a newer Rustify changes nothing. The same file with a byte order mark is still the same.
     let file = dropped.join("ivy.css");
     let mut drop = |w: &mut Walk, css: &str| {
@@ -7708,24 +11408,44 @@ async fn themes_are_a_page() {
         let Walk { app, host, .. } = w;
         app.0.add_theme(&mut host.ctx, &file);
     };
-    drop(&mut w, "/** @name Ivy\n * @needs 99.0.0 */\n:root { --accent: #22ff44 }");
+    drop(
+        &mut w,
+        "/** @name Ivy\n * @needs 99.0.0 */\n:root { --accent: #22ff44 }",
+    );
     w.wait().await;
     assert!(css::active().accent == Some(Color::hex(0x88aaff)) && !folder.join("ivy.css").exists());
     w.save("63-themes-too-new");
     for _ in 0..2 {
-        drop(&mut w, "\u{feff}/** @name Ivy */\r\n:root { --accent: #22ff44 }");
+        drop(
+            &mut w,
+            "\u{feff}/** @name Ivy */\r\n:root { --accent: #22ff44 }",
+        );
         w.wait().await;
-        assert!(css::active().accent == Some(Color::hex(0x22ff44)) && w.desk().extra.theme.as_deref() == Some("ivy"));
+        assert!(
+            css::active().accent == Some(Color::hex(0x22ff44))
+                && w.desk().extra.theme.as_deref() == Some("ivy")
+        );
     }
     assert!(!folder.join("ivy-2.css").exists());
     // What once was a theme of somebody else brings its colors, and only those.
-    drop(&mut w, "/** @name Ivy\n * @base glass\n * @colors nord */\n:root { --radius: 3px }");
+    drop(
+        &mut w,
+        "/** @name Ivy\n * @base glass\n * @colors nord */\n:root { --radius: 3px }",
+    );
     w.wait().await;
-    assert!(w.desk().extra.theme.as_deref() == Some("ivy-2") && css::active().accent == nord.accent);
+    assert!(
+        w.desk().extra.theme.as_deref() == Some("ivy-2") && css::active().accent == nord.accent
+    );
     assert!(css::spotify() && w.desk().look == Look::usual(Skin::Spotify));
-    drop(&mut w, "/** @name Sharp\n * @base glass */\n:root { --radius: 3px }");
+    drop(
+        &mut w,
+        "/** @name Sharp\n * @base glass */\n:root { --radius: 3px }",
+    );
     w.wait().await;
-    assert!(w.desk().extra.theme.as_deref() == Some("ivy-2") && !folder.join("ivy-3.css").exists(), "there is no color in it");
+    assert!(
+        w.desk().extra.theme.as_deref() == Some("ivy-2") && !folder.join("ivy-3.css").exists(),
+        "there is no color in it"
+    );
     let _ = std::fs::remove_dir_all(&dropped);
     // A new color theme changes nothing by itself.
     let shown = css::active();
@@ -7734,7 +11454,11 @@ async fn themes_are_a_page() {
     w.scroll_to("New color theme", 700.).await;
     w.click("New color theme");
     w.wait().await;
-    assert!(w.desk().route == Route::Theme("my-colors".into()) && css::active() == shown, "{}", std::fs::read_to_string(folder.join("my-colors.css")).unwrap());
+    assert!(
+        w.desk().route == Route::Theme("my-colors".into()) && css::active() == shown,
+        "{}",
+        std::fs::read_to_string(folder.join("my-colors.css")).unwrap()
+    );
     assert!(label(&w, "Suggest for everyone"));
     w.app.0.use_theme_named(&mut w.host.ctx, "spotify-2");
     w.wait().await;
@@ -7742,16 +11466,30 @@ async fn themes_are_a_page() {
     w.go(Route::home()).await;
     w.click("Themes");
     w.wait().await;
-    assert!(w.desk().route == Route::Themes, "the button of the bar above");
+    assert!(
+        w.desk().route == Route::Themes,
+        "the button of the bar above"
+    );
     w.save("63-themes-spotify-own");
     // The settings know the way.
     w.go(Route::Settings).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
-    for (query, there) in [("skin", "Themes"), ("css", "Custom CSS (hot-reload)"), ("background of", "From the theme")] {
+    for (query, there) in [
+        ("skin", "Themes"),
+        ("css", "Custom CSS (hot-reload)"),
+        ("background of", "From the theme"),
+    ] {
         w.desk().v.settings_query = query.into();
         w.wait().await;
         let page = w.page();
-        assert!(w.host.ctx.access_nodes().iter().any(|n| n.label == there && n.rect.top() > page.bottom()), "{query} finds {there}");
+        assert!(
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .any(|n| n.label == there && n.rect.top() > page.bottom()),
+            "{query} finds {there}"
+        );
         w.save(&format!("63-themes-in-settings-{query}"));
     }
     w.desk().v.settings_query.clear();
@@ -7779,8 +11517,15 @@ async fn themes_are_a_page() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn pictures_of_the_themes() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes");
-    let files = std::fs::read_dir(folder).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "css"));
-    let mut themes: Vec<_> = files.filter(|p| std::fs::read_to_string(p).unwrap().contains("@base")).map(|p| p.file_stem().unwrap().to_str().unwrap().to_owned()).collect();
+    let files = std::fs::read_dir(folder)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "css"));
+    let mut themes: Vec<_> = files
+        .filter(|p| std::fs::read_to_string(p).unwrap().contains("@base"))
+        .map(|p| p.file_stem().unwrap().to_str().unwrap().to_owned())
+        .collect();
     themes.sort();
     let mut w = Walk::scaled((1280, 800), 1.15).await;
     w.play("water", 1, 74_000, true).await;
@@ -7789,17 +11534,28 @@ async fn pictures_of_the_themes() {
         w.app.0.use_theme_named(&mut w.host.ctx, id);
         // A background is part of the theme here. Without one the cover is seen as always.
         css::set_backdrop(css::theme_has_bg(), false);
-        let mut views = vec![(list("m_rain"), Pane::None), (Route::home(), Pane::None), (Route::item("spotify:artist:juno"), Pane::Queue), (Route::home(), Pane::Lyrics)];
+        let mut views = vec![
+            (list("m_rain"), Pane::None),
+            (Route::home(), Pane::None),
+            (Route::item("spotify:artist:juno"), Pane::Queue),
+            (Route::home(), Pane::Lyrics),
+        ];
         // That version has a light side too, and writes the name of the listener below its sidebar.
         let account = w.desk().pages.get(&Route::Profile).cloned();
         if css::apple() {
             // Home shows most of it, so that comes first.
             views.swap(0, 1);
             views.push((Route::home(), Pane::None));
-            w.desk().pages.insert(Route::Profile, Arc::new(Page::Profile(Default::default())));
+            w.desk()
+                .pages
+                .insert(Route::Profile, Arc::new(Page::Profile(Default::default())));
         }
         for (n, (route, pane)) in views.into_iter().enumerate() {
-            w.desk().extra.appearance = if n == 4 { Appearance::Light } else { Appearance::Dark };
+            w.desk().extra.appearance = if n == 4 {
+                Appearance::Light
+            } else {
+                Appearance::Dark
+            };
             w.go(route.clone()).await;
             if let Some(Page::List(l)) = w.desk().pages.get_mut(&route).map(Arc::make_mut) {
                 l.made_for.clear()
@@ -7810,9 +11566,17 @@ async fn pictures_of_the_themes() {
             w.host.settle(&mut w.app, 1.);
             let folder = w.out.join("pictures").join(id);
             std::fs::create_dir_all(&folder).unwrap();
-            let image = image::RgbaImage::from_raw(w.size.0, w.size.1, w.host.pixels()).expect("a full frame");
-            let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("{}.jpg", n + 1))).unwrap());
-            image::DynamicImage::from(image).to_rgb8().write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 88)).unwrap();
+            let image = image::RgbaImage::from_raw(w.size.0, w.size.1, w.host.pixels())
+                .expect("a full frame");
+            let mut file = std::io::BufWriter::new(
+                std::fs::File::create(folder.join(format!("{}.jpg", n + 1))).unwrap(),
+            );
+            image::DynamicImage::from(image)
+                .to_rgb8()
+                .write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(
+                    &mut file, 88,
+                ))
+                .unwrap();
             w.desk().v.pane = Pane::None;
         }
         w.desk().extra.appearance = Default::default();
@@ -7831,21 +11595,43 @@ async fn a_song_from_the_search_comes_alone() {
     let mut w = Walk::new(NORMAL).await;
     w.go(Route::Search("vera".into())).await;
     let page = w.desk().pages[&Route::Search("vera".into())].clone();
-    let Page::Search(found) = page.as_ref() else { panic!("results") };
+    let Page::Search(found) = page.as_ref() else {
+        panic!("results")
+    };
     assert!(found.tracks.len() > 3 && page.playback().is_none());
     for filter in [0, 1] {
         w.desk().v.search_filter = filter;
         // The second song has the name of its album, which is on the page too.
         for song in [&found.tracks[0], &found.tracks[2]] {
             w.wait().await;
-            let row = w.host.ctx.access_nodes().iter().find(|n| n.label.contains(&song.title) && n.rect.left() > 330. && n.rect.height() > 30.).expect("a row").rect;
+            let row = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| {
+                    n.label.contains(&song.title) && n.rect.left() > 330. && n.rect.height() > 30.
+                })
+                .expect("a row")
+                .rect;
             // The album in the middle of the row is a link.
             w.press(vec2(row.left() + 300., row.center().y));
             w.wait().await;
             let audio = w.desk().audio.clone();
-            assert_eq!(audio.now_playing.as_ref().map(|t| &t.uri), Some(&song.uri), "filter {filter}");
-            let next: Vec<_> = audio.upcoming.iter().map(|i| i.track.title.clone()).collect();
-            assert!(next.is_empty() && audio.context_uri.is_empty(), "{next:?} would follow");
+            assert_eq!(
+                audio.now_playing.as_ref().map(|t| &t.uri),
+                Some(&song.uri),
+                "filter {filter}"
+            );
+            let next: Vec<_> = audio
+                .upcoming
+                .iter()
+                .map(|i| i.track.title.clone())
+                .collect();
+            assert!(
+                next.is_empty() && audio.context_uri.is_empty(),
+                "{next:?} would follow"
+            );
             assert_eq!(audio.context_label, song.title);
         }
     }
@@ -7862,12 +11648,36 @@ async fn the_line_above_the_page() {
     w.desk().history_back();
     w.wait().await;
     let [back, forward, home, field] = ["Back", "Forward", "Home", "Search"].map(|n| {
-        let all = w.host.ctx.access_nodes().iter().filter(|x| x.label == n && x.rect.top() < 70.);
-        all.map(|x| x.rect).max_by(|a, b| a.left().total_cmp(&b.left())).unwrap_or_else(|| panic!("no {n:?} above the page"))
+        let all = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|x| x.label == n && x.rect.top() < 70.);
+        all.map(|x| x.rect)
+            .max_by(|a, b| a.left().total_cmp(&b.left()))
+            .unwrap_or_else(|| panic!("no {n:?} above the page"))
     });
-    assert!(back.right() == forward.left() && back.width() == forward.width(), "{back:?} {forward:?}");
-    assert!(forward.right() < home.left() && home.right() < field.left() && field.left() - home.right() < 16., "{home:?} {field:?}");
-    assert!(w.host.ctx.access_nodes().iter().filter(|x| x.label == "Home").count() == 1, "it left the panel");
+    assert!(
+        back.right() == forward.left() && back.width() == forward.width(),
+        "{back:?} {forward:?}"
+    );
+    assert!(
+        forward.right() < home.left()
+            && home.right() < field.left()
+            && field.left() - home.right() < 16.,
+        "{home:?} {field:?}"
+    );
+    assert!(
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|x| x.label == "Home")
+            .count()
+            == 1,
+        "it left the panel"
+    );
     w.at(vec2(700., 500.));
     w.frames(30);
     w.save("62-line-rest");
@@ -7889,7 +11699,11 @@ async fn the_line_above_the_page() {
     }
     w.events(&[E::PointerUp]);
     w.wait().await;
-    assert_eq!(w.uri(), Route::home().uri(), "one step back from the playlist");
+    assert_eq!(
+        w.uri(),
+        Route::home().uri(),
+        "one step back from the playlist"
+    );
     w.save("62-line-home");
     assert!(w.host.ctx.access_nodes().iter().all(|x| x.label != "Back"));
     w.press(forward.center());
@@ -7917,10 +11731,19 @@ async fn dialogs_have_buttons_of_their_kind() {
     for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "spotify")] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
-        let edit = Menu::Edit { uri: String::new(), name: "Road trip".into(), desc: String::new(), folder: false };
+        let edit = Menu::Edit {
+            uri: String::new(),
+            name: "Road trip".into(),
+            desc: String::new(),
+            folder: false,
+        };
         for (menu, name, sure) in [
             (Menu::Logout, "sign-out", "Sign out"),
-            (Menu::Delete("spotify:playlist:m_road".into(), "Дорога домой".into()), "delete", "Delete"),
+            (
+                Menu::Delete("spotify:playlist:m_road".into(), "Дорога домой".into()),
+                "delete",
+                "Delete",
+            ),
             (Menu::Clear, "clear", "Clear"),
             (edit, "create", "Create"),
         ] {
@@ -7928,8 +11751,15 @@ async fn dialogs_have_buttons_of_their_kind() {
             w.app.0.popup(&mut w.host.ctx, menu);
             w.wait().await;
             w.save(&format!("59-{tag}-{name}"));
-            let [cancel, sure] = ["Cancel", sure].map(|n| w.node(n).unwrap_or_else(|| panic!("{tag} {name}: no {n:?}")).rect);
-            assert!((cancel.center().y - sure.center().y).abs() < 0.6 && !cancel.intersects(&sure), "{tag} {name}: side by side");
+            let [cancel, sure] = ["Cancel", sure].map(|n| {
+                w.node(n)
+                    .unwrap_or_else(|| panic!("{tag} {name}: no {n:?}"))
+                    .rect
+            });
+            assert!(
+                (cancel.center().y - sure.center().y).abs() < 0.6 && !cancel.intersects(&sure),
+                "{tag} {name}: side by side"
+            );
             // Held a little off the middle, which stretches it. Let go outside, nothing happens.
             w.at(sure.center());
             w.events(&[E::PointerDown]);
@@ -7956,29 +11786,47 @@ async fn recent_searches_and_the_dj_share_the_window() {
             w.app.0.set_skin(&mut w.host.ctx, skin);
             let tag = format!("{tag}-{}", size.0);
             for count in [2, 14] {
-                w.desk().extra.local_recent = fixture::all_tracks()[..count].iter().map(recent_item_from_track).collect();
+                w.desk().extra.local_recent = fixture::all_tracks()[..count]
+                    .iter()
+                    .map(recent_item_from_track)
+                    .collect();
                 w.key(Key::Char('k'), true, false);
                 w.wait().await;
                 w.save(&format!("58-{tag}-recent-{count}"));
-                let (end, bar) = (w.node("Browse categories").expect("the list is open").rect, w.desk().v.floating[0]);
+                let (end, bar) = (
+                    w.node("Browse categories").expect("the list is open").rect,
+                    w.desk().v.floating[0],
+                );
                 assert!(end.bottom() + 12. <= bar.top(), "{tag}: {end:?} {bar:?}");
-                assert!(end.bottom() < size.1 as f32 * 0.8, "{tag}: it leaves some of the page in sight, {end:?}");
+                assert!(
+                    end.bottom() < size.1 as f32 * 0.8,
+                    "{tag}: it leaves some of the page in sight, {end:?}"
+                );
                 if count == 2 {
                     w.tap(Key::Escape);
                     w.wait().await;
                 }
             }
             let dj = w.find("Spotify DJ").expect("the DJ button");
-            assert!(w.desk().v.floating[0].contains(dj), "{tag}: it is in the player");
+            assert!(
+                w.desk().v.floating[0].contains(dj),
+                "{tag}: it is in the player"
+            );
             w.press(dj);
             w.wait().await;
             w.save(&format!("58-{tag}-dj"));
             let (b, bar) = (w.desk().dj.bounds, w.desk().v.floating[0]);
             assert!(!w.desk().v.search_history_open);
-            assert!(w.desk().dj.open && b.bottom() <= bar.top() && b.top() >= 0., "{tag}: {b:?} {bar:?}");
+            assert!(
+                w.desk().dj.open && b.bottom() <= bar.top() && b.top() >= 0.,
+                "{tag}: {b:?} {bar:?}"
+            );
             w.key(Key::Char('k'), true, false);
             w.wait().await;
-            assert!(!w.desk().dj.open && w.desk().v.search_history_open, "{tag}: the search takes its place");
+            assert!(
+                !w.desk().dj.open && w.desk().v.search_history_open,
+                "{tag}: the search takes its place"
+            );
         }
     }
 }
@@ -7992,13 +11840,32 @@ async fn names_slide_out_next_to_the_search() {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
         w.wait().await;
-        assert!(w.node("Mini player").is_none() && w.node("Full screen").is_none(), "{tag}: they are in the menu");
-        let places = |w: &Walk| PLACES.map(|name| w.node(name).unwrap_or_else(|| panic!("{tag}: no {name:?}")).rect);
+        assert!(
+            w.node("Mini player").is_none() && w.node("Full screen").is_none(),
+            "{tag}: they are in the menu"
+        );
+        let places = |w: &Walk| {
+            PLACES.map(|name| {
+                w.node(name)
+                    .unwrap_or_else(|| panic!("{tag}: no {name:?}"))
+                    .rect
+            })
+        };
         let before = places(&w);
         let field = w.desk().v.search_rect;
-        assert!(field.right() < before[0].left() && before.is_sorted_by(|a, b| (a.right() - b.left()).abs() < 0.01), "{tag}: {field:?} {before:?}");
-        assert!(before.iter().all(|b| b.height() == 64. && b.width() == 58.), "{tag}: {before:?}");
-        assert!(before[2].right() < w.node("Profile and settings").unwrap().rect.left(), "{tag}: {before:?}");
+        assert!(
+            field.right() < before[0].left()
+                && before.is_sorted_by(|a, b| (a.right() - b.left()).abs() < 0.01),
+            "{tag}: {field:?} {before:?}"
+        );
+        assert!(
+            before.iter().all(|b| b.height() == 64. && b.width() == 58.),
+            "{tag}: {before:?}"
+        );
+        assert!(
+            before[2].right() < w.node("Profile and settings").unwrap().rect.left(),
+            "{tag}: {before:?}"
+        );
         w.save(&format!("64-{tag}-rest"));
         for (n, a) in before.iter().enumerate() {
             w.at(a.center());
@@ -8009,7 +11876,9 @@ async fn names_slide_out_next_to_the_search() {
             assert_eq!(places(&w), before, "{tag}: nothing moves");
             // It goes as softly as it came: no frame takes much of it, least of all the last ones.
             let spot = (a.center() - vec2(18., 0.)) * w.host.ctx.pixels_per_point;
-            let ground = |w: &Walk| w.host.pixels()[(spot.y as usize * w.size.0 as usize + spot.x as usize) * 4] as i32;
+            let ground = |w: &Walk| {
+                w.host.pixels()[(spot.y as usize * w.size.0 as usize + spot.x as usize) * 4] as i32
+            };
             let mut seen = vec![ground(&w)];
             w.at(vec2(before[0].left() - 300., 300.));
             for frame in 0..60 {
@@ -8021,9 +11890,16 @@ async fn names_slide_out_next_to_the_search() {
             }
             let (from, to) = (seen[0], seen[60]);
             let most = seen.windows(2).map(|s| (s[0] - s[1]).abs()).max().unwrap();
-            assert!(from - to > 20 && most * 6 <= from - to, "{tag} {n}: {most} at once, {seen:?}");
+            assert!(
+                from - to > 20 && most * 6 <= from - to,
+                "{tag} {n}: {most} at once, {seen:?}"
+            );
         }
-        for (n, route) in [(0, Route::Themes), (1, Route::Recents(0)), (2, Route::Files)] {
+        for (n, route) in [
+            (0, Route::Themes),
+            (1, Route::Recents(0)),
+            (2, Route::Files),
+        ] {
             // From the button before it, whose name lies over this one, and no further than its corner.
             w.at(before[n.max(1) - 1].center());
             w.frames(50);
@@ -8041,7 +11917,11 @@ async fn a_panel_does_not_move_the_page() {
         let mut w = Walk::scaled((1500, 900), ppp).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
         w.play("water", 1, 74_000, true).await;
-        for (route, name) in [(Route::home(), "Daily Mix 1"), (list("kitchen"), "The Other Shore"), (Route::Search("water".into()), "All")] {
+        for (route, name) in [
+            (Route::home(), "Daily Mix 1"),
+            (list("kitchen"), "The Other Shore"),
+            (Route::Search("water".into()), "All"),
+        ] {
             w.go(route).await;
             for n in 0..20 {
                 w.desk().extra.library_width = 281. + n as f32 * 0.7;
@@ -8049,10 +11929,20 @@ async fn a_panel_does_not_move_the_page() {
                     w.desk().v.pane = pane;
                     w.frames(4);
                     let page = w.desk().v.library_edge.right();
-                    let all = w.host.ctx.access_nodes().iter().filter(|n| n.label == name && n.rect.left() > page);
-                    all.map(|n| n.rect.left()).reduce(f32::min).unwrap_or_else(|| panic!("no widget named {name:?}"))
+                    let all = w
+                        .host
+                        .ctx
+                        .access_nodes()
+                        .iter()
+                        .filter(|n| n.label == name && n.rect.left() > page);
+                    all.map(|n| n.rect.left())
+                        .reduce(f32::min)
+                        .unwrap_or_else(|| panic!("no widget named {name:?}"))
                 });
-                assert!((closed - open).abs() < 0.05, "{name} at {ppp}, library {n}: {closed} {open}");
+                assert!(
+                    (closed - open).abs() < 0.05,
+                    "{name} at {ppp}, library {n}: {closed} {open}"
+                );
             }
         }
     }
@@ -8062,12 +11952,25 @@ async fn a_panel_does_not_move_the_page() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn covers_land_without_a_jolt() {
-    for (skin, ppp) in [(Skin::Spotify, 1.), (Skin::Spotify, 1.09), (Skin::Glass, 1.), (Skin::Glass, 1.25)] {
+    for (skin, ppp) in [
+        (Skin::Spotify, 1.),
+        (Skin::Spotify, 1.09),
+        (Skin::Glass, 1.),
+        (Skin::Glass, 1.25),
+    ] {
         for name in ["Daily Mix 3", "Juno Vale"] {
             let mut w = Walk::scaled((1500, 1000), ppp).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
             w.wait().await;
-            let p = w.host.ctx.access_nodes().iter().find(|n| n.label == name && n.rect.left() > 330.).expect("a card").rect.center();
+            let p = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| n.label == name && n.rect.left() > 330.)
+                .expect("a card")
+                .rect
+                .center();
             w.press(p);
             w.at(Vec2::ZERO);
             let (mut old, mut landed): (Vec<u8>, _) = (Vec::new(), 0);
@@ -8075,24 +11978,48 @@ async fn covers_land_without_a_jolt() {
                 w.frames(1);
                 tokio::time::sleep(Duration::from_millis(12)).await;
                 let v = &w.desk_ref().v;
-                let Some(hero) = v.hero_current.as_ref().map(|h| h.1) else { continue };
+                let Some(hero) = v.hero_current.as_ref().map(|h| h.1) else {
+                    continue;
+                };
                 if let Some(to) = v.cover_morph.as_ref().map(|m| m.to) {
-                    assert!((hero.min - to.min).length() < 0.01 && (hero.size() - to.size()).length() < 0.01, "{skin:?} {ppp} {name}: {hero:?} {to:?}");
+                    assert!(
+                        (hero.min - to.min).length() < 0.01
+                            && (hero.size() - to.size()).length() < 0.01,
+                        "{skin:?} {ppp} {name}: {hero:?} {to:?}"
+                    );
                 }
                 let now = w.host.pixels();
                 // Within the circle of an artist too.
                 let a = Rect::from_center_size(hero.center() * ppp, hero.size() * ppp * 0.7);
-                let (x, y) = (a.left() as usize..a.right() as usize, a.top() as usize..a.bottom() as usize);
+                let (x, y) = (
+                    a.left() as usize..a.right() as usize,
+                    a.top() as usize..a.bottom() as usize,
+                );
                 let width = w.size.0 as usize;
-                let most = y.flat_map(|y| x.clone().map(move |x| (y * width + x) * 4)).filter(|_| !old.is_empty()).map(|i| (0..3).map(|c| now[i + c].abs_diff(old[i + c])).max().unwrap()).max();
+                let most = y
+                    .flat_map(|y| x.clone().map(move |x| (y * width + x) * 4))
+                    .filter(|_| !old.is_empty())
+                    .map(|i| {
+                        (0..3)
+                            .map(|c| now[i + c].abs_diff(old[i + c]))
+                            .max()
+                            .unwrap()
+                    })
+                    .max();
                 old = now;
                 // The page is there and the cover has flown for longer than it takes.
                 landed += 1;
                 if landed > 18 {
-                    assert!(most.unwrap_or(0) < 40, "{skin:?} {ppp} {name}, frame {n}: a jump of {most:?}")
+                    assert!(
+                        most.unwrap_or(0) < 40,
+                        "{skin:?} {ppp} {name}, frame {n}: a jump of {most:?}"
+                    )
                 }
             }
-            assert!(landed > 40 && w.desk().v.cover_morph.is_none(), "{skin:?} {ppp} {name}: {landed}")
+            assert!(
+                landed > 40 && w.desk().v.cover_morph.is_none(),
+                "{skin:?} {ppp} {name}: {landed}"
+            )
         }
     }
 }
@@ -8101,15 +12028,45 @@ async fn covers_land_without_a_jolt() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn lyrics_stay_while_the_player_moves() {
-    for (skin, full, size) in [(Skin::Spotify, true, NORMAL), (Skin::Glass, true, NORMAL), (Skin::Glass, false, NORMAL), (Skin::Spotify, false, SMALL), (Skin::Glass, false, SMALL)] {
+    for (skin, full, size) in [
+        (Skin::Spotify, true, NORMAL),
+        (Skin::Glass, true, NORMAL),
+        (Skin::Glass, false, NORMAL),
+        (Skin::Spotify, false, SMALL),
+        (Skin::Glass, false, SMALL),
+    ] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
-        if full { w.desk().full_screen() } else { w.desk().expand_player() }
+        if full {
+            w.desk().full_screen()
+        } else {
+            w.desk().expand_player()
+        }
         w.wait().await;
-        let lines = ["It's a long wa", "A long way dow", "I count the st", "And start agai", "Your coat stil", "The kettle cli", "I leave the ha", "The road is th", "The river does"];
+        let lines = [
+            "It's a long wa",
+            "A long way dow",
+            "I count the st",
+            "And start agai",
+            "Your coat stil",
+            "The kettle cli",
+            "I leave the ha",
+            "The road is th",
+            "The river does",
+        ];
         let words = |w: &Walk| {
-            let all = w.host.ctx.access_nodes().iter().filter_map(|n| Some((lines.iter().position(|l| n.label.starts_with(l))?, n.rect)));
-            all.map(|(n, r)| (n, (r.left() * 50.).round() as i32, (r.top() * 50.).round() as i32)).collect::<Vec<_>>()
+            let all =
+                w.host.ctx.access_nodes().iter().filter_map(|n| {
+                    Some((lines.iter().position(|l| n.label.starts_with(l))?, n.rect))
+                });
+            all.map(|(n, r)| {
+                (
+                    n,
+                    (r.left() * 50.).round() as i32,
+                    (r.top() * 50.).round() as i32,
+                )
+            })
+            .collect::<Vec<_>>()
         };
         for ms in [74_000, 20_000] {
             w.desk().player.seek_ms(ms);
@@ -8133,7 +12090,11 @@ async fn lyrics_stay_while_the_player_moves() {
             w.desk().show_mode(0);
             w.wait().await;
             seen.retain(|v| !v.is_empty());
-            assert!(seen.len() > 60 && seen.iter().all(|v| *v == seen[0]), "{skin:?} {full} {size:?} {ms}: {:?}", seen.iter().collect::<HashSet<_>>());
+            assert!(
+                seen.len() > 60 && seen.iter().all(|v| *v == seen[0]),
+                "{skin:?} {full} {size:?} {ms}: {:?}",
+                seen.iter().collect::<HashSet<_>>()
+            );
         }
     }
 }
@@ -8148,7 +12109,14 @@ async fn menus_grow_and_flow_back() {
         let row = w.top("Cabin 412");
         w.at(row);
         w.wait().await;
-        let dots = w.host.ctx.access_nodes().iter().find(|n| n.label == "Song options" && (n.rect.center().y - row.y).abs() < 40.).expect("three dots in the line").rect;
+        let dots = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == "Song options" && (n.rect.center().y - row.y).abs() < 40.)
+            .expect("three dots in the line")
+            .rect;
         w.press(dots.center());
         for n in 0..8 {
             w.frames(3);
@@ -8157,7 +12125,9 @@ async fn menus_grow_and_flow_back() {
         w.wait().await;
         assert_eq!(w.desk().v.menu_anchor, Some(dots), "{tag}");
         w.save(&format!("menu-1-{tag}-row"));
-        let sub = w.find("Add to playlist").expect("a line with more behind it");
+        let sub = w
+            .find("Add to playlist")
+            .expect("a line with more behind it");
         w.at(sub);
         for n in 0..3 {
             w.frames(4);
@@ -8169,26 +12139,50 @@ async fn menus_grow_and_flow_back() {
         let next = w.find("Add to queue").expect("a line without more");
         w.at(next);
         w.wait().await;
-        assert!(w.desk().v.menu.is_some() && w.desk().v.submenu.is_none(), "{tag}: only the submenu goes");
-        let queued = |w: &mut Walk| w.desk().audio.upcoming.iter().filter(|u| matches!(u.source, rustify_player::UpcomingSource::UserQueue(_))).count();
+        assert!(
+            w.desk().v.menu.is_some() && w.desk().v.submenu.is_none(),
+            "{tag}: only the submenu goes"
+        );
+        let queued = |w: &mut Walk| {
+            w.desk()
+                .audio
+                .upcoming
+                .iter()
+                .filter(|u| matches!(u.source, rustify_player::UpcomingSource::UserQueue(_)))
+                .count()
+        };
         let before = queued(&mut w);
         w.click("Add to queue");
         for n in 0..4 {
             w.frames(2);
             w.save(&format!("menu-4-{tag}-chosen-{n}"));
-            assert!(w.desk().menu_leaves(), "{tag}: it flows back after a choice");
+            assert!(
+                w.desk().menu_leaves(),
+                "{tag}: it flows back after a choice"
+            );
         }
         // On its way out it is in nobody's way: another menu opens at once.
         w.right_press(row);
         w.frames(6);
         w.save(&format!("menu-5-{tag}-again"));
         w.wait().await;
-        assert!(w.desk().v.menu.is_some() && !w.desk().menu_leaves() && w.desk().v.menu_anchor.is_none(), "{tag}: a second menu");
-        assert!(w.desk().v.submenu.is_none(), "{tag}: lines that grew past the pointer open nothing");
+        assert!(
+            w.desk().v.menu.is_some()
+                && !w.desk().menu_leaves()
+                && w.desk().v.menu_anchor.is_none(),
+            "{tag}: a second menu"
+        );
+        assert!(
+            w.desk().v.submenu.is_none(),
+            "{tag}: lines that grew past the pointer open nothing"
+        );
         assert_eq!(queued(&mut w), before + 1, "{tag}: one press adds one song");
         w.tap(Key::Escape);
         w.wait().await;
-        assert!(w.desk().v.menu.is_none() && w.desk().v.menu_exit.is_none(), "{tag}: nothing is left");
+        assert!(
+            w.desk().v.menu.is_none() && w.desk().v.menu_exit.is_none(),
+            "{tag}: nothing is left"
+        );
     }
 }
 /// The menu of the player goes back into its button bit by bit, up to the last frame.
@@ -8211,8 +12205,14 @@ async fn the_menu_of_the_player_flows_back() {
             w.frames(1);
         }
         let step = covers.windows(2).map(|c| c[0] - c[1]).fold(0., f32::max);
-        assert!(covers.last() == Some(&0.) && step < 0.25, "{tag}: it goes at once: {covers:?}");
-        assert!(covers.windows(2).all(|c| c[1] <= c[0]), "{tag}: it comes back: {covers:?}");
+        assert!(
+            covers.last() == Some(&0.) && step < 0.25,
+            "{tag}: it goes at once: {covers:?}"
+        );
+        assert!(
+            covers.windows(2).all(|c| c[1] <= c[0]),
+            "{tag}: it comes back: {covers:?}"
+        );
         // One that is asked for on its way back does not flash.
         w.click("More controls");
         w.wait().await;
@@ -8241,7 +12241,11 @@ async fn a_song_goes_into_another_key() {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.wait().await;
         let song = w.desk().audio.now_playing.clone().expect("a song");
-        let tempo = w.desk().tempo(&song.uri).cloned().expect("the bar asked for the tempo");
+        let tempo = w
+            .desk()
+            .tempo(&song.uri)
+            .cloned()
+            .expect("the bar asked for the tempo");
         let own = MusicKey::camelot(&tempo.key).expect("a key");
         let on_bar = |key: MusicKey| format!("{} {}", tr("Key"), key.place());
         let shift = |w: &mut Walk| w.desk().extra.transpose.of(&song.uri);
@@ -8255,15 +12259,36 @@ async fn a_song_goes_into_another_key() {
         assert!(w.node(&own.name()).is_some(), "the piano names its keys");
         // A press on the bar below it closes it, also where there is nothing, and next to the key.
         let bar = w.node(&on_bar(own)).expect("the key on the bar").rect;
-        let empty = |p: &Vec2| w.host.ctx.access_nodes().iter().all(|n| !n.role.clickable() || !n.rect.expand(3.).contains(*p));
+        let empty = |p: &Vec2| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .all(|n| !n.role.clickable() || !n.rect.expand(3.).contains(*p))
+        };
         let player = w.desk_ref().v.floating[0];
-        let places = (0..400).map(|n| vec2(player.left() + (n % 100) as f32 * player.width() / 100., player.bottom() - 6. - (n / 100) as f32 * 8.));
-        let below = places.filter(empty).min_by(|a, b| (a.x - bar.center().x).abs().total_cmp(&(b.x - bar.center().x).abs())).expect("an empty place");
+        let places = (0..400).map(|n| {
+            vec2(
+                player.left() + (n % 100) as f32 * player.width() / 100.,
+                player.bottom() - 6. - (n / 100) as f32 * 8.,
+            )
+        });
+        let below = places
+            .filter(empty)
+            .min_by(|a, b| {
+                (a.x - bar.center().x)
+                    .abs()
+                    .total_cmp(&(b.x - bar.center().x).abs())
+            })
+            .expect("an empty place");
         for at in [below, bar.min + vec2(4., 4.), bar.max - vec2(6., 6.)] {
             assert!(w.host.ctx.popup_open(Desk::key_menu_id()));
             w.press(at);
             w.wait().await;
-            assert!(!w.host.ctx.popup_open(Desk::key_menu_id()), "still open after a press at {at:?}, the key is at {bar:?}");
+            assert!(
+                !w.host.ctx.popup_open(Desk::key_menu_id()),
+                "still open after a press at {at:?}, the key is at {bar:?}"
+            );
             w.click(&on_bar(own));
             w.wait().await;
         }
@@ -8271,7 +12296,10 @@ async fn a_song_goes_into_another_key() {
         w.click(&own.moved(2).name());
         w.wait().await;
         assert_eq!(shift(&mut w), 2);
-        assert!(w.node(&on_bar(own.moved(2))).is_some(), "the player shows the new key");
+        assert!(
+            w.node(&on_bar(own.moved(2))).is_some(),
+            "the player shows the new key"
+        );
         w.save(&format!("key-{tag}-1"));
         w.click(tr("A semitone lower"));
         w.click(tr("A semitone lower"));
@@ -8281,14 +12309,23 @@ async fn a_song_goes_into_another_key() {
         assert_eq!(w.desk().extra.transpose.all, 0);
         w.click(tr("For all songs"));
         w.wait().await;
-        assert_eq!((w.desk().extra.transpose.all, w.desk().extra.transpose.songs.len()), (-1, 0));
+        assert_eq!(
+            (
+                w.desk().extra.transpose.all,
+                w.desk().extra.transpose.songs.len()
+            ),
+            (-1, 0)
+        );
         w.save(&format!("key-{tag}-2"));
         w.click(tr("A semitone higher"));
         assert_eq!((w.desk().extra.transpose.all, shift(&mut w)), (0, 0));
         w.click(&own.moved(-5).name());
         w.click(tr("Auto"));
         w.wait().await;
-        assert_eq!((shift(&mut w), w.desk().extra.transpose.songs.len()), (0, 0));
+        assert_eq!(
+            (shift(&mut w), w.desk().extra.transpose.songs.len()),
+            (0, 0)
+        );
         for _ in 0..14 {
             w.click(tr("A semitone higher"));
         }
@@ -8313,8 +12350,15 @@ async fn a_song_goes_into_another_key() {
         w.click(tr("Key"));
         w.wait().await;
         w.save(&format!("key-{tag}-4"));
-        let (steps, piano) = (w.node(tr("A semitone lower")).is_some(), w.node(&own.name()).is_some());
-        assert!(steps && !piano, "no piano without a key: {steps} {piano}, {:?}", w.desk().mixer.tempos.len());
+        let (steps, piano) = (
+            w.node(tr("A semitone lower")).is_some(),
+            w.node(&own.name()).is_some(),
+        );
+        assert!(
+            steps && !piano,
+            "no piano without a key: {steps} {piano}, {:?}",
+            w.desk().mixer.tempos.len()
+        );
         w.click(tr("Auto"));
         w.tap(Key::Escape);
         w.go(Route::Settings).await;
@@ -8331,33 +12375,86 @@ async fn every_entry_of_a_menu_has_a_symbol_of_its_own() {
     w.go(list("m_road")).await;
     let page = w.app.0.pages[&list("m_road")].clone();
     let song = page.playback().expect("songs").2[1].clone();
-    let Page::List(songs) = &*page else { panic!("no playlist") };
+    let Page::List(songs) = &*page else {
+        panic!("no playlist")
+    };
     let id = songs.uids[1].clone();
-    let item = |w: &mut Walk, kind: LibraryKind| w.desk().library().iter().find(|i| i.kind == kind).cloned().expect("one in the library");
-    let (record, artist) = (item(&mut w, LibraryKind::Album), item(&mut w, LibraryKind::Artist));
+    let item = |w: &mut Walk, kind: LibraryKind| {
+        w.desk()
+            .library()
+            .iter()
+            .find(|i| i.kind == kind)
+            .cloned()
+            .expect("one in the library")
+    };
+    let (record, artist) = (
+        item(&mut w, LibraryKind::Album),
+        item(&mut w, LibraryKind::Artist),
+    );
     let menus = [
         ("create", Menu::Create),
         ("song", Menu::Song(Box::new(song.clone()), None)),
-        ("song-in-list", Menu::Song(Box::new(song.clone()), Some(("spotify:playlist:m_road".into(), id)))),
+        (
+            "song-in-list",
+            Menu::Song(
+                Box::new(song.clone()),
+                Some(("spotify:playlist:m_road".into(), id)),
+            ),
+        ),
         ("song-short", Menu::Short(Box::new(song), None)),
-        ("artist", Menu::Artist { uri: artist.uri.clone(), name: artist.name.clone() }),
+        (
+            "artist",
+            Menu::Artist {
+                uri: artist.uri.clone(),
+                name: artist.name.clone(),
+            },
+        ),
         ("controls", Menu::Controls),
-        ("person", Menu::Profile { username: "loop".into(), own: false }),
-        ("list", Menu::Details("spotify:playlist:m_road".into(), "Road".into(), true)),
-        ("lib-playlist", Menu::Library(item(&mut w, LibraryKind::Playlist))),
-        ("lib-folder", Menu::Library(item(&mut w, LibraryKind::Folder))),
+        (
+            "person",
+            Menu::Profile {
+                username: "loop".into(),
+                own: false,
+            },
+        ),
+        (
+            "list",
+            Menu::Details("spotify:playlist:m_road".into(), "Road".into(), true),
+        ),
+        (
+            "lib-playlist",
+            Menu::Library(item(&mut w, LibraryKind::Playlist)),
+        ),
+        (
+            "lib-folder",
+            Menu::Library(item(&mut w, LibraryKind::Folder)),
+        ),
         ("lib-artist", Menu::Library(artist)),
         ("record", Menu::Record(Box::new(record))),
     ];
     for (name, menu) in menus {
         let all = w.app.0.symbols(&menu, &w.host.ctx);
         assert!(!all.is_empty(), "{name} is empty");
-        assert_eq!(all.iter().any(|(i, _)| *i == Icon::ToBottom), name == "song-in-list", "{name}");
+        assert_eq!(
+            all.iter().any(|(i, _)| *i == Icon::ToBottom),
+            name == "song-in-list",
+            "{name}"
+        );
         for (n, (icon, label)) in all.iter().enumerate() {
-            let twin = all[..n].iter().find(|(i, _)| i == icon && *icon != Icon::Trash);
-            assert!(twin.is_none(), "{name}: {label:?} looks like {:?}", twin.unwrap().1);
+            let twin = all[..n]
+                .iter()
+                .find(|(i, _)| i == icon && *icon != Icon::Trash);
+            assert!(
+                twin.is_none(),
+                "{name}: {label:?} looks like {:?}",
+                twin.unwrap().1
+            );
         }
-        for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Spotify), ("am", Skin::Apple)] {
+        for (tag, skin) in [
+            ("glass", Skin::Glass),
+            ("sp", Skin::Spotify),
+            ("am", Skin::Apple),
+        ] {
             w.app.0.set_skin(&mut w.host.ctx, skin);
             w.at(vec2(500., 120.));
             w.app.0.popup(&mut w.host.ctx, menu.clone());
@@ -8378,13 +12475,23 @@ async fn a_song_plays_at_another_tempo() {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.wait().await;
         let song = w.desk().audio.now_playing.clone().expect("a song");
-        let tempo = w.desk().tempo(&song.uri).cloned().expect("the bar asked for the tempo");
+        let tempo = w
+            .desk()
+            .tempo(&song.uri)
+            .cloned()
+            .expect("the bar asked for the tempo");
         let own = tempo.bpm.round();
         let on_bar = |bpm: f32| format!("{bpm:.0} BPM");
         let key = format!("{} {}", tr("Key"), tempo.key);
         let bpm = |w: &mut Walk| (tempo.bpm * w.desk().extra.paces.of(&song.uri)).round();
         // Each of the two tells what it is for.
-        for (n, (name, hint)) in [(on_bar(own), tr("Change the tempo")), (key.clone(), tr("Change the key"))].into_iter().enumerate() {
+        for (n, (name, hint)) in [
+            (on_bar(own), tr("Change the tempo")),
+            (key.clone(), tr("Change the key")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let a = w.node(&name).unwrap_or_else(|| panic!("{name}")).rect;
             w.at(a.center());
             w.frames(70);
@@ -8398,30 +12505,64 @@ async fn a_song_plays_at_another_tempo() {
         }
         w.wait().await;
         w.save(&format!("bpm-{tag}-0"));
-        assert!(w.host.ctx.popup_open(Desk::tempo_menu_id()) && !w.host.ctx.popup_open(Desk::key_menu_id()));
-        assert!(w.node(&MusicKey::camelot(&tempo.key).expect("a key").name()).is_none(), "no piano here");
+        assert!(
+            w.host.ctx.popup_open(Desk::tempo_menu_id())
+                && !w.host.ctx.popup_open(Desk::key_menu_id())
+        );
+        assert!(
+            w.node(&MusicKey::camelot(&tempo.key).expect("a key").name())
+                .is_none(),
+            "no piano here"
+        );
         for _ in 0..5 {
             w.click(tr("A little faster"));
         }
         w.wait().await;
         assert_eq!(bpm(&mut w), own + 5.);
-        assert!(w.node(&on_bar(own + 5.)).is_some(), "the player shows the new tempo");
+        assert!(
+            w.node(&on_bar(own + 5.)).is_some(),
+            "the player shows the new tempo"
+        );
         assert_eq!(w.desk().audio.speed(), w.desk().extra.paces.of(&song.uri));
         w.save(&format!("bpm-{tag}-1"));
         // The slider: its middle is the tempo of the song.
-        let slider = w.host.ctx.access_nodes().iter().filter(|n| n.label == tr("Tempo")).map(|n| n.rect).next_back().expect("a slider");
-        w.press(vec2(slider.left() + slider.width() * 0.75, slider.center().y));
+        let slider = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == tr("Tempo"))
+            .map(|n| n.rect)
+            .next_back()
+            .expect("a slider");
+        w.press(vec2(
+            slider.left() + slider.width() * 0.75,
+            slider.center().y,
+        ));
         w.wait().await;
         w.save(&format!("bpm-{tag}-2"));
-        assert!((bpm(&mut w) - tempo.bpm * 1.25).abs() < 3., "{} of {own}", bpm(&mut w));
+        assert!(
+            (bpm(&mut w) - tempo.bpm * 1.25).abs() < 3.,
+            "{} of {own}",
+            bpm(&mut w)
+        );
         assert_eq!(w.desk().extra.paces.all, 1.);
         // Neither the menu nor the player moves while it is dragged, or the slider would leave the pointer.
         let still = |w: &Walk| {
-            let bpm = w.host.ctx.access_nodes().iter().find(|n| n.label.ends_with(" BPM")).expect("the tempo").rect;
+            let bpm = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| n.label.ends_with(" BPM"))
+                .expect("the tempo")
+                .rect;
             let rect = |label: &str| w.node(label).unwrap_or_else(|| panic!("{label}")).rect;
             (rect(tr("Auto")), rect(&key), bpm.right())
         };
-        let (places, at) = (still(&w), |k: f32| vec2(slider.left() + slider.width() * k, slider.center().y));
+        let (places, at) = (still(&w), |k: f32| {
+            vec2(slider.left() + slider.width() * k, slider.center().y)
+        });
         w.at(at(0.75));
         w.events(&[E::PointerDown]);
         let mut before = f32::MAX;
@@ -8448,7 +12589,14 @@ async fn a_song_plays_at_another_tempo() {
         assert_eq!((w.desk().extra.paces.all, bpm(&mut w)), (1., own));
         w.click(tr("A little slower"));
         w.wait().await;
-        assert_eq!((w.desk().extra.paces.all, bpm(&mut w), w.desk().extra.paces.songs.len()), (1., own - 1., 1));
+        assert_eq!(
+            (
+                w.desk().extra.paces.all,
+                bpm(&mut w),
+                w.desk().extra.paces.songs.len()
+            ),
+            (1., own - 1., 1)
+        );
         // The key has a menu of its own, and one closes the other.
         w.tap(Key::Escape);
         for f in 0..6 {
@@ -8460,9 +12608,17 @@ async fn a_song_plays_at_another_tempo() {
         w.click(&key);
         w.wait().await;
         w.save(&format!("bpm-{tag}-3-key"));
-        assert!(w.host.ctx.popup_open(Desk::key_menu_id()) && !w.host.ctx.popup_open(Desk::tempo_menu_id()));
+        assert!(
+            w.host.ctx.popup_open(Desk::key_menu_id())
+                && !w.host.ctx.popup_open(Desk::tempo_menu_id())
+        );
         // Its steps move nothing either.
-        let place = |w: &Walk| (w.node(tr("Auto")).expect("the menu").rect, w.node(&on_bar(own - 1.)).expect("the tempo").rect);
+        let place = |w: &Walk| {
+            (
+                w.node(tr("Auto")).expect("the menu").rect,
+                w.node(&on_bar(own - 1.)).expect("the tempo").rect,
+            )
+        };
         let places = place(&w);
         for n in 0..12 {
             w.click(tr("A semitone higher"));
@@ -8516,7 +12672,11 @@ async fn apple_key() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     let song = w.desk().audio.now_playing.clone().expect("a song");
     for (tag, light) in [("dark", false), ("light", true)] {
-        w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
+        w.desk().extra.appearance = if light {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        };
         w.wait().await;
         w.click(tr("More controls"));
         w.wait().await;
@@ -8571,30 +12731,67 @@ async fn apple_glass() {
         w.desk().v.pane = Pane::None;
         w.adjust().await;
         w.save(&format!("am-glass-{tag}-settings"));
-        assert_eq!(w.desk().v.apple.bright, look == Appearance::Light, "the color of the playlist before is gone");
-        let y = |w: &Walk, label: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == label).map(|n| n.rect.top());
-        let (side, clear, player) = (y(&w, "Light"), y(&w, "Clear"), y(&w, "Bring back the Spotify player"));
-        assert!(side.is_some() && side < clear && clear < player, "{side:?} {clear:?} {player:?}");
+        assert_eq!(
+            w.desk().v.apple.bright,
+            look == Appearance::Light,
+            "the color of the playlist before is gone"
+        );
+        let y = |w: &Walk, label: &str| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| n.label == label)
+                .map(|n| n.rect.top())
+        };
+        let (side, clear, player) = (
+            y(&w, "Light"),
+            y(&w, "Clear"),
+            y(&w, "Bring back the Spotify player"),
+        );
+        assert!(
+            side.is_some() && side < clear && clear < player,
+            "{side:?} {clear:?} {player:?}"
+        );
         for label in ["Transparency", "Blur", "Refraction", "Edge highlights"] {
             assert!(y(&w, label).is_some(), "{label}")
         }
-        for route in [Route::Settings, Route::Theme("apple-music".into()), Route::Themes] {
+        for route in [
+            Route::Settings,
+            Route::Theme("apple-music".into()),
+            Route::Themes,
+        ] {
             w.go(route.clone()).await;
-            assert!(y(&w, "Bring back the Spotify player").is_none() && y(&w, "Transparency").is_none(), "{route:?} is no place for them");
+            assert!(
+                y(&w, "Bring back the Spotify player").is_none() && y(&w, "Transparency").is_none(),
+                "{route:?} is no place for them"
+            );
         }
         let usual = w.host.ctx.theme.glass_tint;
         for preset in ["Clear", "Default", "Tinted"] {
             w.adjust().await;
             w.scroll_to("Clear", 500.).await;
             let line = w.node("Clear").expect("the glass is there").rect.center().y;
-            let at = w.host.ctx.access_nodes().iter().find(|n| n.label == preset && (n.rect.center().y - line).abs() < 1.).expect(preset).rect.center();
+            let at = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| n.label == preset && (n.rect.center().y - line).abs() < 1.)
+                .expect(preset)
+                .rect
+                .center();
             w.press(at);
             w.wait().await;
             w.go(list("m_road")).await;
             w.desk().v.pane = Pane::Queue;
             w.wait().await;
             w.save(&format!("am-glass-{tag}-{}", preset.to_lowercase()));
-            assert_eq!(w.host.ctx.theme.glass_tint == usual, preset == "Default", "{preset}");
+            assert_eq!(
+                w.host.ctx.theme.glass_tint == usual,
+                preset == "Default",
+                "{preset}"
+            );
             w.desk().v.pane = Pane::None
         }
         w.desk().extra.glasses.clear()
@@ -8633,7 +12830,10 @@ async fn apple_theme_page() {
     w.click(tr("Next picture"));
     w.wait().await;
     w.save("am-theme-4-music-next");
-    let down = [E::PointerMoved(vec2(1300., 500.)), E::Scroll(vec2(0., -500.))];
+    let down = [
+        E::PointerMoved(vec2(1300., 500.)),
+        E::Scroll(vec2(0., -500.)),
+    ];
     w.events(&down);
     w.wait().await;
     w.save("am-theme-4-music-below");
@@ -8657,7 +12857,10 @@ async fn apple_theme_page() {
     assert!(w.desk().extra.theme.is_some() && !w.desk().v.apple.bright);
     w.click(tr("Light"));
     w.wait().await;
-    assert!(w.desk().extra.theme.is_none() && w.desk().v.apple.bright, "the light side comes");
+    assert!(
+        w.desk().extra.theme.is_none() && w.desk().v.apple.bright,
+        "the light side comes"
+    );
     w.click(tr("Dark"));
     w.wait().await;
     w.save("am-theme-5-music-dark");
@@ -8676,11 +12879,19 @@ async fn the_mark_runs_between_filters() {
         let mark = |w: &Walk, y: f32| {
             let (px, wide) = (w.host.pixels(), w.size.0 as usize);
             let line = &px[(y as usize - 12) * wide * 4..][..wide * 4];
-            let blue: Vec<usize> = (0..wide).filter(|x| line[x * 4 + 2] > 200 && line[x * 4] < 90).collect();
-            (blue.first().copied().unwrap_or(0) as f32, blue.last().copied().unwrap_or(0) as f32)
+            let blue: Vec<usize> = (0..wide)
+                .filter(|x| line[x * 4 + 2] > 200 && line[x * 4] < 90)
+                .collect();
+            (
+                blue.first().copied().unwrap_or(0) as f32,
+                blue.last().copied().unwrap_or(0) as f32,
+            )
         };
         let mut before = w.node("All").expect("a filter").rect;
-        for (n, name) in ["Albums", "Tracks", "Playlists", "Tracks"].iter().enumerate() {
+        for (n, name) in ["Albums", "Tracks", "Playlists", "Tracks"]
+            .iter()
+            .enumerate()
+        {
             let a = w.node(name).expect("a filter").rect;
             w.at(a.center());
             w.frames(8);
@@ -8693,20 +12904,34 @@ async fn the_mark_runs_between_filters() {
                 if tag == "glass" && f == 1 {
                     let (l, r) = mark(&w, a.center().y);
                     let mid = (l + r) * 0.5;
-                    assert!((mid - before.center().x) * (mid - a.center().x) < 0., "{name}: it is on its way, {l} {r}");
+                    assert!(
+                        (mid - before.center().x) * (mid - a.center().x) < 0.,
+                        "{name}: it is on its way, {l} {r}"
+                    );
                 }
             }
             w.wait().await;
             w.save(&format!("filter-{tag}-{n}-end"));
             if tag == "glass" {
                 let (l, r) = mark(&w, a.center().y);
-                assert!(l > a.left() - 4. && r < a.right() + 4. && r - l > a.width() * 0.6, "{name}: it has arrived, {l} {r} in {a:?}");
+                assert!(
+                    l > a.left() - 4. && r < a.right() + 4. && r - l > a.width() * 0.6,
+                    "{name}: it has arrived, {l} {r} in {a:?}"
+                );
             }
             before = a;
         }
         w.go(Route::home()).await;
         for (n, name) in ["Audiobooks", "Podcasts", "All"].iter().enumerate() {
-            let p = w.host.ctx.access_nodes().iter().filter(|x| x.label == *name && x.rect.left() > 330.).map(|x| x.rect.center()).min_by(|a, b| a.y.total_cmp(&b.y)).expect("a facet");
+            let p = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|x| x.label == *name && x.rect.left() > 330.)
+                .map(|x| x.rect.center())
+                .min_by(|a, b| a.y.total_cmp(&b.y))
+                .expect("a facet");
             w.at(p);
             w.frames(8);
             let old = w.host.pixels();
@@ -8714,8 +12939,16 @@ async fn the_mark_runs_between_filters() {
             // The cards leave step by step and are not gone in the frame of the click.
             let (new, wide) = (w.host.pixels(), w.size.0 as usize);
             let from = (p.y as usize + 40) * wide * 4;
-            let changed = old[from..].iter().zip(&new[from..]).filter(|(a, b)| a.abs_diff(**b) > 24).count();
-            assert!(changed * 100 < old.len() - from, "{name}: {changed} of {} jumped", old.len() - from);
+            let changed = old[from..]
+                .iter()
+                .zip(&new[from..])
+                .filter(|(a, b)| a.abs_diff(**b) > 24)
+                .count();
+            assert!(
+                changed * 100 < old.len() - from,
+                "{name}: {changed} of {} jumped",
+                old.len() - from
+            );
             for f in 0..8 {
                 w.save(&format!("facet-{tag}-{n}-{f}"));
                 w.frames(2);
@@ -8732,7 +12965,16 @@ async fn partial_frames_match_full_ones() {
     for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Spotify)] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
-        for (n, route) in [Route::home(), list("m_rain"), Route::item("spotify:artist:juno"), Route::library(), Route::Themes].into_iter().enumerate() {
+        for (n, route) in [
+            Route::home(),
+            list("m_rain"),
+            Route::item("spotify:artist:juno"),
+            Route::library(),
+            Route::Themes,
+        ]
+        .into_iter()
+        .enumerate()
+        {
             w.go(route).await;
             for p in [vec2(420., 240.), vec2(90., 420.), vec2(700., 400.)] {
                 w.at(p);
@@ -8744,9 +12986,17 @@ async fn partial_frames_match_full_ones() {
             w.host.step(&mut w.app, 0., &[]);
             let full = w.host.pixels();
             w.host.set_full_redraw(false);
-            let worst = part.iter().zip(&full).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+            let worst = part
+                .iter()
+                .zip(&full)
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap();
             let many = part.iter().zip(&full).filter(|(a, b)| a != b).count();
-            assert!(worst <= 1, "{tag}, page {n}: {many} values differ by up to {worst}");
+            assert!(
+                worst <= 1,
+                "{tag}, page {n}: {many} values differ by up to {worst}"
+            );
         }
         // While music plays only the seek line and the marks of the song move.
         w.go(list("m_rain")).await;
@@ -8769,7 +13019,15 @@ async fn select_fields_flow_back() {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.go(Route::Settings).await;
-        let fields = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.role == Role::ComboBox).map(|n| n.rect).collect::<Vec<_>>();
+        let fields = |w: &Walk| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| n.role == Role::ComboBox)
+                .map(|n| n.rect)
+                .collect::<Vec<_>>()
+        };
         // Below the language is the quality of the stream.
         let at = w.page().left() + 2.;
         w.at(vec2(at, 200.));
@@ -8783,14 +13041,25 @@ async fn select_fields_flow_back() {
         }
         w.wait().await;
         w.save(&format!("field-{tag}-open"));
-        let rows = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.role == Role::MenuItem).map(|n| n.rect.center()).collect::<Vec<_>>();
+        let rows = |w: &Walk| {
+            w.host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| n.role == Role::MenuItem)
+                .map(|n| n.rect.center())
+                .collect::<Vec<_>>()
+        };
         let choice = rows(&w)[1];
         w.press(choice);
         for n in 0..14 {
             w.save(&format!("field-{tag}-shut-{n}"));
             w.frames(2);
         }
-        assert!(rows(&w).is_empty(), "{tag}: nothing can be picked on the way back");
+        assert!(
+            rows(&w).is_empty(),
+            "{tag}: nothing can be picked on the way back"
+        );
         w.wait().await;
         assert!(!w.host.ctx.wants_repaint(), "{tag}: it comes to rest");
         w.save(&format!("field-{tag}-shut"));
@@ -8823,13 +13092,29 @@ async fn apple_liked_more() {
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::item(LIKED)).await;
         w.save(&format!("am-liked-{tag}-0"));
-        let more: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.label == "More options").map(|n| n.rect).collect();
-        assert!(more.len() == 1 && more[0].center().y < 60., "{tag}: {more:?}");
-        assert!(w.find("Share").is_none(), "{tag}: nobody else can open these");
+        let more: Vec<_> = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .filter(|n| n.label == "More options")
+            .map(|n| n.rect)
+            .collect();
+        assert!(
+            more.len() == 1 && more[0].center().y < 60.,
+            "{tag}: {more:?}"
+        );
+        assert!(
+            w.find("Share").is_none(),
+            "{tag}: nobody else can open these"
+        );
         w.click("More options");
         w.wait().await;
         w.save(&format!("am-liked-{tag}-1-menu"));
-        assert!(w.find("Set custom cover").is_some(), "{tag}: the menu of the page");
+        assert!(
+            w.find("Set custom cover").is_some(),
+            "{tag}: the menu of the page"
+        );
     }
 }
 /// The editor of a transition has the place of the sheet, which gives way to it and comes back.
@@ -8839,7 +13124,11 @@ async fn apple_mix_editor() {
     let mut w = Walk::playing((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     for (tag, light) in [("dark", false), ("light", true)] {
-        w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
+        w.desk().extra.appearance = if light {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        };
         w.desk().extra.mixes.remove("spotify:playlist:m_road");
         w.go(list("m_road")).await;
         w.click("Mix");
@@ -8853,7 +13142,10 @@ async fn apple_mix_editor() {
         w.wait().await;
         w.save(&format!("am-mix-{tag}-1-docked"));
         let editor = w.desk().v.floating[4];
-        assert!(w.desk().v.pane == Pane::None && editor.is_positive() && editor.left() > 1100., "{tag}: {editor:?}");
+        assert!(
+            w.desk().v.pane == Pane::None && editor.is_positive() && editor.left() > 1100.,
+            "{tag}: {editor:?}"
+        );
         w.click("Expand to fullscreen");
         w.wait().await;
         w.save(&format!("am-mix-{tag}-2-full"));
@@ -8862,7 +13154,10 @@ async fn apple_mix_editor() {
         w.click("Close");
         w.wait().await;
         w.save(&format!("am-mix-{tag}-3-closed"));
-        assert!(!w.desk().editing_mix() && w.desk().v.pane == Pane::Lyrics, "{tag}: the lyrics are back");
+        assert!(
+            !w.desk().editing_mix() && w.desk().v.pane == Pane::Lyrics,
+            "{tag}: the lyrics are back"
+        );
         w.desk().v.pane = Pane::None;
         w.wait().await;
     }
@@ -8891,13 +13186,22 @@ async fn mix_editor_in_glass() {
     }
     w.wait().await;
     w.save("mixglass-3-full");
-    assert!(w.find("Home").is_none() && w.find("Library width").is_none(), "nothing under it can be reached");
+    assert!(
+        w.find("Home").is_none() && w.find("Library width").is_none(),
+        "nothing under it can be reached"
+    );
     w.click("EQ");
     w.wait().await;
     w.save("mixglass-4-menu");
     w.click("End bass swap");
     w.wait().await;
-    let draft = w.desk().mixer.editor.as_ref().and_then(|e| e.draft).expect("a custom draft");
+    let draft = w
+        .desk()
+        .mixer
+        .editor
+        .as_ref()
+        .and_then(|e| e.draft)
+        .expect("a custom draft");
     assert_eq!(draft.eq, EqBlend::BassSwapAtEnd);
     w.click("Try out");
     w.wait().await;
@@ -8951,7 +13255,13 @@ async fn mix_editor_visuals() {
     w.save("mixui-2-menu");
     w.click("End bass swap");
     w.wait().await;
-    let draft = w.desk().mixer.editor.as_ref().and_then(|e| e.draft).expect("a custom draft");
+    let draft = w
+        .desk()
+        .mixer
+        .editor
+        .as_ref()
+        .and_then(|e| e.draft)
+        .expect("a custom draft");
     assert_eq!(draft.eq, EqBlend::BassSwapAtEnd);
     w.click("Undo");
     w.wait().await;
@@ -8961,23 +13271,50 @@ async fn mix_editor_visuals() {
     assert_eq!(w.desk().mixer.editor.as_ref().unwrap().draft, Some(draft));
     w.click("Rise");
     w.wait().await;
-    let draft = w.desk().mixer.editor.as_ref().and_then(|e| e.draft).expect("a preset draft");
-    assert_eq!((draft.volume, draft.eq, draft.filter), (VolumeBlend::Overlap, EqBlend::BassSwap, FilterBlend::None));
+    let draft = w
+        .desk()
+        .mixer
+        .editor
+        .as_ref()
+        .and_then(|e| e.draft)
+        .expect("a preset draft");
+    assert_eq!(
+        (draft.volume, draft.eq, draft.filter),
+        (VolumeBlend::Overlap, EqBlend::BassSwap, FilterBlend::None)
+    );
     w.click("Save");
     w.wait().await;
-    let stored = w.desk().extra.mixes.get("spotify:playlist:m_road").and_then(|m| m.pairs.values().next().copied());
-    assert_eq!(stored.and_then(|t| t.preset), Some(rustify_core::mix::Preset::Rise));
+    let stored = w
+        .desk()
+        .extra
+        .mixes
+        .get("spotify:playlist:m_road")
+        .and_then(|m| m.pairs.values().next().copied());
+    assert_eq!(
+        stored.and_then(|t| t.preset),
+        Some(rustify_core::mix::Preset::Rise)
+    );
     // No transition disables the controls and is kept when saved.
     w.click("No transition");
     w.wait().await;
-    assert_eq!(w.desk().mixer.editor.as_ref().and_then(|e| e.draft).and_then(|t| t.preset), Some(rustify_core::mix::Preset::NoTransition));
+    assert_eq!(
+        w.desk()
+            .mixer
+            .editor
+            .as_ref()
+            .and_then(|e| e.draft)
+            .and_then(|t| t.preset),
+        Some(rustify_core::mix::Preset::NoTransition)
+    );
     w.click("Auto");
     w.wait().await;
     assert_eq!(w.desk().mixer.editor.as_ref().and_then(|e| e.draft), None);
     // Try out reveals the two new effect rows and remembers the choice.
     w.click("Try out");
     w.wait().await;
-    assert!(w.desk().extra.mix_effects && w.find("Effects").is_some() && w.find("Looping").is_some());
+    assert!(
+        w.desk().extra.mix_effects && w.find("Effects").is_some() && w.find("Looping").is_some()
+    );
     w.click("Effects");
     w.wait().await;
     w.click("Echo ½ cut end");
@@ -8997,7 +13334,10 @@ async fn mix_editor_visuals() {
     w.save("mixui-3-tryout");
     w.tap(Key::Escape);
     w.wait().await;
-    assert!(w.desk().mixer.editor.as_ref().is_some_and(|e| !e.expanded), "Escape leaves full screen first");
+    assert!(
+        w.desk().mixer.editor.as_ref().is_some_and(|e| !e.expanded),
+        "Escape leaves full screen first"
+    );
     w.tap(Key::Escape);
     w.wait().await;
     w.save("mixui-4-discard");
@@ -9008,13 +13348,22 @@ async fn mix_editor_visuals() {
     w.wait().await;
     w.click("No transition");
     w.wait().await;
-    assert!(w.find("Play transition preview").is_none() && w.find("Stop transition preview").is_none());
+    assert!(
+        w.find("Play transition preview").is_none() && w.find("Stop transition preview").is_none()
+    );
     w.tap(Key::Escape);
     w.wait().await;
     w.click("Discard");
     w.wait().await;
     assert!(w.desk().mixer.editor.is_none());
-    assert_eq!(w.desk().extra.mixes["spotify:playlist:m_road"].pairs.values().next().copied(), stored);
+    assert_eq!(
+        w.desk().extra.mixes["spotify:playlist:m_road"]
+            .pairs
+            .values()
+            .next()
+            .copied(),
+        stored
+    );
     w.press(w.top("Transition: Rise"));
     w.wait().await;
     w.click("Auto");
@@ -9025,7 +13374,14 @@ async fn mix_editor_visuals() {
     w.click("Discard");
     w.wait().await;
     assert!(!css::spotify() && w.desk().mixer.editor.is_none());
-    assert_eq!(w.desk().extra.mixes["spotify:playlist:m_road"].pairs.values().next().copied(), stored);
+    assert_eq!(
+        w.desk().extra.mixes["spotify:playlist:m_road"]
+            .pairs
+            .values()
+            .next()
+            .copied(),
+        stored
+    );
     w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
     w.desk().extra.mix_effects = false;
     w.desk().extra.mixes.remove("spotify:playlist:m_road");
@@ -9066,13 +13422,20 @@ async fn apple_drawn_in_a_second() {
             drawn += info.gpu.redrawn_px;
             some += (info.gpu.redrawn_px > 0) as usize;
             all += !w.host.last_frame_partial() as usize;
-            tokio::time::sleep(Duration::from_secs_f64(1. / FRAMES as f64).saturating_sub(start.elapsed())).await
+            tokio::time::sleep(
+                Duration::from_secs_f64(1. / FRAMES as f64).saturating_sub(start.elapsed()),
+            )
+            .await
         }
         ui.sort_by(f32::total_cmp);
         println!("{scene}: {some} of {FRAMES} frames draw, {all} the whole window, {} million pixels, {:.2} ms of code in the middle one", drawn / 1_000_000, ui[FRAMES / 2]);
         whole.insert(scene, all);
     }
-    assert!(whole["stage"] < FRAMES / 3, "{} frames draw the whole big player", whole["stage"]);
+    assert!(
+        whole["stage"] < FRAMES / 3,
+        "{} frames draw the whole big player",
+        whole["stage"]
+    );
 }
 /// What a frame costs while the words of a song light up in the big player and on the whole screen, in
 /// every theme. Like [`what_a_scroll_costs`] it prints the times.
@@ -9080,11 +13443,23 @@ async fn apple_drawn_in_a_second() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn what_the_lyrics_cost() {
     let soft = std::env::var_os("RUST_GLASS_SOFTWARE").is_some();
-    let mut w = if soft { Walk::scaled((960, 540), 0.53).await } else { Walk::scaled((1920, 1080), 1.).await };
-    for (skin, name) in [(Skin::Spotify, "Spotify"), (Skin::Glass, "Liquid Glass"), (Skin::Apple, "Apple Music")] {
+    let mut w = if soft {
+        Walk::scaled((960, 540), 0.53).await
+    } else {
+        Walk::scaled((1920, 1080), 1.).await
+    };
+    for (skin, name) in [
+        (Skin::Spotify, "Spotify"),
+        (Skin::Glass, "Liquid Glass"),
+        (Skin::Apple, "Apple Music"),
+    ] {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.play("water", 1, 74_000, false).await;
-        for (place, wide) in [("panel", false), ("big player", true), ("whole screen", true)] {
+        for (place, wide) in [
+            ("panel", false),
+            ("big player", true),
+            ("whole screen", true),
+        ] {
             w.desk().v.pane = Pane::None;
             if wide && !w.desk().v.expanded {
                 w.desk().expand_player();
@@ -9096,7 +13471,11 @@ async fn what_the_lyrics_cost() {
             w.wait().await;
             w.at(vec2(3., 3.));
             w.wait().await;
-            w.save(&format!("cost-{}-{}", name.replace(' ', "").to_lowercase(), place.replace(' ', "-")));
+            w.save(&format!(
+                "cost-{}-{}",
+                name.replace(' ', "").to_lowercase(),
+                place.replace(' ', "-")
+            ));
             let mut all: [Vec<f32>; 6] = Default::default();
             let mut kept = 0;
             for n in 0..if soft { 24 } else { 960 } {
@@ -9107,7 +13486,14 @@ async fn what_the_lyrics_cost() {
                 let (last, gpu) = (w.host.info.last, w.host.info.gpu);
                 kept = gpu.kept.max(kept);
                 if n >= 8 {
-                    let row = [last.ui_ms, last.encode_ms, last.gpu_ms.unwrap_or(0.), gpu.redrawn_px as f32 / 1e6, gpu.passes as f32, whole];
+                    let row = [
+                        last.ui_ms,
+                        last.encode_ms,
+                        last.gpu_ms.unwrap_or(0.),
+                        gpu.redrawn_px as f32 / 1e6,
+                        gpu.passes as f32,
+                        whole,
+                    ];
                     all.iter_mut().zip(row).for_each(|(a, v)| a.push(v))
                 }
             }
@@ -9132,11 +13518,23 @@ async fn what_the_lyrics_cost() {
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn what_a_scroll_costs() {
     let soft = std::env::var_os("RUST_GLASS_SOFTWARE").is_some();
-    let mut w = if soft { Walk::scaled((960, 520), 0.53).await } else { Walk::scaled((1920, 1040), 1.06).await };
+    let mut w = if soft {
+        Walk::scaled((960, 520), 0.53).await
+    } else {
+        Walk::scaled((1920, 1040), 1.06).await
+    };
     w.play("water", 1, 74_000, false).await;
-    for (skin, name) in [(Skin::Spotify, "Spotify"), (Skin::Glass, "Liquid Glass"), (Skin::Apple, "Apple Music")] {
+    for (skin, name) in [
+        (Skin::Spotify, "Spotify"),
+        (Skin::Glass, "Liquid Glass"),
+        (Skin::Apple, "Apple Music"),
+    ] {
         w.app.0.set_skin(&mut w.host.ctx, skin);
-        for (route, page) in [(list("m_road"), "playlist"), (Route::home(), "home"), (Route::item("spotify:artist:juno"), "artist")] {
+        for (route, page) in [
+            (list("m_road"), "playlist"),
+            (Route::home(), "home"),
+            (Route::item("spotify:artist:juno"), "artist"),
+        ] {
             w.go(route).await;
             w.wait().await;
             w.at(vec2(1000., 500.));
@@ -9145,15 +13543,31 @@ async fn what_a_scroll_costs() {
             let mut kept = 0;
             for n in 0..if soft { 32 } else { 240 } {
                 // A turn of the wheel every few frames, down and up again.
-                let turn = if n / (if soft { 16 } else { 60 }) % 2 == 0 { -40. } else { 40. };
-                let events = if n % 4 == 0 { vec![E::Scroll(vec2(0., turn))] } else { vec![] };
+                let turn = if n / (if soft { 16 } else { 60 }) % 2 == 0 {
+                    -40.
+                } else {
+                    40.
+                };
+                let events = if n % 4 == 0 {
+                    vec![E::Scroll(vec2(0., turn))]
+                } else {
+                    vec![]
+                };
                 let start = Instant::now();
                 w.host.step(&mut w.app, 1. / 120., &events);
                 let whole = start.elapsed().as_secs_f32() * 1000.;
                 let (last, gpu) = (w.host.info.last, w.host.info.gpu);
                 kept = gpu.kept.max(kept);
                 if n >= 8 {
-                    let row = [last.ui_ms, last.encode_ms, last.gpu_ms.unwrap_or(0.), gpu.redrawn_px as f32 / 1e6, gpu.captured_px as f32 / 1e6, gpu.passes as f32, whole];
+                    let row = [
+                        last.ui_ms,
+                        last.encode_ms,
+                        last.gpu_ms.unwrap_or(0.),
+                        gpu.redrawn_px as f32 / 1e6,
+                        gpu.captured_px as f32 / 1e6,
+                        gpu.passes as f32,
+                        whole,
+                    ];
                     all.iter_mut().zip(row).for_each(|(a, v)| a.push(v))
                 }
             }
@@ -9166,14 +13580,21 @@ async fn what_a_scroll_costs() {
                 "SCROLL {name}, {page}, {kept} shapes kept: ui {:.2} ({:.2}), encode {:.2} ({:.2}), gpu {:.2} ({:.2}) ms, {:.2} million pixels, {:.2} behind glass, {} passes, {:.2} ms in all",
                 at(ui, 0.5), at(ui, 0.95), at(encode, 0.5), at(encode, 0.95), at(gpu, 0.5), at(gpu, 0.95), at(px, 0.5), at(captured, 0.5), at(passes, 0.5), at(whole, 0.5)
             );
-            assert!(kept > 0 || skin == Skin::Apple, "{name}, {page}: the picture behind the page is painted again and again");
+            assert!(
+                kept > 0 || skin == Skin::Apple,
+                "{name}, {page}: the picture behind the page is painted again and again"
+            );
             // The same moment, once as it is and once with nothing kept from the frames before.
             w.host.step(&mut w.app, 0., &[]);
             let quick = w.host.pixels();
             w.host.set_full_redraw(true);
             w.host.step(&mut w.app, 0., &[]);
             w.host.set_full_redraw(false);
-            let off = quick.iter().zip(&w.host.pixels()).map(|(a, b)| a.abs_diff(*b)).max();
+            let off = quick
+                .iter()
+                .zip(&w.host.pixels())
+                .map(|(a, b)| a.abs_diff(*b))
+                .max();
             assert!(off <= Some(1), "{name}, {page}: {off:?} off");
         }
     }
@@ -9189,23 +13610,55 @@ async fn apple_columns_sort() {
     // Songs from the top down, by their lines.
     let songs = |w: &Walk, all: &[Track]| {
         let nodes = w.host.ctx.access_nodes();
-        let line = |t: &Track| nodes.iter().find(|n| n.label == t.title && n.rect.width() > 700.);
-        let mut seen: Vec<(i32, usize)> = all.iter().enumerate().filter_map(|(i, t)| line(t).map(|n| (n.rect.top() as i32, i))).collect();
+        let line = |t: &Track| {
+            nodes
+                .iter()
+                .find(|n| n.label == t.title && n.rect.width() > 700.)
+        };
+        let mut seen: Vec<(i32, usize)> = all
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| line(t).map(|n| (n.rect.top() as i32, i)))
+            .collect();
         seen.sort();
         seen.into_iter().map(|s| s.1).collect::<Vec<_>>()
     };
-    for (tag, uri, columns) in [("album", "spotify:album:water", &[("Song", 4), ("Artist", 2), ("Plays", 2)][..]), ("list", "spotify:playlist:m_road", &[("Title", 4), ("Album", 2)])] {
+    for (tag, uri, columns) in [
+        (
+            "album",
+            "spotify:album:water",
+            &[("Song", 4), ("Artist", 2), ("Plays", 2)][..],
+        ),
+        (
+            "list",
+            "spotify:playlist:m_road",
+            &[("Title", 4), ("Album", 2)],
+        ),
+    ] {
         let r = Route::item(uri);
         w.go(r.clone()).await;
         let all = w.desk().pages[&r].playback().unwrap().2.to_vec();
         let own = songs(&w, &all);
         assert!(own.len() > 4 && own.is_sorted(), "{own:?}");
         // The first song is picked, and stays that wherever it goes.
-        let first = w.host.ctx.access_nodes().iter().find(|n| n.label == all[0].title && n.rect.width() > 700.).unwrap().rect;
+        let first = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == all[0].title && n.rect.width() > 700.)
+            .unwrap()
+            .rect;
         w.press(vec2(first.left() + 200., first.center().y));
         for &(name, times) in columns {
             // Sorted by its artists, a playlist calls its first column so.
-            let label = |n: usize| if n > 3 && tag == "list" { "Artist" } else { name };
+            let label = |n: usize| {
+                if n > 3 && tag == "list" {
+                    "Artist"
+                } else {
+                    name
+                }
+            };
             for n in 1..=times {
                 w.click(label(n));
                 w.wait().await;
@@ -9214,9 +13667,16 @@ async fn apple_columns_sort() {
                 let sort = w.desk().playlist_sort_for(uri, false);
                 let wanted = playlist_sort_order(&all, sort);
                 let seen = songs(&w, &all);
-                assert_eq!(seen[..], wanted[..seen.len()], "{tag}, {name}, press {n}: {sort:?}");
+                assert_eq!(
+                    seen[..],
+                    wanted[..seen.len()],
+                    "{tag}, {name}, press {n}: {sort:?}"
+                );
                 let line = w.desk().v.apple.line.clone().expect("a picked line");
-                assert_eq!(all[wanted[line.2]].uri, all[0].uri, "another line is picked");
+                assert_eq!(
+                    all[wanted[line.2]].uri, all[0].uri,
+                    "another line is picked"
+                );
                 w.save(&format!("am-sort-{tag}-{}-{n}", name.replace(' ', "")));
             }
             w.click(label(times + 1));
@@ -9224,7 +13684,10 @@ async fn apple_columns_sort() {
             assert_eq!(songs(&w, &all), own, "{tag}, {name}: back to its own order");
             assert!(!w.desk().extra.playlist_sort.contains_key(uri));
         }
-        assert!(!w.host.ctx.access_nodes().iter().any(|n| n.label == "Time"), "the time is no button");
+        assert!(
+            !w.host.ctx.access_nodes().iter().any(|n| n.label == "Time"),
+            "the time is no button"
+        );
     }
     // Liked Songs have the last added ones on top by themselves, and turn around.
     w.go(Route::item(LIKED)).await;
@@ -9235,12 +13698,24 @@ async fn apple_columns_sort() {
     }
     w.wait().await;
     let liked = |w: &mut Walk| w.desk().playlist_sort_for(LIKED, true);
-    assert_eq!(liked(&mut w), PlaylistSortSetting { key: PlaylistSort::Added, desc: true });
+    assert_eq!(
+        liked(&mut w),
+        PlaylistSortSetting {
+            key: PlaylistSort::Added,
+            desc: true
+        }
+    );
     w.save("am-sort-liked-0");
     for desc in [false, true] {
         w.click("Date added");
         w.wait().await;
-        assert_eq!(liked(&mut w), PlaylistSortSetting { key: PlaylistSort::Added, desc });
+        assert_eq!(
+            liked(&mut w),
+            PlaylistSortSetting {
+                key: PlaylistSort::Added,
+                desc
+            }
+        );
     }
     // Play starts with what is on top.
     let water = Route::item("spotify:album:water");
@@ -9252,7 +13727,10 @@ async fn apple_columns_sort() {
     let play = w.top("Play");
     w.press(play);
     w.wait().await;
-    assert_eq!(w.desk().audio.now_playing.as_ref().map(|t| t.title.clone()), Some(all[top].title.clone()));
+    assert_eq!(
+        w.desk().audio.now_playing.as_ref().map(|t| t.title.clone()),
+        Some(all[top].title.clone())
+    );
     w.desk().extra.appearance = Appearance::Light;
     w.wait().await;
     w.save("am-sort-light");
@@ -9274,8 +13752,27 @@ async fn apple_columns_hide() {
     }
     w.wait().await;
     // The names above the songs, which are buttons, and not the entries of the menu.
-    let names = |w: &Walk, all: &[&str]| all.iter().map(|name| w.host.ctx.access_nodes().iter().any(|n| n.label == *name && n.rect.height() < 26. && n.rect.width() < 700. && n.role != Role::MenuItem)).collect::<Vec<_>>();
-    for (tag, route, album, [second, third]) in [("list", road, false, ["Album", "Date added"]), ("album", Route::item("spotify:album:water"), true, ["Artist", "Plays"])] {
+    let names = |w: &Walk, all: &[&str]| {
+        all.iter()
+            .map(|name| {
+                w.host.ctx.access_nodes().iter().any(|n| {
+                    n.label == *name
+                        && n.rect.height() < 26.
+                        && n.rect.width() < 700.
+                        && n.role != Role::MenuItem
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    for (tag, route, album, [second, third]) in [
+        ("list", road, false, ["Album", "Date added"]),
+        (
+            "album",
+            Route::item("spotify:album:water"),
+            true,
+            ["Artist", "Plays"],
+        ),
+    ] {
         w.go(route).await;
         w.wait().await;
         let first = if album { "Song" } else { "Title" };
@@ -9285,7 +13782,13 @@ async fn apple_columns_hide() {
         for at in [vec2(1300., head.y), head] {
             w.right_press(at);
             w.wait().await;
-            assert!(matches!(w.desk().v.menu, Some(menus::Menu::Columns { last: true, .. })), "{tag}: a right click at {at:?}");
+            assert!(
+                matches!(
+                    w.desk().v.menu,
+                    Some(menus::Menu::Columns { last: true, .. })
+                ),
+                "{tag}: a right click at {at:?}"
+            );
             w.save(&format!("am-hide-{tag}-menu"));
             w.tap(Key::Escape);
             w.wait().await;
@@ -9294,24 +13797,49 @@ async fn apple_columns_hide() {
         for (n, name) in [second, third].into_iter().enumerate() {
             w.right_press(vec2(1300., head.y));
             w.wait().await;
-            let entry = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().rev().find(|n| n.label == name).expect("an entry").rect.center();
+            let entry = |w: &Walk, name: &str| {
+                w.host
+                    .ctx
+                    .access_nodes()
+                    .iter()
+                    .rev()
+                    .find(|n| n.label == name)
+                    .expect("an entry")
+                    .rect
+                    .center()
+            };
             let at = entry(&w, name);
             w.press(at);
             w.wait().await;
-            assert!(w.desk().extra.song_hidden[album as usize][n] && w.desk().v.menu.is_some(), "{tag}: {name} is hidden, and the menu stays");
+            assert!(
+                w.desk().extra.song_hidden[album as usize][n] && w.desk().v.menu.is_some(),
+                "{tag}: {name} is hidden, and the menu stays"
+            );
             w.save(&format!("am-hide-{tag}-{n}-open"));
             w.tap(Key::Escape);
             w.wait().await;
             w.at(Vec2::ZERO);
             w.wait().await;
-            assert_eq!(names(&w, &[second, third]), [n == 1, n == 0], "{tag}: without {name}");
+            assert_eq!(
+                names(&w, &[second, third]),
+                [n == 1, n == 0],
+                "{tag}: without {name}"
+            );
             w.save(&format!("am-hide-{tag}-{n}"));
             w.desk().extra.song_hidden = [[false; 2]; 2];
             w.wait().await;
         }
         // Dragged far out of the list, the end of a column stays as far as it can go on that side.
         let edge = |w: &Walk| {
-            let name = w.host.ctx.access_nodes().iter().filter(|n| n.label == second).map(|n| n.rect).min_by(|a, b| a.top().total_cmp(&b.top())).expect("the second column");
+            let name = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .filter(|n| n.label == second)
+                .map(|n| n.rect)
+                .min_by(|a, b| a.top().total_cmp(&b.top()))
+                .expect("the second column");
             vec2(name.left() - 8., name.center().y)
         };
         let from = edge(&w);
@@ -9322,7 +13850,10 @@ async fn apple_columns_hide() {
             w.events(&[E::PointerMoved(vec2(x, from.y))]);
             w.wait().await;
             let now = edge(&w).x;
-            assert!(now <= last + 0.5, "{tag}: the column jumps from {last} to {now} with the pointer at {x}");
+            assert!(
+                now <= last + 0.5,
+                "{tag}: the column jumps from {last} to {now} with the pointer at {x}"
+            );
             last = now
         }
         assert!(last < from.x - 100., "{tag}: the column does not move");
@@ -9336,7 +13867,11 @@ async fn apple_columns_hide() {
         w.save(&format!("am-hide-{tag}-both"));
         w.desk().extra.song_hidden = [[false; 2]; 2];
         w.wait().await;
-        assert_eq!(names(&w, &[second, third]), [true, true], "{tag}: all of them again");
+        assert_eq!(
+            names(&w, &[second, third]),
+            [true, true],
+            "{tag}: all of them again"
+        );
     }
 }
 /// A right click opens a menu right below the pointer, and no line of it is lit or opens another one there.
@@ -9347,16 +13882,32 @@ async fn apple_right_click() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
     w.go(list("m_road")).await;
     w.wait().await;
-    for (n, p) in [vec2(600., 400.), vec2(1300., 650.), vec2(600., 810.), vec2(600., 740.), vec2(80., 520.), vec2(80., 776.)].into_iter().enumerate() {
+    for (n, p) in [
+        vec2(600., 400.),
+        vec2(1300., 650.),
+        vec2(600., 810.),
+        vec2(600., 740.),
+        vec2(80., 520.),
+        vec2(80., 776.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         w.right_press(p);
         // The lines go by below a hand that is not quite still.
         for d in 0..24 {
             w.at(p + vec2(if d % 2 == 0 { 2. } else { -2. }, (d % 3) as f32 - 1.));
             w.frames(1);
-            assert!(w.desk().v.submenu.is_none(), "a second menu at {p:?} in frame {d}");
+            assert!(
+                w.desk().v.submenu.is_none(),
+                "a second menu at {p:?} in frame {d}"
+            );
         }
         w.wait().await;
-        assert!(w.desk().v.menu.is_some() && w.desk().v.submenu.is_none(), "one menu at {p:?}");
+        assert!(
+            w.desk().v.menu.is_some() && w.desk().v.submenu.is_none(),
+            "one menu at {p:?}"
+        );
         w.save(&format!("am-right-{n}"));
         w.tap(Key::Escape);
         w.wait().await;
@@ -9373,7 +13924,10 @@ async fn apple_right_click() {
             for d in 0..40 {
                 w.at(p + vec2(if d % 2 == 0 { 1. } else { -1. }, 0.));
                 w.frames(1);
-                assert!(w.desk().v.submenu.is_none(), "a second menu at {p:?} in frame {d}");
+                assert!(
+                    w.desk().v.submenu.is_none(),
+                    "a second menu at {p:?} in frame {d}"
+                );
             }
             w.save("am-right-low");
             w.tap(Key::Escape);
@@ -9392,7 +13946,15 @@ async fn apple_menus_have_symbols() {
         w.go(list("m_road")).await;
         w.wait().await;
         for label in ["More options", "Sort", "Song options", "More controls"] {
-            let at = w.host.ctx.access_nodes().iter().find(|n| n.label == label).unwrap_or_else(|| panic!("no {label}")).rect.center();
+            let at = w
+                .host
+                .ctx
+                .access_nodes()
+                .iter()
+                .find(|n| n.label == label)
+                .unwrap_or_else(|| panic!("no {label}"))
+                .rect
+                .center();
             w.at(at);
             w.wait().await;
             let name = label.to_lowercase().replace(' ', "-");
@@ -9405,7 +13967,10 @@ async fn apple_menus_have_symbols() {
             }
             w.wait().await;
             let from = w.desk().v.menu_anchor;
-            assert!(w.desk().v.menu.is_some() && from.is_some_and(|a| a.contains(at)), "{label} opens a menu out of itself: {from:?}");
+            assert!(
+                w.desk().v.menu.is_some() && from.is_some_and(|a| a.contains(at)),
+                "{label} opens a menu out of itself: {from:?}"
+            );
             w.save(&format!("am-menu-{tag}-{name}"));
             w.tap(Key::Escape);
             for n in 0..8 {
@@ -9428,9 +13993,22 @@ async fn apple_artists_back() {
     w.go(home.clone()).await;
     w.go(artists.clone()).await;
     // The names stand in the column and, larger, above the records.
-    let shown = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().any(|n| n.label == name && n.rect.left() > 400. && n.rect.height() > 30.);
+    let shown = |w: &Walk, name: &str| {
+        w.host
+            .ctx
+            .access_nodes()
+            .iter()
+            .any(|n| n.label == name && n.rect.left() > 400. && n.rect.height() > 30.)
+    };
     let pick = |w: &mut Walk, name: &str| {
-        let line = w.host.ctx.access_nodes().iter().find(|n| n.label == name && n.rect.left() > 180. && n.rect.left() < 260.).expect("a line of the column").rect;
+        let line = w
+            .host
+            .ctx
+            .access_nodes()
+            .iter()
+            .find(|n| n.label == name && n.rect.left() > 180. && n.rect.left() < 260.)
+            .expect("a line of the column")
+            .rect;
         w.press(line.center())
     };
     for name in ["Juno Vale", "Vera Lund"] {
@@ -9446,7 +14024,10 @@ async fn apple_artists_back() {
     w.click("Back");
     w.wait().await;
     w.save("am-artists-back");
-    assert!(w.desk().route == artists && shown(&w, "Juno Vale") && !shown(&w, "Vera Lund"), "the one before");
+    assert!(
+        w.desk().route == artists && shown(&w, "Juno Vale") && !shown(&w, "Vera Lund"),
+        "the one before"
+    );
     w.click("Forward");
     w.wait().await;
     assert!(shown(&w, "Vera Lund"), "and forward again");
@@ -9454,7 +14035,10 @@ async fn apple_artists_back() {
     w.wait().await;
     w.click("Back");
     w.wait().await;
-    assert!(w.desk().route == artists && shown(&w, "Juno Vale") && shown(&w, "Vera Lund"), "all of them");
+    assert!(
+        w.desk().route == artists && shown(&w, "Juno Vale") && shown(&w, "Vera Lund"),
+        "all of them"
+    );
     w.click("Back");
     w.wait().await;
     assert!(w.desk().route == home, "the page before");

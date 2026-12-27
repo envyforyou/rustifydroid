@@ -453,7 +453,11 @@ mod linux {
             }
             if seek_signal.is_none() && !track_changed {
                 let actual = a.position_ms as i64 - self.last_pos_ms as i64;
-                let expected = if a.is_playing() { (elapsed_ms as f32 * a.speed()) as i64 } else { 0 };
+                let expected = if a.is_playing() {
+                    (elapsed_ms as f32 * a.speed()) as i64
+                } else {
+                    0
+                };
                 if (actual - expected).abs() > 1500 {
                     seek_signal = Some(a.position_ms.saturating_mul(1000) as i64);
                 }
@@ -745,13 +749,21 @@ mod macos {
             || prev.artist != next.artist
             || prev.album != next.album
             || prev.duration_ms != next.duration_ms;
-        if metadata_changed || prev.status != next.status || prev.speed != next.speed || artwork_changed {
+        if metadata_changed
+            || prev.status != next.status
+            || prev.speed != next.speed
+            || artwork_changed
+        {
             return true;
         }
         let elapsed_ms = prev
             .at
             .map_or(0, |t| now.saturating_duration_since(t).as_millis() as i64);
-        let expected_delta = if prev.status == 1 { elapsed_ms * prev.speed as i64 / 100 } else { 0 };
+        let expected_delta = if prev.status == 1 {
+            elapsed_ms * prev.speed as i64 / 100
+        } else {
+            0
+        };
         let actual_delta = next.position_ms as i64 - prev.pos_ms as i64;
         (actual_delta - expected_delta).abs() > SEEK_DRIFT_MS
     }
@@ -773,7 +785,10 @@ mod macos {
         None
     }
 
-    fn spawn_art_worker() -> (Option<mpsc::Sender<String>>, mpsc::Receiver<(String, Vec<u8>)>) {
+    fn spawn_art_worker() -> (
+        Option<mpsc::Sender<String>>,
+        mpsc::Receiver<(String, Vec<u8>)>,
+    ) {
         let (req_tx, req_rx) = mpsc::channel::<String>();
         let (res_tx, res_rx) = mpsc::channel::<(String, Vec<u8>)>();
         let spawned = std::thread::Builder::new()
@@ -1010,11 +1025,7 @@ mod macos {
                 }
             }
 
-            let album = song
-                .album
-                .as_ref()
-                .map(|x| x.name.as_str())
-                .unwrap_or("");
+            let album = song.album.as_ref().map(|x| x.name.as_str()).unwrap_or("");
             let next = TrackSnapshot {
                 uri: &song.uri,
                 title: &song.title,
@@ -1034,7 +1045,11 @@ mod macos {
                 let elapsed = NSNumber::numberWithDouble(
                     next.position_ms.min(next.duration_ms) as f64 / 1000.0,
                 );
-                let rate = NSNumber::numberWithDouble(if playing { next.speed as f64 / 100. } else { 0.0 });
+                let rate = NSNumber::numberWithDouble(if playing {
+                    next.speed as f64 / 100.
+                } else {
+                    0.0
+                });
                 let mut keys: Vec<&NSString> = unsafe {
                     vec![
                         &*MPMediaItemPropertyTitle,
@@ -1121,9 +1136,19 @@ mod macos {
             let t0 = Instant::now();
             let prev = sample_state(t0);
             let t1 = t0 + Duration::from_secs(1);
-            assert!(!should_push_update(&prev, &sample_next(1, 11_000), t1, false));
+            assert!(!should_push_update(
+                &prev,
+                &sample_next(1, 11_000),
+                t1,
+                false
+            ));
             let t2 = t0 + Duration::from_secs(45);
-            assert!(!should_push_update(&prev, &sample_next(1, 55_200), t2, false));
+            assert!(!should_push_update(
+                &prev,
+                &sample_next(1, 55_200),
+                t2,
+                false
+            ));
         }
 
         #[test]
@@ -1131,13 +1156,28 @@ mod macos {
             let t0 = Instant::now();
             let prev = sample_state(t0);
             let t1 = t0 + Duration::from_secs(1);
-            assert!(should_push_update(&prev, &sample_next(1, 30_000), t1, false));
+            assert!(should_push_update(
+                &prev,
+                &sample_next(1, 30_000),
+                t1,
+                false
+            ));
             let paused = PublishedState {
                 status: 2,
                 ..sample_state(t0)
             };
-            assert!(!should_push_update(&paused, &sample_next(2, 10_000), t1, false));
-            assert!(should_push_update(&paused, &sample_next(2, 12_000), t1, false));
+            assert!(!should_push_update(
+                &paused,
+                &sample_next(2, 10_000),
+                t1,
+                false
+            ));
+            assert!(should_push_update(
+                &paused,
+                &sample_next(2, 12_000),
+                t1,
+                false
+            ));
         }
 
         #[test]

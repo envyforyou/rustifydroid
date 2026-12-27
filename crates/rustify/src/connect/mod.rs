@@ -38,7 +38,9 @@ fn timestamp() -> u64 {
         .as_millis() as u64
 }
 
-pub(crate) fn ab_clock_ms() -> u64 { timestamp() }
+pub(crate) fn ab_clock_ms() -> u64 {
+    timestamp()
+}
 
 // Only labels, `commands::shape` and numbers. Transport errors may contain the access token.
 fn diagnostic(event: &str, detail: u64) {
@@ -507,7 +509,10 @@ async fn dealer_socket(http: &reqwest::Client, url: reqwest::Url) -> Result<Sock
         .header("Sec-WebSocket-Key", &key)
         .header("User-Agent", rustify_core::client::SPOTIFY_USER_AGENT)
         .header("App-Platform", "Win32")
-        .header("Spotify-App-Version", rustify_core::client::SPOTIFY_DESKTOP_VERSION)
+        .header(
+            "Spotify-App-Version",
+            rustify_core::client::SPOTIFY_DESKTOP_VERSION,
+        )
         .send()
         .await
         .map_err(|_| "Dealer unavailable")?;
@@ -1113,9 +1118,16 @@ impl Receiver {
         let (tx, rx) = mpsc::channel();
         let valid = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let _ = self.commands.send(Request::AbSeek {
-            key, ms, queued: Instant::now(), valid: valid.clone(), completion: tx,
+            key,
+            ms,
+            queued: Instant::now(),
+            valid: valid.clone(),
+            completion: tx,
         });
-        ab_repeat::SeekReceipt { completion: rx, valid }
+        ab_repeat::SeekReceipt {
+            completion: rx,
+            valid,
+        }
     }
     pub fn skip(&self, target: &str, step: i8) {
         self.command(
@@ -1198,7 +1210,9 @@ impl Link {
         commands_rx: &mut tokio::sync::mpsc::UnboundedReceiver<Request>,
     ) -> Result<()> {
         let id = self.client.id.clone();
-        let cluster = self.put(&state.registration(player.snapshot().volume)).await?;
+        let cluster = self
+            .put(&state.registration(player.snapshot().volume))
+            .await?;
         if cluster.device.get(&id).is_none_or(|d| d.is_offline) {
             return Err("Device registration failed");
         }
@@ -1384,7 +1398,11 @@ impl Link {
                                 success = true;
                             }
                             if start || !success {
-                                let event = format!("{} {}", if success { "Command" } else { "Refused" }, commands::shape(cmd));
+                                let event = format!(
+                                    "{} {}",
+                                    if success { "Command" } else { "Refused" },
+                                    commands::shape(cmd)
+                                );
                                 diagnostic(&event, began.elapsed().as_millis() as u64);
                             }
                         }
@@ -1412,16 +1430,29 @@ async fn handle_request(req: Request, client: &Client, view: &watch::Sender<Conn
                 Err(e) => set_error(view, e),
             }
         }
-        Request::AbSeek { key, ms, queued, valid, completion } => {
+        Request::AbSeek {
+            key,
+            ms,
+            queued,
+            valid,
+            completion,
+        } => {
             // Use the existing seek command only after rechecking the currently
             // published playback occurrence and permission. Queued stale seeks
             // are discarded without dispatch; in-flight seeks cannot be recalled.
-            let still_current = || valid.load(std::sync::atomic::Ordering::Acquire)
-                && AbKey::current(&view.borrow(), &key.device).as_ref() == Some(&key);
+            let still_current = || {
+                valid.load(std::sync::atomic::Ordering::Acquire)
+                    && AbKey::current(&view.borrow(), &key.device).as_ref() == Some(&key)
+            };
             let mut ack = None;
             if queued.elapsed() < ab_repeat::SEEK_TIMEOUT && still_current() {
                 let command = json!({"endpoint": "seek_to", "value": ms, "position": ms});
-                match timeout(ab_repeat::SEEK_TIMEOUT.saturating_sub(queued.elapsed()), client.send_command(&key.device, &command)).await {
+                match timeout(
+                    ab_repeat::SEEK_TIMEOUT.saturating_sub(queued.elapsed()),
+                    client.send_command(&key.device, &command),
+                )
+                .await
+                {
                     Ok(Ok(())) if still_current() => {
                         optimistic_command(view, &key.device, &command);
                         ack = Some(view.borrow().revision);
@@ -1483,7 +1514,8 @@ mod tests {
             ..Default::default()
         };
         d.device_aliases.insert("0".into(), alias(0, "", false));
-        d.device_aliases.insert("2".into(), alias(2, "Whole house", true));
+        d.device_aliases
+            .insert("2".into(), alias(2, "Whole house", true));
         assert_eq!(name(&d), "Kitchen");
         d.selected_alias_id = 2;
         assert_eq!(name(&d), "Whole house");
@@ -1500,7 +1532,10 @@ mod tests {
         let mut greeting = [0; 2];
         client.read_exact(&mut greeting).await.unwrap();
         assert_eq!(greeting[0], 5);
-        client.read_exact(&mut vec![0; greeting[1] as usize]).await.unwrap();
+        client
+            .read_exact(&mut vec![0; greeting[1] as usize])
+            .await
+            .unwrap();
         client.write_all(&[5, 0]).await.unwrap();
         let mut request = [0; 4];
         client.read_exact(&mut request).await.unwrap();
@@ -1515,7 +1550,10 @@ mod tests {
         };
         let port = client.read_u16().await.unwrap();
         let mut server = TcpStream::connect((host, port)).await.unwrap();
-        client.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.unwrap();
+        client
+            .write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0])
+            .await
+            .unwrap();
         let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
     }
 
@@ -1538,7 +1576,10 @@ mod tests {
         let server = tokio::spawn(async move {
             let (stream, _) = server.accept().await.unwrap();
             let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
-            socket.send(Frame::text(r#"{"type":"hello"}"#)).await.unwrap();
+            socket
+                .send(Frame::text(r#"{"type":"hello"}"#))
+                .await
+                .unwrap();
             socket.next().await.unwrap().unwrap()
         });
         timeout(Duration::from_secs(10), async {
