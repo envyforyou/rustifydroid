@@ -1,3 +1,5 @@
+#![cfg(target_os = "android")]
+
 #[cfg(target_os = "android")]
 mod android_bridge;
 mod appearance;
@@ -22,7 +24,6 @@ mod glass;
 mod hotkeys;
 mod i18n;
 mod icons;
-mod instance;
 #[cfg(feature = "lab")]
 mod lab;
 mod media;
@@ -618,6 +619,9 @@ impl App for Rustify {
         self.desk.as_ref().is_some_and(|d| !d.art.settled())
     }
     fn frame_limit(&self) -> Option<Duration> {
+        if cfg!(target_os = "android") {
+            return Some(Duration::from_millis(30));
+        }
         // `None` is the least of all.
         self.desk.as_ref().and_then(|d| {
             chosen_limit(d).max(
@@ -975,70 +979,9 @@ impl App for Rustify {
         true
     }
 }
-/// The name of the desktop file and the icon on Linux. Wayland finds both by the id of the window.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-#[cfg(target_os = "android")]
+/// The Android application identifier.
 const APP_ID: &str = "io.github.envyforyou.rustifydroid";
-#[cfg(not(target_os = "android"))]
-const APP_ID: &str = "io.github.davidonchik.Rustify";
-
-#[cfg(not(target_os = "android"))]
-fn run_app() -> Result<(), String> {
-    #[cfg(windows)]
-    if let Some(result) = setup::startup() {
-        return result;
-    }
-    let handoff = std::env::args_os()
-        .skip(1)
-        .any(|arg| arg.to_str() == Some("--replace-instance"));
-    #[cfg(windows)]
-    rustify_core::time_zone::set_platform_lookup(native::time_zone);
-    #[cfg(windows)]
-    let startup = autostart::Mode::from_arg(
-        std::env::args_os()
-            .nth(1)
-            .as_deref()
-            .and_then(std::ffi::OsStr::to_str),
-    );
-    #[cfg(windows)]
-    let background = startup != autostart::Mode::Off;
-    #[cfg(not(windows))]
-    let background = false;
-    let instance = match instance::acquire(handoff, background) {
-        instance::Start::First(guard) => guard,
-        instance::Start::Existing => return Ok(()),
-    };
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(4)
-        .enable_all()
-        .build()
-        .map_err(|e| e.to_string())?;
-    let entered = rt.enter();
-    let app = build_app(
-        #[cfg(windows)]
-        (startup == autostart::Mode::Minimized),
-    );
-    let result = run(
-        Options {
-            #[cfg(windows)]
-            visible: !app.start_minimized,
-            title: user_data::OWN_NAME.unwrap_or(tr("Rustify")).into(),
-            app_id: APP_ID.into(),
-            icon: Some(icons::chosen().picture(64)),
-            size: (1340. * USUAL, 844. * USUAL),
-            min_size: MIN_SIZE,
-            ..Default::default()
-        },
-        app,
-    );
-    drop(entered);
-    // Dropping the runtime would wait for a running file scan or an open folder dialog.
-    rt.shutdown_timeout(Duration::from_millis(250));
-    drop(instance);
-    result
-}
-
-fn build_app(#[cfg(windows)] start_minimized: bool) -> Rustify {
+fn build_app() -> Rustify {
     let mut stored = std::fs::read(user_data::data_dir().join("interface.json"))
         .ok()
         .and_then(|b| serde_json::from_slice::<model::Extras>(&b).ok());
@@ -1083,7 +1026,7 @@ pub extern "C" fn android_main(android_app: android_activity::AndroidApp) {
     }
     let _ = i18n::init_for_launch();
     let rt = match tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
+        .worker_threads(1)
         .enable_all()
         .build()
     {
@@ -1101,6 +1044,8 @@ pub extern "C" fn android_main(android_app: android_activity::AndroidApp) {
             title: user_data::OWN_NAME.unwrap_or(tr("Rustify")).into(),
             app_id: APP_ID.into(),
             min_size: (0., 0.),
+            low_power: true,
+            vsync: true,
             ..Default::default()
         },
         app,
@@ -1145,15 +1090,6 @@ fn larger_monitors_get_a_larger_interface() {
     assert_eq!(at(768.), 1., "a small one keeps its points");
     assert_eq!(at(0.), 1., "and so does one of unknown size");
     assert_eq!(at(8640.), 1.5);
-}
-
-pub fn desktop_main() {
-    native::tune_allocator();
-    let _ = i18n::init_for_launch();
-    #[cfg(not(target_os = "android"))]
-    if let Err(error) = run_app() {
-        report_startup_error(&error);
-    }
 }
 
 struct Desk {

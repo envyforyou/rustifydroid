@@ -418,6 +418,15 @@ impl Desk {
         themes::convert(&mut extra);
         if cfg!(target_os = "android") {
             extra.skin = Some(Skin::Glass);
+            extra.canvas = false;
+            extra.discord = false;
+            extra.no_smart_shuffle = true;
+            if matches!(
+                extra.audio_quality,
+                rustify_core::spclient::AudioQuality::Lossless
+            ) {
+                extra.audio_quality = rustify_core::spclient::AudioQuality::VeryHigh;
+            }
         }
         let discord_migrated = extra.migrate_discord_default();
         let search_history_migrated = !extra.search_history_v2;
@@ -447,13 +456,19 @@ impl Desk {
             api: ApiClient::from_session(&s),
             user: account.clone(),
             tx,
-            limit: Arc::new(tokio::sync::Semaphore::new(6)),
+            limit: Arc::new(tokio::sync::Semaphore::new(
+                if cfg!(target_os = "android") { 2 } else { 6 },
+            )),
             tracks: Default::default(),
             show_sort: Arc::new(std::sync::Mutex::new(extra.show_sort.clone())),
         };
         let cache = AudioCache::new(
             AudioCache::default_dir().dir(),
-            prefs.audio_cache_limit_mb.clamp(64, 16384) * 1024 * 1024,
+            if cfg!(target_os = "android") {
+                prefs.audio_cache_limit_mb.clamp(64, 256) * 1024 * 1024
+            } else {
+                prefs.audio_cache_limit_mb.clamp(64, 16384) * 1024 * 1024
+            },
         );
         let manifest = OfflineManifest::default_path();
         let downloads = match OfflineManifest::try_load(&manifest) {
@@ -564,7 +579,7 @@ impl Desk {
         if !cfg!(test) {
             d.jobs.dj_access();
         }
-        if d.extra.own_presence() && !cfg!(test) {
+        if d.extra.own_presence() && !cfg!(test) && !cfg!(target_os = "android") {
             d.presence = discord::spawn();
             d.v.own_presence = true;
         }

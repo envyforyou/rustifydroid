@@ -172,8 +172,12 @@ pub struct SpClient {
     quality: Option<AudioQuality>,
 }
 
-const MEMORY_CACHE_ENTRIES: usize = 3;
-const MEMORY_CACHE_MAX_BYTES: u64 = 12 * 1024 * 1024;
+const MEMORY_CACHE_ENTRIES: usize = if cfg!(target_os = "android") { 2 } else { 3 };
+const MEMORY_CACHE_MAX_BYTES: u64 = if cfg!(target_os = "android") {
+    6 * 1024 * 1024
+} else {
+    12 * 1024 * 1024
+};
 
 // These caches are process-wide so the playback engine and background
 // prefetch/autoplay workers share learned format hints, Client-Tokens,

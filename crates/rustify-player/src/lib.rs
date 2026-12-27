@@ -49,7 +49,11 @@ fn license_restricted(err: &SpotifyError) -> bool {
 
 /// Typical tracks are decoded from memory so disk contention cannot stall the
 /// playback worker; long files above the limit stay file-backed.
-const CACHE_MEMORY_LIMIT: u64 = 64 * 1024 * 1024;
+const CACHE_MEMORY_LIMIT: u64 = if cfg!(target_os = "android") {
+    24 * 1024 * 1024
+} else {
+    64 * 1024 * 1024
+};
 
 fn cached_decoder(mut file: std::fs::File) -> Result<StreamDecoder, String> {
     use std::io::{Read, Seek, SeekFrom};

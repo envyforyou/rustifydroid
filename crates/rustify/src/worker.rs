@@ -454,7 +454,16 @@ impl Jobs {
                 let img = image::load_from_memory(&data).ok()?;
                 drop(data);
                 let avg = img.thumbnail_exact(1, 1).to_rgb8().get_pixel(0, 0).0;
-                let mut backdrop = img.thumbnail_exact(80, 80).blur(3.2).to_rgba8().into_raw();
+                let backdrop_size = if cfg!(target_os = "android") { 48 } else { 80 };
+                let mut backdrop = img
+                    .thumbnail_exact(backdrop_size, backdrop_size)
+                    .blur(if cfg!(target_os = "android") {
+                        2.0
+                    } else {
+                        3.2
+                    })
+                    .to_rgba8()
+                    .into_raw();
                 // Lift dark covers and preserve the original hue under the contrast scrim.
                 for px in backdrop.chunks_exact_mut(4) {
                     let l = (px[0] as f32 + px[1] as f32 + px[2] as f32) / 3.;
@@ -463,7 +472,15 @@ impl Jobs {
                     }
                 }
                 // The big player at a scale of 2. Larger originals only cost memory.
-                let most = if full { 1280 } else { COVER_PX };
+                let most = if full {
+                    if cfg!(target_os = "android") {
+                        640
+                    } else {
+                        1280
+                    }
+                } else {
+                    COVER_PX
+                };
                 let img = if img.width().max(img.height()) > most {
                     img.resize(most, most, image::imageops::FilterType::Lanczos3)
                 } else {
