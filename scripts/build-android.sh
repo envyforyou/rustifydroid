@@ -15,7 +15,7 @@ fi
 MIN_SDK=23
 TARGET_SDK="${ANDROID_TARGET_SDK:-37}"
 PROFILE="release"
-ABIS="arm64-v8a,armeabi-v7a"
+ABIS="arm64-v8a,armeabi-v7a,x86_64,x86"
 OUT_DIR="$ROOT/target/android"
 
 while [[ $# -gt 0 ]]; do
@@ -90,11 +90,12 @@ if [[ "$PROFILE" == "release" ]]; then
 fi
 
 if [[ "$PROFILE" == "release" ]]; then
-    # Size-optimized Android release build: LTO, one codegen unit, size-focused optimization.
+    # Size- and startup-optimized Android release build across all ABI classes.
     export CARGO_PROFILE_RELEASE_LTO="${CARGO_PROFILE_RELEASE_LTO:-thin}"
     export CARGO_PROFILE_RELEASE_CODEGEN_UNITS="${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-1}"
     export CARGO_PROFILE_RELEASE_OPT_LEVEL="${CARGO_PROFILE_RELEASE_OPT_LEVEL:-s}"
     export CARGO_PROFILE_RELEASE_STRIP="${CARGO_PROFILE_RELEASE_STRIP:-symbols}"
+    export CARGO_PROFILE_RELEASE_INCREMENTAL="${CARGO_PROFILE_RELEASE_INCREMENTAL:-false}"
 fi
 
 mapfile -t ABI_LIST < <(echo "$ABIS" | tr ',' '\n')

@@ -38,8 +38,9 @@ links only needs its address.
    request. You can also add `themes/<name>.css` in a pull request yourself, with the title
    `Color theme: <name>`.
 
-The **Test** workflow checks that the file is complete, easy to read and has no line without effect. Once the
-pull request is merged, the color theme is in the gallery of everybody, without a new version of the app.
+The Themes workflow builds gallery metadata and preview pictures from this folder
+and publishes them after changes reach the main branch. Once the pull request is
+merged, the color theme is available in the Android app's gallery without a new version.
 
 To change yours later, raise its `@version` in the same way. People who have it see an update.
 

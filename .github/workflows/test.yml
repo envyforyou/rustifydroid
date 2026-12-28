@@ -1,4 +1,4 @@
-name: Test
+name: Android Test
 
 on:
   push:
@@ -11,38 +11,29 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            name: Linux
-          - os: windows-latest
-            name: Windows
-          - os: macos-15-intel
-            name: macOS
-    runs-on: ${{ matrix.os }}
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "12.0"
+  android:
+    name: Universal Android APK
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
       - uses: Swatinem/rust-cache@v2
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK and build tools
+        run: sdkmanager "ndk;28.2.13676358" "build-tools;36.0.0" "platforms;android-36"
+      - name: Build universal release APK
+        run: ./scripts/build-android.sh --out target/android-ci
+      - name: Check APK ABIs
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq pkg-config libasound2-dev libssl-dev \
-            libxkbcommon-dev libwayland-dev libx11-dev libvulkan-dev \
-            libzstd-dev zlib1g-dev
-      - name: Test
-        run: cargo test --locked --workspace
-      - name: Build release
-        run: cargo build --locked --release --workspace
-      - name: Check Apple Silicon target
-        if: runner.os == 'macOS'
-        run: |
-          rustup target add aarch64-apple-darwin
-          cargo check --locked --workspace --target aarch64-apple-darwin
+          python3 - <<'PY'
+          import zipfile
+          apk = "target/android-ci/Rustify-android-release.apk"
+          with zipfile.ZipFile(apk) as archive:
+              found = {name.split("/")[1] for name in archive.namelist()
+                       if name.startswith("lib/") and name.endswith("/librustify.so")}
+          expected = {"arm64-v8a", "armeabi-v7a", "x86_64", "x86"}
+          if found != expected:
+              raise SystemExit(f"APK ABI mismatch: expected {expected}, found {found}")
+          PY

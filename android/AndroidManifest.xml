@@ -30,6 +30,8 @@
         android:theme="@style/Theme.Rustify"
         android:allowBackup="false"
         android:hasCode="true"
+        android:hardwareAccelerated="true"
+        android:largeHeap="false"
         android:extractNativeLibs="false"
         android:usesCleartextTraffic="true">
 

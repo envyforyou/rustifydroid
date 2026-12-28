@@ -1,7 +1,7 @@
 # How to make a theme for Rustify
 
 This guide is for an AI assistant that somebody asked for a theme, and for people who write one
-themselves. Rustify is a desktop app that plays Spotify, written in Rust. Three things are easily mixed up,
+themselves. Rustify is an Android app that plays Spotify, written in Rust. Three things are easily mixed up,
 so find out first which one it is:
 
 | | What it is | Who gets it |
@@ -50,7 +50,7 @@ different in Apple Music.
 Show the idea before the work: an [issue](https://github.com/Davidonchik/rustify/issues) with a picture or
 a sketch and a few sentences. Then nobody writes thousands of lines for something that does not fit.
 
-You need Rust, a computer that can run the app, and a way to look at its window.
+You need Rust, the Android SDK/NDK, and an Android device or emulator where you can look at the app.
 
 ### Where a theme is in the code
 
@@ -119,8 +119,8 @@ let haze = self.extra.theme_number("haze") / 100.;
 2. **The other themes stay as they are.** Take the same pictures before and after, and compare them.
 3. **Color themes and Custom CSS go on working.** Take colors from `css::active()`, `accent_color()`,
    `text_color()` and `muted_color()`, never as fixed numbers in a page.
-4. Text is easy to read, at least 4.5:1, and everything works at the smallest size of the window, with the
-   keyboard and in every language. New text needs a translation in every language.
+4. Text is easy to read, at least 4.5:1, and everything works on compact phone screens, tablets, with the
+   soft keyboard, and in every language. New text needs a translation in every language.
 5. It draws only when something changes, like the rest of the app.
 6. No logos, fonts or pictures that you may not pass on.
 
@@ -130,9 +130,9 @@ let haze = self.extra.theme_number("haze") / 100.;
   on the way get their own. A theme is large enough to read as it is.
 - **Title**: `Theme: Night Drive`.
 - **Description**: what it is about in a few sentences, pictures of Home, a playlist, the lyrics, the queue
-  and the settings, what does not work yet, on which systems you tried it, and that an assistant wrote it,
+  and the settings, what does not work yet, which Android versions and screen sizes you tried, and that an assistant wrote it,
   if one did.
-- `cargo test --locked --workspace` passes, and so does the **Test** workflow on all three systems.
+- The Android build workflow passes. Try the theme on both a phone-sized screen and a tablet where possible.
 - The **Official** mark is for Spotify and Liquid Glass. A theme of somebody else, such as Apple Music,
   is shown with the name of its author.
 
@@ -204,8 +204,8 @@ then on the app changes with every save. The pencil on its card leads to its pag
 effect and colors that are hard to read. Nothing may be left there.
 
 Then look at these, in every theme, and with the background from the theme: **Home**, a
-**playlist** with a song playing, the **lyrics**, the **queue**, a **menu** by right click and the
-**settings**. Ask yourself:
+**playlist** with a song playing, the **lyrics**, the **queue**, a **menu** opened by touch and the
+**settings**. Check both phone and tablet layouts, and ask yourself:
 
 - Is every line of text easy to read, the grey ones too?
 - Does the song that is playing stand out in its list?

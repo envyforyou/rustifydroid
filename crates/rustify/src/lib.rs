@@ -509,11 +509,28 @@ impl Rustify {
 }
 /// The least time between two frames that the listener wants.
 fn chosen_limit(d: &Desk) -> Option<Duration> {
+    #[cfg(target_os = "android")]
+    if android_low_memory() {
+        return Some(Duration::from_millis(1000 / 30));
+    }
     if d.extra.eco {
         Some(Duration::from_micros(33333))
     } else {
         d.extra.fps_limit.interval()
     }
+}
+
+#[cfg(target_os = "android")]
+fn android_low_memory() -> bool {
+    std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find(|line| line.starts_with("MemTotal:"))
+                .and_then(|line| line.split_whitespace().nth(1))
+                .and_then(|kb| kb.parse::<u64>().ok())
+        })
+        .is_some_and(|kb| kb < 3_000_000)
 }
 impl App for Rustify {
     fn zoom(&self) -> f32 {
@@ -675,11 +692,7 @@ impl App for Rustify {
         load_fonts(ctx);
         self.apply_skin(ctx);
         ctx.theme.reduce_motion = self.stored_reduce;
-        ctx.quality = if cfg!(target_os = "android") {
-            Quality::Low
-        } else {
-            Quality::Reduced
-        };
+        ctx.quality = Quality::Auto;
         self.css.poll();
         css::apply_to_context(ctx, ACCENT);
         self.glow = Some(glow(ctx));

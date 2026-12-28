@@ -1,66 +1,96 @@
-# Android
+# Android build and install guide
 
-Rustify builds as a native Android APK using a `NativeActivity`, `android-activity`,
-`winit`, `wgpu` and an OpenSL ES audio backend (Android 6.0+, API 23).
+Rustify is built and packaged as a native Android app. The Java `NativeActivity`
+shell hosts the Rust UI and playback engine; a Java foreground service supplies
+Android media-session and notification controls.
 
-## Requirements
+## Supported devices
 
-- Android SDK with platform tools, build-tools, and a platform (API 37 by default)
-- Android NDK (r27+ recommended for 16 KB page alignment)
-- Rust targets: `aarch64-linux-android`, `armv7-linux-androideabi`
-- `javac`, `keytool`, `zip`, `python3` (with Pillow or ImageMagick for launcher icons)
+- Android 6.0 (API 23) or newer
+- OpenGL ES 3.0-capable graphics hardware
+- `arm64-v8a` and `armeabi-v7a` phones/tablets
+- `x86_64` and `x86` Android emulators and devices
 
-## Build the APK
+The universal APK contains all four native architectures. Its larger file size is
+the tradeoff for installing the same APK across those ABIs. The build also creates
+smaller, single-ABI APKs for testing or distribution where the target architecture
+is known.
 
-```bash
-rustup target add aarch64-linux-android armv7-linux-androideabi
+## Build requirements
+
+- Android SDK command-line tools, platform tools, build-tools, and an Android platform
+- Android NDK with Android 15+ 16 KB page-size support (NDK r28 or newer recommended)
+- Rust targets: `aarch64-linux-android`, `armv7-linux-androideabi`,
+  `x86_64-linux-android`, and `i686-linux-android`
+- Java compiler, `keytool`, `zip`, and Python 3
+- Pillow for launcher icon generation, or ImageMagick as a fallback
+
+The build script uses the newest installed Android platform and build-tools unless
+`ANDROID_PLATFORM_JAR` or `ANDROID_BUILD_TOOLS` is set. The package targets API 37
+by default; override that with `ANDROID_TARGET_SDK`.
+
+## Build the universal APK
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi \
+  x86_64-linux-android i686-linux-android
 ./scripts/build-android.sh
 ```
 
-The default build produces a size-optimized release build (thin LTO,
-`opt-level=s`, single codegen unit) for each ABI and a universal APK:
+Default release outputs:
 
-```
-target/android/Rustify-android-release.apk              # universal (arm64 + armv7)
-target/android/Rustify-android-arm64-v8a-release.apk    # 64-bit ARM only
-target/android/Rustify-android-armeabi-v7a-release.apk  # 32-bit ARM only
+```text
+target/android/Rustify-android-release.apk              # all four ABIs
+target/android/Rustify-android-arm64-v8a-release.apk   # arm64-v8a
+target/android/Rustify-android-armeabi-v7a-release.apk # armeabi-v7a
+target/android/Rustify-android-x86_64-release.apk      # x86_64
+target/android/Rustify-android-x86-release.apk         # x86
 ```
 
-Install whichever APK matches the device. The universal APK works on any
-supported ARM device; the split APKs are smaller.
+The release build uses size-focused optimization, thin LTO, a single codegen unit,
+and stripped symbols. Native libraries use 16 KB ELF page alignment and are
+packaged uncompressed with matching APK alignment.
 
 Options:
 
-```bash
-./scripts/build-android.sh --debug                 # debug build
-./scripts/build-android.sh --abis arm64-v8a,armeabi-v7a
-./scripts/build-android.sh --abis x86_64 --out target/android-emulator  # emulator test build
+```sh
+./scripts/build-android.sh --debug
+./scripts/build-android.sh --abis arm64-v8a
+./scripts/build-android.sh --abis x86_64 --out target/android-emulator
 ./scripts/build-android.sh --out path/to/output
 ```
 
-Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to the SDK location if it is not
-`~/Android/Sdk`. Override the signing key with `RUSTIFY_KEYSTORE`,
-`RUSTIFY_KEYSTORE_PASS`, and `RUSTIFY_KEY_ALIAS`.
+Set `ANDROID_HOME` or `ANDROID_SDK_ROOT` if the SDK is not under `~/Android/Sdk`.
+The generated local APK is signed with a local development keystore by default.
+Set `RUSTIFY_KEYSTORE`, `RUSTIFY_KEYSTORE_PASS`, and `RUSTIFY_KEY_ALIAS` to use
+another signing key.
 
-## Install
+## Install and launch
 
-```bash
+On a connected device or emulator with USB debugging enabled:
+
+```sh
 adb install -r target/android/Rustify-android-release.apk
 ```
 
-## What the Android build includes
+For a downloaded APK, Android may require enabling **Allow apps from this source**
+for the browser or file manager used to open it. Release builds are available from
+[GitHub Releases](https://github.com/Davidonchik/rustify/releases/latest); choose
+the universal APK for a single install across the supported architectures.
 
-- Min SDK 23 (Android 6.0+, including Android 7), target/compile SDK 37 (Android 17)
-- `arm64-v8a` (64-bit modern ARM) and `armeabi-v7a` (32-bit ARM) native
-  libraries with 16 KB ELF alignment, packaged uncompressed for Android 15+
-  devices; universal and per-ABI split APKs are generated from one build
-- Vulkan renderer with OpenGL ES 3.1+ fallback for devices without Vulkan
-  (both backends are tested on an Android x86_64 emulator and select an
-  adapter at startup that supports vertex storage buffers)
-- OpenSL ES audio output (no `libaaudio.so` dependency on Android 6/7)
-- Edge-to-edge rendering with display cutout and gesture bar safe areas
-- Spotify-style phone layout: bottom navigation, floating mini player,
-  full-screen now playing sheet, compact library and track rows, stacked
-  touch-friendly theme cards, and a rearranged Liquid Glass settings page
-- Foreground media playback service and wake lock, plus system back gesture support
-- Android system locale, clipboard, keyboard, and browser sign-in integration
+## Android-specific behavior
+
+- `android/src/io/github/envyforyou/rustifydroid/MainActivity.java` hosts the native
+  Rust activity and bridges Android system features through JNI.
+- `PlaybackService.java` keeps audio playback active in the background and exposes
+  media-session controls and a playback notification.
+- The Rust UI adjusts to phone/tablet size, orientation, display cutouts, system bars,
+  soft keyboard, and Android Back navigation.
+- Local music is selected through Android's Storage Access Framework; the app imports
+  selected files into its private storage.
+- Media playback uses Android-native audio output and does not rely on external
+  audio-server packages or a separate player application.
+
+The Android CI workflow builds the four-ABI universal APK and checks its native
+library entries. Tag builds publish the universal APK; local builds also produce
+the ABI-specific APKs described above.

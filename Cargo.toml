@@ -7,6 +7,7 @@ members = [
     "crates/rustify-player",
     "crates/rustify",
 ]
+exclude = ["crates/rustify-cli"]
 
 [workspace.package]
 version = "0.2.1"
@@ -27,3 +28,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
 # Sound is worked out while it plays. Without this, tests on a slow computer hear gaps.
 [profile.dev.package.rustify-audio]
 opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = "s"
+strip = "symbols"
