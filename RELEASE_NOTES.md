@@ -12,7 +12,7 @@ architectures. Local builds also produce smaller ABI-specific APKs for testing.
 - Native libraries aligned for Android's 16 KB page-size devices
 
 The universal download is named `Rustify-android-release.apk` on the
-[latest GitHub release](https://github.com/Davidonchik/rustify/releases/latest).
+[latest GitHub release](https://github.com/envyforyou/rustifydroid/releases/latest).
 
 ## Android experience
 

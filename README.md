@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Davidonchik/rustify/releases/latest"><img src="https://img.shields.io/github/v/release/Davidonchik/rustify?style=flat-square&label=Android%20release" alt="Latest Android release"></a>
+  <a href="https://github.com/envyforyou/rustifydroid/releases/latest"><img src="https://img.shields.io/github/v/release/envyforyou/rustifydroid?style=flat-square&label=Android%20release" alt="Latest Android release"></a>
   <img src="https://img.shields.io/badge/Android-6.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 6.0 and newer">
   <img src="https://img.shields.io/badge/ABIs-ARM%20%7C%20x86-5A67D8?style=flat-square" alt="ARM and x86 Android ABIs">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Davidonchik/rustify?style=flat-square" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/envyforyou/rustifydroid?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ Rustify is not affiliated with Spotify AB.
 
 ## Install
 
-Download the **universal APK** from the [latest Android release](https://github.com/envyforyou/rustifydroid/releases/tag/v0.2.1a).
+Download the [**latest universal APK**](https://github.com/envyforyou/rustifydroid/releases/latest/download/Rustify-android-release.apk).
 It includes native libraries for `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`,
 so one download works across the supported Android CPU architectures. The universal
 APK is larger because it contains all four builds; smaller ABI-specific APKs are
