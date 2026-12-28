@@ -426,6 +426,7 @@ fn send_images(renderer: &mut Renderer, ctx: &mut Context) {
 }
 
 /// Shortest time between frames that the GPU surface does not pace.
+#[cfg(not(target_os = "android"))]
 const UNPACED_INTERVAL: Duration = Duration::from_micros(16666);
 /// How often an app runs that is covered by other windows, unless it says so itself.
 const COVERED_INTERVAL: Duration = Duration::from_millis(400);
@@ -450,7 +451,16 @@ fn frame_interval(limit: Option<Duration>, paced: Paced, refresh_hz: f32) -> Opt
         Paced::Same if refresh_hz > 0.0 => {
             limit.max(Some(Duration::from_secs_f32(1.0 / refresh_hz)))
         }
-        _ => limit.or(Some(UNPACED_INTERVAL)),
+        _ => {
+            #[cfg(target_os = "android")]
+            {
+                limit
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                limit.or(Some(UNPACED_INTERVAL))
+            }
+        }
     }
 }
 
@@ -460,6 +470,9 @@ fn frames_the_surface_does_not_pace_are_limited() {
     let fps90 = Duration::from_micros(11111);
     assert_eq!(frame_interval(None, Paced::Display, 144.0), None);
     assert_eq!(frame_interval(Some(eco), Paced::Display, 144.0), Some(eco));
+    #[cfg(target_os = "android")]
+    assert_eq!(frame_interval(None, Paced::No, 144.0), None);
+    #[cfg(not(target_os = "android"))]
     assert_eq!(
         frame_interval(None, Paced::No, 144.0),
         Some(UNPACED_INTERVAL)
@@ -472,6 +485,9 @@ fn frames_the_surface_does_not_pace_are_limited() {
         Some(Duration::from_millis(10))
     );
     assert_eq!(frame_interval(Some(eco), Paced::Same, 100.0), Some(eco));
+    #[cfg(target_os = "android")]
+    assert_eq!(frame_interval(None, Paced::Same, 0.0), None);
+    #[cfg(not(target_os = "android"))]
     assert_eq!(
         frame_interval(None, Paced::Same, 0.0),
         Some(UNPACED_INTERVAL)

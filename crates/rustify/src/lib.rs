@@ -510,10 +510,6 @@ impl Rustify {
 }
 /// The least time between two frames that the listener wants.
 fn chosen_limit(d: &Desk) -> Option<Duration> {
-    #[cfg(target_os = "android")]
-    if android_low_memory() {
-        return Some(Duration::from_millis(1000 / 30));
-    }
     if d.extra.eco {
         Some(Duration::from_micros(33333))
     } else {
@@ -523,15 +519,35 @@ fn chosen_limit(d: &Desk) -> Option<Duration> {
 
 #[cfg(target_os = "android")]
 fn android_low_memory() -> bool {
-    std::fs::read_to_string("/proc/meminfo")
-        .ok()
-        .and_then(|text| {
-            text.lines()
-                .find(|line| line.starts_with("MemTotal:"))
-                .and_then(|line| line.split_whitespace().nth(1))
-                .and_then(|kb| kb.parse::<u64>().ok())
-        })
+    static LOW_MEMORY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LOW_MEMORY.get_or_init(|| {
+        std::fs::read_to_string("/proc/meminfo")
+            .ok()
+            .is_some_and(|text| low_memory_from_meminfo(&text))
+    })
+}
+
+#[cfg(any(target_os = "android", test))]
+fn low_memory_from_meminfo(meminfo: &str) -> bool {
+    meminfo
+        .lines()
+        .find(|line| line.starts_with("MemTotal:"))
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|kb| kb.parse::<u64>().ok())
         .is_some_and(|kb| kb < 3_000_000)
+}
+
+#[cfg(test)]
+mod android_memory_tests {
+    use super::low_memory_from_meminfo;
+
+    #[test]
+    fn low_memory_detection_handles_proc_meminfo_values() {
+        assert!(low_memory_from_meminfo("MemTotal: 2048000 kB\n"));
+        assert!(!low_memory_from_meminfo("MemTotal: 3000000 kB\n"));
+        assert!(!low_memory_from_meminfo("MemFree: 1024 kB\n"));
+        assert!(!low_memory_from_meminfo("MemTotal: invalid kB\n"));
+    }
 }
 impl App for Rustify {
     fn zoom(&self) -> f32 {
@@ -638,7 +654,7 @@ impl App for Rustify {
     }
     fn frame_limit(&self) -> Option<Duration> {
         if cfg!(target_os = "android") {
-            return Some(Duration::from_millis(30));
+            return None;
         }
         // `None` is the least of all.
         self.desk.as_ref().and_then(|d| {
@@ -686,6 +702,10 @@ impl App for Rustify {
 
     fn setup(&mut self, ctx: &mut Context) {
         tray::set_waker(ctx.waker());
+        #[cfg(target_os = "android")]
+        if android_low_memory() {
+            ctx.set_retention(Duration::from_secs(60));
+        }
         ctx.theme.dark = true;
         ctx.theme.accent = ACCENT;
         ctx.theme.body_size = 15.;
@@ -1060,7 +1080,7 @@ pub extern "C" fn android_main(android_app: android_activity::AndroidApp) {
             app_id: APP_ID.into(),
             min_size: (0., 0.),
             low_power: true,
-            vsync: true,
+            vsync: false,
             ..Default::default()
         },
         app,
