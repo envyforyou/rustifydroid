@@ -31,7 +31,7 @@ Rustify is not affiliated with Spotify AB.
 
 ## Install
 
-Download the **universal APK** from the [latest Android release](https://github.com/Davidonchik/rustify/releases/latest/download/Rustify-android-release.apk).
+Download the **universal APK** from the [latest Android release](https://github.com/envyforyou/rustifydroid/releases/tag/v0.2.1a).
 It includes native libraries for `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`,
 so one download works across the supported Android CPU architectures. The universal
 APK is larger because it contains all four builds; smaller ABI-specific APKs are
