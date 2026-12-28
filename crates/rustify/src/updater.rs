@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-const RELEASES_API: &str = "https://api.github.com/repos/Davidonchik/rustify/releases/latest";
+const RELEASES_API: &str = "https://api.github.com/repos/envyforyou/rustifydroid/releases/latest";
 const MAX_UPDATE_BYTES: u64 = 400 * 1024 * 1024;
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -20,6 +20,8 @@ struct AssetJson {
     name: String,
     browser_download_url: String,
     size: u64,
+    #[serde(default)]
+    digest: Option<String>,
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -43,11 +45,18 @@ struct UpdateRelease {
 fn parse_version(raw: &str) -> ((u32, u32, u32), bool, Vec<(bool, u64, String)>) {
     let raw = raw.trim().trim_start_matches(['v', 'V']);
     let raw = raw.split('+').next().unwrap_or("");
-    let (core, preview) = raw
+    let (core, mut preview) = raw
         .split_once('-')
         .map_or((raw, None), |(core, p)| (core, Some(p)));
-    let mut parts = core.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
-    let mut part = || parts.next().unwrap_or(0);
+    let mut parts = core.split('.');
+    let major = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let minor = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let patch = parts.next().unwrap_or("");
+    let patch_digits = patch.bytes().take_while(u8::is_ascii_digit).count();
+    let patch_number = patch[..patch_digits].parse().unwrap_or(0);
+    if preview.is_none() && patch_digits < patch.len() {
+        preview = Some(&patch[patch_digits..]);
+    }
     let names = preview
         .into_iter()
         .flat_map(|p| p.split('.'))
@@ -55,7 +64,11 @@ fn parse_version(raw: &str) -> ((u32, u32, u32), bool, Vec<(bool, u64, String)>)
             Ok(n) => (false, n, String::new()),
             Err(_) => (true, 0, name.to_string()),
         });
-    ((part(), part(), part()), preview.is_none(), names.collect())
+    (
+        (major, minor, patch_number),
+        preview.is_none(),
+        names.collect(),
+    )
 }
 
 pub(super) fn version_newer(latest: &str, current: &str) -> bool {
@@ -117,7 +130,13 @@ fn asset_name(version: &str) -> String {
     format!("Rustify-{version}-macos-universal.zip")
 }
 
+#[cfg(target_os = "android")]
+fn asset_name(_version: &str) -> String {
+    "Rustify-android-release.apk".into()
+}
+
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(not(target_os = "android"))]
 fn asset_name(version: &str) -> String {
     format!("Rustify-{version}-linux-x86_64")
 }
@@ -132,9 +151,6 @@ pub(super) fn http_client(seconds: u64) -> Result<reqwest::blocking::Client, Str
 }
 
 fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
-    if cfg!(target_os = "android") {
-        return Ok(None);
-    }
     let client = http_client(18)?;
     let release: ReleaseJson = client
         .get(RELEASES_API)
@@ -149,8 +165,11 @@ fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
     if !version_newer(&release.tag_name, CURRENT_VERSION) {
         return Ok(None);
     }
-    let tag = release.tag_name.trim().to_string();
-    let version = tag.trim_start_matches(['v', 'V']).to_string();
+    let version = release
+        .tag_name
+        .trim()
+        .trim_start_matches(['v', 'V'])
+        .to_string();
     let wanted = asset_name(&version);
     let asset = release
         .assets
@@ -160,22 +179,22 @@ fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
     if asset.size == 0 || asset.size > MAX_UPDATE_BYTES {
         return Err(tr("release asset has an invalid size").into());
     }
-    let sums_asset = release
-        .assets
-        .iter()
-        .find(|a| a.name == "SHA256SUMS.txt")
-        .ok_or(tr("release has no SHA256SUMS.txt"))?;
-    let sums = client
-        .get(&sums_asset.browser_download_url)
-        .send()
-        .map_err(|e| format!("checksum download: {e}"))?
-        .error_for_status()
-        .map_err(|e| format!("checksum download: {e}"))?
-        .text()
-        .map_err(|e| format!("checksum download: {e}"))?;
-    let sha256 = checksum_from_sums(&sums, &asset.name)
-        .ok_or_else(|| format!("no checksum for {}", asset.name))?;
-    let _ = tag;
+    let sha256 =
+        if let Some(sums_asset) = release.assets.iter().find(|a| a.name == "SHA256SUMS.txt") {
+            let sums = client
+                .get(&sums_asset.browser_download_url)
+                .send()
+                .map_err(|e| format!("checksum download: {e}"))?
+                .error_for_status()
+                .map_err(|e| format!("checksum download: {e}"))?
+                .text()
+                .map_err(|e| format!("checksum download: {e}"))?;
+            checksum_from_sums(&sums, &asset.name)
+                .ok_or_else(|| format!("no checksum for {}", asset.name))?
+        } else {
+            parse_asset_digest(asset.digest.as_deref())
+                .ok_or_else(|| format!("release has no valid SHA-256 digest for {}", asset.name))?
+        };
     Ok(Some(UpdateRelease {
         version,
         asset: asset.name.clone(),
@@ -183,6 +202,12 @@ fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
         size: asset.size,
         sha256,
     }))
+}
+
+fn parse_asset_digest(digest: Option<&str>) -> Option<String> {
+    let hash = digest?.strip_prefix("sha256:")?;
+    (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| hash.to_ascii_lowercase())
 }
 
 fn update_dir() -> PathBuf {
@@ -236,6 +261,8 @@ enum StagedInstall {
         target_app: PathBuf,
         script_dir: PathBuf,
     },
+    #[cfg(target_os = "android")]
+    AndroidSession { session_id: i32 },
 }
 
 struct StagedUpdate {
@@ -259,6 +286,10 @@ impl Drop for StagedUpdate {
             } => {
                 let _ = fs::remove_dir_all(new_app);
                 let _ = fs::remove_dir_all(script_dir);
+            }
+            #[cfg(target_os = "android")]
+            StagedInstall::AndroidSession { session_id } => {
+                crate::android_bridge::abandon_apk_update(*session_id);
             }
         }
     }
@@ -345,7 +376,10 @@ fn download_to_part(
     Ok(())
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(all(
+    not(any(target_os = "windows", target_os = "linux", target_os = "macos")),
+    not(target_os = "android")
+))]
 fn finalize_update(_r: &UpdateRelease, _part: &Path) -> Result<(PathBuf, PathBuf, bool), String> {
     Err(tr("Automatic updates aren't supported on this platform").into())
 }
@@ -531,7 +565,10 @@ fn finalize_update(r: &UpdateRelease, part: &Path) -> Result<StagedInstall, Stri
     })
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(all(
+    not(any(target_os = "windows", target_os = "linux", target_os = "macos")),
+    not(target_os = "android")
+))]
 fn stage_update(
     r: &UpdateRelease,
     part: &Path,
@@ -545,6 +582,20 @@ fn stage_update(
             target,
             user_desktop: desktop,
         },
+        cleanup: true,
+    })
+}
+
+#[cfg(target_os = "android")]
+fn stage_update(
+    _r: &UpdateRelease,
+    part: &Path,
+    _progress: &DownloadProgress,
+) -> Result<StagedUpdate, String> {
+    let session_id = crate::android_bridge::stage_apk(part)?;
+    let _ = fs::remove_file(part);
+    Ok(StagedUpdate {
+        install: StagedInstall::AndroidSession { session_id },
         cleanup: true,
     })
 }
@@ -784,7 +835,7 @@ pub(super) fn put_back(backup: &Path, target: &Path) -> Result<(), String> {
 }
 
 impl StagedUpdate {
-    fn install(&mut self) -> Result<(), String> {
+    fn install(&mut self) -> Result<bool, String> {
         match &self.install {
             StagedInstall::ReplaceExe {
                 stage,
@@ -825,7 +876,7 @@ impl StagedUpdate {
                 #[cfg(not(target_os = "linux"))]
                 let _ = user_desktop;
                 self.cleanup = false;
-                Ok(())
+                Ok(true)
             }
             StagedInstall::MacApp {
                 new_app,
@@ -842,7 +893,16 @@ impl StagedUpdate {
                     .map_err(|e| format!("launch updater helper: {e}"))?;
                 self.cleanup = false;
                 let _ = (new_app, target_app);
-                Ok(())
+                Ok(true)
+            }
+            #[cfg(target_os = "android")]
+            StagedInstall::AndroidSession { session_id } => {
+                if crate::android_bridge::install_apk(*session_id)? {
+                    self.cleanup = false;
+                    Ok(true)
+                } else {
+                    Ok(false)
+                }
             }
         }
     }
@@ -1246,11 +1306,14 @@ impl Updater {
             } else if self.ready.is_some() {
                 let mut staged = self.ready.take().unwrap();
                 match staged.install() {
-                    Ok(()) => {
+                    Ok(true) => {
                         self.installed = true;
                         self.restarting = true;
                         ctx.host_commands
                             .push(rust_glass::context::HostCommand::Close);
+                    }
+                    Ok(false) => {
+                        self.ready = Some(staged);
                     }
                     Err(e) => {
                         drop(staged);
@@ -1640,6 +1703,8 @@ mod tests {
             "0.2.0-rc.1",
             "v0.2.0",
             "0.2.1-alpha.1",
+            "0.2.2a",
+            "0.2.2",
         ];
         for (i, a) in order.iter().enumerate() {
             for (j, b) in order.iter().enumerate() {
@@ -1663,6 +1728,13 @@ mod tests {
         assert_eq!(checksum_from_sums(&text, "other.zip"), Some("b".repeat(64)));
         assert_eq!(checksum_from_sums(&text, "missing"), None);
         assert_eq!(checksum_from_sums("nothex  x", "x"), None);
+        let digest = format!("sha256:{}", "A".repeat(64));
+        assert_eq!(
+            parse_asset_digest(Some(digest.as_str())),
+            Some("a".repeat(64))
+        );
+        assert_eq!(parse_asset_digest(Some("sha1:abcd")), None);
+        assert_eq!(parse_asset_digest(None), None);
     }
 
     #[cfg(target_os = "linux")]
@@ -1816,10 +1888,17 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    #[cfg(not(target_os = "android"))]
     #[test]
     fn asset_name_has_release_version() {
         let n = asset_name("0.2.0");
         assert!(n.contains("0.2.0"));
+    }
+
+    #[cfg(target_os = "android")]
+    #[test]
+    fn android_uses_universal_release_apk() {
+        assert_eq!(asset_name("0.2.0"), "Rustify-android-release.apk");
     }
 
     /// Runs the macOS helper with a stand-in for `open` and returns what is

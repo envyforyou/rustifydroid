@@ -6,9 +6,12 @@ import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.app.PendingIntent;
 import android.content.pm.PackageManager;
+import android.content.pm.PackageInstaller;
 import android.database.Cursor;
 import android.provider.DocumentsContract;
+import android.provider.Settings;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -19,13 +22,16 @@ import android.view.DisplayCutout;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.Toast;
 import java.util.Locale;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -35,6 +41,7 @@ public class MainActivity extends NativeActivity {
     private static final int REQ_NOTIFICATIONS = 1001;
     private static final int REQ_MUSIC_FOLDER = 1002;
     private static final int REQ_DOWNLOAD_FOLDER = 1003;
+    private static final int REQ_INSTALL_PERMISSION = 1004;
     private static final AtomicInteger MEDIA_COMMAND = new AtomicInteger();
     private final float[] insetsDp = new float[4]; // top, bottom, left, right
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -340,6 +347,89 @@ public class MainActivity extends NativeActivity {
                 }
             }
         });
+    }
+
+    /** Copies a verified APK into a PackageInstaller session off the UI thread. */
+    public int stageApk(String apkPath) {
+        File apk = new File(apkPath == null ? "" : apkPath);
+        PackageInstaller installer = getPackageManager().getPackageInstaller();
+        PackageInstaller.Session session = null;
+        int sessionId = -1;
+        try {
+            if (!apk.isFile() || apk.length() == 0) return -1;
+            PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            sessionId = installer.createSession(params);
+            session = installer.openSession(sessionId);
+            try (InputStream in = new FileInputStream(apk);
+                 OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
+                byte[] buffer = new byte[65536];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                session.fsync(out);
+            }
+            session.close();
+            session = null;
+            return sessionId;
+        } catch (Exception e) {
+            if (session != null) {
+                try { session.abandon(); } catch (Exception ignored) { }
+            } else if (sessionId >= 0) {
+                try { installer.abandonSession(sessionId); } catch (Exception ignored) { }
+            }
+            return -1;
+        } finally {
+            if (session != null) {
+                try { session.close(); } catch (Exception ignored) { }
+            }
+            if (apk.exists()) apk.delete();
+        }
+    }
+
+    /** Returns 1 when install-source permission is needed, or 2 when installation starts. */
+    public int installApk(int sessionId) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent settings = new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName())
+                        );
+                        startActivityForResult(settings, REQ_INSTALL_PERMISSION);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "Couldn't open install permission settings",
+                            Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+            return 1;
+        }
+        PackageInstaller.Session session = null;
+        try {
+            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            session = installer.openSession(sessionId);
+            Intent status = new Intent(this, InstallStatusReceiver.class);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent callback = PendingIntent.getBroadcast(this, sessionId, status, flags);
+            session.commit(callback.getIntentSender());
+            return 2;
+        } catch (Exception e) {
+            return 0;
+        } finally {
+            if (session != null) {
+                try { session.close(); } catch (Exception ignored) { }
+            }
+        }
+    }
+
+    public void abandonApkUpdate(int sessionId) {
+        try {
+            getPackageManager().getPackageInstaller().abandonSession(sessionId);
+        } catch (Exception ignored) {
+        }
     }
 
     public void setClipboard(final String text) {

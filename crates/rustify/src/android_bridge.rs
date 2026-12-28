@@ -264,3 +264,54 @@ pub fn copy_local_files_to_tree(tree: &str, paths: &[std::path::PathBuf]) -> boo
     })
     .unwrap_or(false)
 }
+
+/// Stages a verified APK in an Android package installer session.
+pub fn stage_apk(path: &std::path::Path) -> Result<i32, String> {
+    let result = with_activity(|env, activity| {
+        let apk = env.new_string(path.to_string_lossy().as_ref()).ok()?;
+        env.call_method(
+            activity,
+            "stageApk",
+            "(Ljava/lang/String;)I",
+            &[JValue::Object(&apk)],
+        )
+        .ok()?
+        .i()
+        .ok()
+    })
+    .ok_or_else(|| "Android activity is unavailable".to_string())?;
+    if result >= 0 {
+        Ok(result)
+    } else {
+        Err("Android couldn't prepare the APK installer".into())
+    }
+}
+
+/// Commits a staged APK session. Returns `Ok(false)` when install permission is needed first.
+pub fn install_apk(session_id: i32) -> Result<bool, String> {
+    let result = with_activity(|env, activity| {
+        env.call_method(activity, "installApk", "(I)I", &[JValue::Int(session_id)])
+            .ok()?
+            .i()
+            .ok()
+    })
+    .ok_or_else(|| "Android activity is unavailable".to_string())?;
+    match result {
+        1 => Ok(false),
+        2 => Ok(true),
+        _ => Err("Android couldn't start the package installer".into()),
+    }
+}
+
+pub fn abandon_apk_update(session_id: i32) {
+    let _ = with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            "abandonApkUpdate",
+            "(I)V",
+            &[JValue::Int(session_id)],
+        )
+        .ok()?;
+        Some(())
+    });
+}

@@ -74,9 +74,8 @@ adb install -r target/android/Rustify-android-release.apk
 ```
 
 For a downloaded APK, Android may require enabling **Allow apps from this source**
-for the browser or file manager used to open it. Release builds are available from
-[GitHub Releases](https://github.com/Davidonchik/rustify/releases/latest); choose
-the universal APK for a single install across the supported architectures.
+for the browser or file manager used to open it. Download the [latest universal APK](https://github.com/envyforyou/rustifydroid/releases/latest/download/Rustify-android-release.apk)
+for a single install across the supported architectures.
 
 ## Android-specific behavior
 
@@ -94,3 +93,18 @@ the universal APK for a single install across the supported architectures.
 The Android CI workflow builds the four-ABI universal APK and checks its native
 library entries. Tag builds publish the universal APK; local builds also produce
 the ABI-specific APKs described above.
+
+## In-app updates and release signing
+
+The app checks the latest release from `envyforyou/rustifydroid`, verifies the
+APK's SHA-256 digest, and hands the verified APK to Android's package installer.
+Android may first ask the user to allow Rustify to install apps from this source;
+the user then returns to Rustify and taps **Install** again.
+
+Tag releases require the repository Actions secrets
+`RUSTIFY_RELEASE_KEYSTORE_BASE64` (the base64-encoded JKS file) and
+`RUSTIFY_RELEASE_KEYSTORE_PASS`. Keep this signing key for every release: Android
+will reject updates signed with a different key. APKs published before a stable
+release key was configured can only be updated with their original signing key;
+if that key is unavailable, installing a newly signed APK may require removing
+the old app first, which removes its private app data.
