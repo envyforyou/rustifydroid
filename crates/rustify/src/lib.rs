@@ -20,6 +20,7 @@ mod devices;
 mod dj;
 mod equalizer;
 mod feed;
+mod friends;
 mod glass;
 mod hotkeys;
 mod i18n;
@@ -740,6 +741,7 @@ impl App for Rustify {
                 }
             }
         } else if let Some(d) = self.desk.as_mut() {
+            d.friends.focused = ctx.input.focused;
             d.tick(ctx);
             if self.mini.active() && !d.can_mini_player() {
                 if let Some(w) = self.window.as_deref() {
@@ -1138,6 +1140,7 @@ struct Desk {
     art: Art,
     movie: playback::Movie,
     mixer: mixer::Mixer,
+    friends: friends::FriendsState,
     themes: themes::Themes,
     updater: updater::Updater,
     news: Option<updater::News>,

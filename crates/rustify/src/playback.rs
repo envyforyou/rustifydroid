@@ -1223,6 +1223,10 @@ impl Desk {
         };
         match self.v.pane {
             Pane::Connect => self.connect.refresh(),
+            Pane::Friends => {
+                self.friends.fetched_at = None;
+                self.refresh_friends()
+            }
             // The Apple Music version has no button to look for new ones, and does so each time.
             Pane::AudioOutput if css::apple() || self.v.outputs.is_none() => self.jobs.outputs(),
             // This version has no button to ask for lyrics once more, so opening them does.
@@ -1488,6 +1492,12 @@ impl Desk {
     pub fn inspector(&mut self, ui: &mut Ui) {
         ui.spacing = 12.;
         let pane = self.v.last_pane;
+        if pane == Pane::Friends {
+            let head = row(ui, 36.);
+            let body = ui.available();
+            self.friends_panel(ui, head, body);
+            return;
+        }
         let a = row(ui, 36.);
         let tabs = [Pane::Queue, Pane::Lyrics, Pane::Details];
         let w = a.width() - 44.;

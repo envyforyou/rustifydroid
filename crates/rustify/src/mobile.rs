@@ -275,6 +275,17 @@ impl Desk {
                     ) {
                         self.visit(Route::Recents(0));
                     }
+                    x -= 40.;
+                    if icon(
+                        ui,
+                        "m-friends",
+                        sub(a, x, 10., 36., 36.),
+                        Icon::People,
+                        tr("Listening activity"),
+                        self.v.pane == Pane::Friends,
+                    ) {
+                        self.flip(Pane::Friends);
+                    }
                 }
                 Route::Search(_) => {
                     let field_w = (w - 2. * pad).max(120.);

@@ -28,6 +28,7 @@ pub mod readings;
 pub mod spclient;
 pub mod time_zone;
 pub mod user_data;
+pub mod friends;
 
 pub use auth::{AccessToken, AuthSession, Dbrts};
 pub use cache::AudioCache;
