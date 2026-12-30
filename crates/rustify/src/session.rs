@@ -2311,6 +2311,12 @@ impl Desk {
                     }
                 }
                 Event::Friends(request, result) => self.friends_loaded(request, result),
+                Event::PlaylistMix(uri, Ok(mix)) => {
+                    if self.apply_playlist_mix(&uri, mix) {
+                        ctx.request_repaint();
+                    }
+                }
+                Event::PlaylistMix(_, Err(_)) => (),
                 Event::Saved(u, rev, value) => {
                     if rev == self.v.revision {
                         self.v.membership.insert(u, value);
@@ -2367,6 +2373,9 @@ impl Desk {
                                 self.check_saved(r.uri())
                             }
                             if let Page::List(l) = p.as_ref() {
+                                if l.uri.starts_with("spotify:playlist:") {
+                                    self.jobs.playlist_mix(l.uri.clone());
+                                }
                                 if l.owner != "You" && l.uri != LIKED {
                                     self.check_saved(&l.uri)
                                 }
