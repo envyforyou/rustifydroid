@@ -90,8 +90,7 @@ impl Desk {
         let pad = side_pad(safe.width());
         let content_w = (safe.width() - 2. * pad).min(TABLET_CONTENT_MAX_W);
         let content_left = safe.left() + (safe.width() - content_w) * 0.5;
-        let song = self.audio.now_playing.clone();
-        let has_mini = song.is_some();
+        let has_mini = self.audio.now_playing.is_some();
         let expand = shell::player_slide(ctx, self.v.expanded);
         let pane_open = self.v.pane != Pane::None;
         if pane_open {
@@ -377,7 +376,8 @@ impl Desk {
     }
 
     fn mobile_mini_player(&mut self, ctx: &mut Context, a: Rect, shown: f32, glass: bool) {
-        let Some(song) = self.audio.now_playing.clone() else {
+        let audio = self.audio.clone();
+        let Some(song) = audio.now_playing.as_ref() else {
             return;
         };
         if glass {
@@ -393,7 +393,7 @@ impl Desk {
                 .presence(shown)
                 .show(ctx, |ui| {
                     ui.opacity *= shown;
-                    self.mobile_mini_player_inner(ui, a, &song);
+                    self.mobile_mini_player_inner(ui, a, song);
                 });
         } else {
             let tint = self
@@ -413,7 +413,7 @@ impl Desk {
                 .show(ctx, |ui| {
                     ui.opacity *= shown;
                     ui.painter().stroke(a, 10., 1., Color::white(0.08));
-                    self.mobile_mini_player_inner(ui, a, &song);
+                    self.mobile_mini_player_inner(ui, a, song);
                 });
         }
     }
@@ -694,8 +694,9 @@ impl Desk {
 
     /// Full-screen Spotify Android-style Now Playing sheet.
     fn mobile_stage(&mut self, ctx: &mut Context, safe: Rect, screen: Rect, t: f32) {
-        let song = self.audio.now_playing.clone();
-        let top_bg = self.cover_color(song.as_ref().map(|s| (&s.art, s.color)));
+        let audio = self.audio.clone();
+        let song = audio.now_playing.as_ref();
+        let top_bg = self.cover_color(song.map(|s| (&s.art, s.color)));
         let bottom_bg = if css::spotify() {
             Color::hex(0x0b0b0b)
         } else {
@@ -793,7 +794,7 @@ impl Desk {
 
             let y = area.bottom() - footer_h;
             let title_x = area.left() + pad;
-            let name = song.as_ref().map_or(tr("Nothing playing"), |s| {
+            let name = song.map_or(tr("Nothing playing"), |s| {
                 if s.title.is_empty() {
                     tr("Untitled")
                 } else {
@@ -803,7 +804,7 @@ impl Desk {
             let l = clamp(ui, name, 22., Weight::Bold, (w - 48.).max(60.), 2);
             ui.painter()
                 .text(vec2(title_x, y + (44. - l.size.y) * 0.5), &l, WHITE);
-            if let Some(s) = &song {
+            if let Some(s) = song {
                 let sub_r = rect(title_x, y + 48., (w - 48.).max(60.), 22.);
                 let artist_r = if s.explicit {
                     explicit_badge(ui, sub(sub_r, 0., 2., 17., 18.));
@@ -830,7 +831,7 @@ impl Desk {
                 );
             }
 
-            let speaking = song.as_ref().is_some_and(|s| s.narration.is_some());
+            let speaking = song.is_some_and(|s| s.narration.is_some());
             if !speaking {
                 self.progress(ui, rect(title_x, y + 82., w, 34.));
             }
