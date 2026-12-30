@@ -2,7 +2,7 @@
 //! this computer, by playlist and pair of songs; tempo, key and beats come from Spotify.
 use super::*;
 use rustify_core::mix::{
-    plan, Beatmatch, FxStyle, Grid, LoopStyle, Preset, Song, Tempo, Transition,
+    plan, Beatmatch, FxStyle, Grid, LoopStyle, PlaylistMix, Preset, Song, Tempo, Transition,
 };
 use rustify_player::{Blend, Curve, EqBlend, UpcomingSource};
 
@@ -16,6 +16,8 @@ const RETRY: Duration = Duration::from_secs(30);
 #[serde(default)]
 pub struct Mix {
     pub on: bool,
+    /// A local toggle overrides Spotify's playlist state.
+    pub chosen: bool,
     /// Transitions somebody chose, by [`pair`]. All others are automatic.
     pub pairs: HashMap<String, Transition>,
 }
@@ -381,6 +383,7 @@ impl Desk {
     }
     pub fn toggle_mix(&mut self, list: &str) {
         let m = self.extra.mixes.entry(list.into()).or_default();
+        m.chosen = true;
         m.on ^= true;
         let on = m.on;
         if on {
@@ -403,6 +406,23 @@ impl Desk {
             }
         }
         self.save()
+    }
+    pub(crate) fn apply_playlist_mix(&mut self, list: &str, mix: PlaylistMix) -> bool {
+        let local = self.extra.mixes.entry(list.into()).or_default();
+        let mut changed = false;
+        if mix.mixed && !local.chosen && !local.on {
+            local.on = true;
+            changed = true;
+        }
+        for transition in mix.transitions {
+            let key = pair(&transition.from, &transition.to);
+            if !local.pairs.contains_key(&key) {
+                local.pairs.insert(key, transition.transition);
+                changed = true;
+            }
+        }
+        if changed { self.save(); }
+        changed
     }
     pub fn tempo(&self, uri: &str) -> Option<&Tempo> {
         self.mixer.tempos.get(uri)
@@ -507,21 +527,45 @@ impl Desk {
     /// Tells the player how the current song goes over into the next. Also runs while the window
     /// is minimized.
     pub fn mix_tick(&mut self) {
+        let mut learned_bpm = false;
         while let Ok(loaded) = self.mixer.rx.try_recv() {
-            let m = &mut self.mixer;
             match loaded {
-                Loaded::Tempos(Some(all)) => m.tempos.extend(all),
+                Loaded::Tempos(Some(all)) => {
+                    for (uri, tempo) in &all {
+                        learned_bpm |= self.extra.paces.record_bpm(uri, tempo.bpm);
+                    }
+                    self.mixer.tempos.extend(all);
+                }
                 Loaded::Tempos(None) => {
-                    m.asked.clear();
-                    m.retry = Some(Instant::now())
+                    self.mixer.asked.clear();
+                    self.mixer.retry = Some(Instant::now())
                 }
                 Loaded::Grid(uri, Some(grid)) => {
-                    m.grids.insert(uri, Some(Arc::new(grid)));
+                    self.mixer.grids.insert(uri, Some(Arc::new(grid)));
                 }
                 Loaded::Grid(uri, None) => {
-                    m.grids.remove(&uri);
-                    m.retry = Some(Instant::now())
+                    self.mixer.grids.remove(&uri);
+                    self.mixer.retry = Some(Instant::now())
                 }
+            }
+        }
+        if learned_bpm && self.extra.paces.unit == rustify_player::TempoUnit::Bpm {
+            self.player.set_paces(self.extra.paces.clone());
+        }
+        // A global BPM target needs the tempos of upcoming songs before they start.
+        if self.extra.paces.unit == rustify_player::TempoUnit::Bpm
+            && self.extra.paces.all_bpm.is_some()
+        {
+            let playing = self.local.clone();
+            if let Some(track) = playing.now_playing.as_ref().filter(|t| {
+                t.narration.is_none() && t.uri.starts_with("spotify:track:")
+            }) {
+                let ahead = playing.upcoming.iter().map(|i| i.track.uri.as_str());
+                self.want_tempos(
+                    &track.uri,
+                    playing.upcoming.len(),
+                    ahead.chain([track.uri.as_str()]),
+                );
             }
         }
         // Keep the pair open in the editor ready, even when it is not next in playback.
