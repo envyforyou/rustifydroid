@@ -549,6 +549,16 @@ mod android_memory_tests {
         assert!(!low_memory_from_meminfo("MemTotal: invalid kB\n"));
     }
 }
+/// Incremental FNV-1a hash used to notice media-session changes without
+/// allocating strings every frame.
+fn hash_metadata(mut hash: u64, text: &str) -> u64 {
+    for &b in text.as_bytes() {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
 impl App for Rustify {
     fn zoom(&self) -> f32 {
         // The mini player is small whatever the size of everything else.
@@ -713,7 +723,9 @@ impl App for Rustify {
         load_fonts(ctx);
         self.apply_skin(ctx);
         ctx.theme.reduce_motion = self.stored_reduce;
-        ctx.quality = Quality::Auto;
+        // Keep glass shading light on mobile GPUs, which cannot always report
+        // timing queries for Auto to react to when a page becomes expensive.
+        ctx.quality = Quality::Low;
         self.css.poll();
         css::apply_to_context(ctx, ACCENT);
         self.glow = Some(glow(ctx));
@@ -818,66 +830,71 @@ impl App for Rustify {
                 d.shell(ctx, self.glow.unwrap());
                 #[cfg(target_os = "android")]
                 {
-                    let (active, playing, title, artist, position, duration) =
-                        match &d.audio.now_playing {
+                    let active = d.audio.now_playing.is_some();
+                    let playing = active && d.audio.is_playing();
+                    let mut meta_hash: u64 = 0xcbf29ce484222325;
+                    if let Some(t) = d.audio.now_playing.as_ref() {
+                        meta_hash = hash_metadata(meta_hash, item_title(&t.uri, &t.title));
+                        meta_hash = hash_metadata(meta_hash, "\0");
+                        for (i, a) in t.artists.iter().enumerate() {
+                            if i > 0 {
+                                meta_hash = hash_metadata(meta_hash, ", ");
+                            }
+                            meta_hash = hash_metadata(meta_hash, &a.name);
+                        }
+                    }
+                    let position = d.audio.position_ms;
+                    let duration = d.audio.duration_ms;
+                    // While playing, Android extrapolates the media-session position from
+                    // the reported state, so a coarse bucket avoids a JNI call and a
+                    // service update every second. Paused seeks still update at once.
+                    let position_sig = if playing {
+                        position / 5000
+                    } else {
+                        position
+                    };
+                    let sig = (active, playing, meta_hash, position_sig, duration);
+                    let sig_id = Id::new("android-pb-sig");
+                    let prev: Option<(bool, bool, u64, u64, u64)> = ctx.try_get(sig_id);
+                    if prev != Some(sig) {
+                        ctx.set(sig_id, sig);
+                        let (title, artist) = match d.audio.now_playing.as_ref() {
                             Some(t) => (
-                                true,
-                                d.audio.is_playing(),
                                 item_title(&t.uri, &t.title).to_owned(),
                                 t.artists
                                     .iter()
                                     .map(|a| a.name.as_str())
                                     .collect::<Vec<_>>()
                                     .join(", "),
-                                d.audio.position_ms,
-                                d.audio.duration_ms,
                             ),
-                            None => (false, false, String::new(), String::new(), 0, 0),
+                            None => (String::new(), String::new()),
                         };
-                    let sig = (
-                        active,
-                        playing,
-                        title.clone(),
-                        artist.clone(),
-                        position / 1000,
-                        duration,
-                    );
-                    let prev: Option<(bool, bool, String, String, u64, u64)> =
-                        ctx.try_get(Id::new("android-pb-sig"));
-                    if prev.as_ref() != Some(&sig) {
-                        ctx.set(Id::new("android-pb-sig"), sig);
                         android_bridge::sync_playback(
                             active, playing, &title, &artist, position, duration,
                         );
                     }
-                    let art_key = d
-                        .audio
-                        .now_playing
-                        .as_ref()
-                        .map_or_else(String::new, |track| {
-                            track
-                                .art
-                                .sources
-                                .iter()
-                                .map(|source| source.url.as_str())
-                                .collect::<Vec<_>>()
-                                .join("\n")
-                        });
+                    let mut art_hash: u64 = 0xcbf29ce484222325;
+                    let mut art_has_sources = false;
+                    if let Some(track) = d.audio.now_playing.as_ref().filter(|_| active) {
+                        for source in &track.art.sources {
+                            art_has_sources = true;
+                            art_hash = hash_metadata(art_hash, &source.url);
+                            art_hash = hash_metadata(art_hash, "\n");
+                        }
+                    }
+                    let art_key = (active && art_has_sources).then_some(art_hash);
                     let art_id = Id::new("android-pb-art");
-                    let previous_art: Option<(String, bool)> = ctx.try_get(art_id);
-                    let same_art = previous_art
-                        .as_ref()
-                        .is_some_and(|(key, _)| key == &art_key);
-                    let art_sent = previous_art
-                        .as_ref()
-                        .is_some_and(|(key, sent)| key == &art_key && *sent);
+                    let previous_art: Option<(Option<u64>, bool)> = ctx.try_get(art_id);
+                    let same_art = previous_art.is_some_and(|(key, _)| key == art_key);
+                    let art_sent =
+                        previous_art.is_some_and(|(key, sent)| key == art_key && sent);
                     if !active {
-                        ctx.set(art_id, (String::new(), false));
+                        ctx.set(art_id, (None::<u64>, false));
                     } else if !same_art {
                         android_bridge::sync_artwork(&[]);
-                        ctx.set(art_id, (art_key.clone(), art_key.is_empty()));
+                        ctx.set(art_id, (art_key, art_key.is_none()));
                     }
-                    if active && !art_key.is_empty() && !art_sent {
+                    if active && art_key.is_some() && !art_sent {
                         let cached = d.audio.now_playing.as_ref().and_then(|track| {
                             track
                                 .art
@@ -1080,7 +1097,7 @@ pub extern "C" fn android_main(android_app: android_activity::AndroidApp) {
             app_id: APP_ID.into(),
             min_size: (0., 0.),
             low_power: true,
-            vsync: false,
+            vsync: true,
             ..Default::default()
         },
         app,
