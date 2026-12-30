@@ -3067,7 +3067,7 @@ dependencies = [
 
 [[package]]
 name = "rustify"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "android-activity",
  "base64 0.22.1",
@@ -3092,7 +3092,7 @@ dependencies = [
 
 [[package]]
 name = "rustify-audio"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "claxon",
  "lewton",
@@ -3103,7 +3103,7 @@ dependencies = [
 
 [[package]]
 name = "rustify-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -3119,7 +3119,7 @@ dependencies = [
 
 [[package]]
 name = "rustify-player"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "rustify-audio",
  "rustify-core",
@@ -3130,7 +3130,7 @@ dependencies = [
 
 [[package]]
 name = "rustify-proto"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde",
  "serde_json",
