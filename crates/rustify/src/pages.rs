@@ -3946,20 +3946,9 @@ impl Desk {
             }
         }
     }
-    /// The pointer is over `a` and nothing floats in between, whichever widget inside takes the press.
-    pub fn over(&self, ui: &Ui, a: Rect) -> bool {
-        let above = |p| {
-            self.v.menu.is_some() && !self.menu_leaves()
-                || Self::song_menu_open(ui.ctx)
-                || [Self::sort_id(), Self::more_id()]
-                    .iter()
-                    .any(|id| ui.ctx.popup_open(*id))
-                || self.v.search_history_open
-                || self.v.suggest_open
-                || self.v.floating.iter().any(|r| r.contains(p))
-                || self.dj.open && self.dj.bounds.contains(p)
-        };
-        inside(ui, a) && !ui.ctx.input.pointer.is_some_and(above)
+    /// Android has no persistent hover state. Press feedback is handled by `Response::held`.
+    pub fn over(&self, _ui: &Ui, _a: Rect) -> bool {
+        false
     }
     /// Spotify has a plus there instead.
     pub fn heart_spotify(&mut self, ui: &mut Ui, key: impl Hash, a: Rect, t: &Track, shown: f32) {
