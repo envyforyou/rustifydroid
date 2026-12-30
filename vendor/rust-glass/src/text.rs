@@ -47,6 +47,14 @@ fn is_rtl(c: char) -> bool {
     )
 }
 
+fn symbol_language(c: char) -> Option<&'static str> {
+    match c as u32 {
+        0x1F000..=0x1FAFF => Some("emoji"),
+        0x2000..=0x2BFF | 0x1D100..=0x1D24F => Some("symbols"),
+        _ => None,
+    }
+}
+
 /// Letters that an interface font for Latin and Cyrillic does not have, and the language they are
 /// written in where one letter looks different in several.
 type Letters = (Script, &'static str);
@@ -97,14 +105,20 @@ fn parts(text: &str, locale: &str) -> Vec<(std::ops::Range<usize>, Part)> {
                     *han.get_or_insert_with(|| han_language(text, locale)),
                 )),
                 Script::Latin | Script::Unknown => Part::Own,
-                Script::Common | Script::Inherited => match out.last() {
-                    Some((_, p @ Part::Other(_)))
-                        if c.script() == Script::Inherited || belongs(c) =>
-                    {
-                        p.clone()
+                Script::Common | Script::Inherited => {
+                    if let Some(kind) = symbol_language(c) {
+                        Part::Other((Script::Common, kind))
+                    } else {
+                        match out.last() {
+                            Some((_, p @ Part::Other(_)))
+                                if c.script() == Script::Inherited || belongs(c) =>
+                            {
+                                p.clone()
+                            }
+                            _ => Part::Own,
+                        }
                     }
-                    _ => Part::Own,
-                },
+                }
                 script => Part::Other((script, "")),
             }
         };
@@ -163,10 +177,18 @@ fn families((script, language): Letters, locale: &str) -> Vec<&'static str> {
             "Noto Sans SC",
             "WenQuanYi Micro Hei",
         ],
-        (Script::Arabic, _) => &["Segoe UI", "Geeza Pro", "Noto Sans Arabic"],
+        (Script::Arabic, _) => &[
+            "Noto Naskh Arabic UI",
+            "Noto Naskh Arabic",
+            "Segoe UI",
+            "Geeza Pro",
+            "Noto Sans Arabic",
+        ],
         (Script::Hebrew, _) => &["Segoe UI", "Arial Hebrew", "Noto Sans Hebrew"],
         (Script::Thai, _) => &["Leelawadee UI", "Thonburi", "Noto Sans Thai"],
         (Script::Devanagari, _) => &["Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari"],
+        (Script::Common, "symbols") => &["Noto Sans Symbols"],
+        (Script::Common, "emoji") => &["Noto Color Emoji"],
         (Script::Greek, _) => &["Segoe UI", "Helvetica Neue", "Noto Sans", "Inter"],
         _ => &[],
     };
@@ -579,6 +601,26 @@ impl TextEngine {
     pub fn new() -> Self {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
+        // fontdb intentionally does not scan Android's private font directories.
+        // Map the small set this renderer needs for scripts, symbols, and emoji.
+        #[cfg(target_os = "android")]
+        for path in [
+            "/system/fonts/NotoSansCJK-Regular.ttc",
+            "/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf",
+            "/system/fonts/NotoSansSymbols-Regular-Subsetted2.ttf",
+            "/system/fonts/NotoColorEmoji.ttf",
+            "/system/fonts/NotoNaskhArabic-Regular.ttf",
+            "/system/fonts/NotoNaskhArabic-Bold.ttf",
+            "/system/fonts/NotoNaskhArabicUI-Regular.ttf",
+            "/system/fonts/NotoNaskhArabicUI-Bold.ttf",
+            "/system/fonts/NotoSansHebrew-Regular.ttf",
+            "/system/fonts/NotoSansHebrew-Bold.ttf",
+            "/system/fonts/NotoSansThai-Regular.ttf",
+            "/system/fonts/NotoSansThai-Bold.ttf",
+            "/system/fonts/NotoSansDevanagari-VF.ttf",
+        ] {
+            let _ = db.load_font_file(path);
+        }
         let has = |db: &fontdb::Database, name: &str| {
             db.faces().any(|f| f.families.iter().any(|x| x.0 == name))
         };
@@ -906,7 +948,11 @@ impl TextEngine {
                     Part::Other(letters) => {
                         let first = text[range.clone()]
                             .chars()
-                            .find(|c| !matches!(c.script(), Script::Common | Script::Inherited));
+                            .find(|c| {
+                                !matches!(c.script(), Script::Common | Script::Inherited)
+                                    || letters.0 == Script::Common
+                                        && symbol_language(*c).is_some()
+                            });
                         first.and_then(|c| self.font_for(letters, c, &family, weight, display))
                     }
                 };
