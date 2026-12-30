@@ -47,6 +47,7 @@ pub enum Event {
     SearchMore(Route, SearchGroup, u64, Result<SearchData, &'static str>),
     Canvas(String, u64, Result<Option<canvas::CanvasInfo>, ()>),
     Movie(String, u64, Vec<Arc<Vec<u8>>>),
+    PlaylistMix(String, Result<rustify_core::mix::PlaylistMix, &'static str>),
     History(Option<Vec<RecentItem>>),
     /// The chips above the liked songs, and the tags of some of those songs.
     Moods(Vec<rustify_core::moods::Mood>),
@@ -551,6 +552,14 @@ impl Jobs {
             .await
             .unwrap_or(Err(rustify_core::friends::FriendsError::Network));
             j.send(Event::Friends(request, result));
+        });
+    }
+    pub fn playlist_mix(&self, uri: String) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let sp = SpClient::new(j.api.clone());
+            let mix = sp.playlist_mix(&uri).await.map_err(|_| "playlist mix");
+            j.send(Event::PlaylistMix(uri, mix));
         });
     }
     pub fn outputs(&self) {
