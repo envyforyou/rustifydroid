@@ -20,8 +20,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.DisplayCutout;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.BaseInputConnection;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.Spannable;
+import android.text.TextWatcher;
+import android.widget.EditText;
 import android.widget.Toast;
 import java.util.Locale;
 import java.util.Arrays;
@@ -38,13 +45,21 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends NativeActivity {
+    static {
+        System.loadLibrary("rustify");
+    }
+
     private static final int REQ_NOTIFICATIONS = 1001;
     private static final int REQ_MUSIC_FOLDER = 1002;
     private static final int REQ_DOWNLOAD_FOLDER = 1003;
     private static final int REQ_INSTALL_PERMISSION = 1004;
     private static final AtomicInteger MEDIA_COMMAND = new AtomicInteger();
+    private static volatile boolean playbackServiceStarted = false;
     private final float[] insetsDp = new float[4]; // top, bottom, left, right
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private EditText imeInput;
+    private String imeCommitted = "";
+    private boolean suppressImeWatcher;
     private final Object musicPickLock = new Object();
     private volatile boolean musicPickFinished;
     private volatile String musicPickResult;
@@ -52,12 +67,73 @@ public class MainActivity extends NativeActivity {
         "mp3", "flac", "ogg", "oga", "wav", "m4a", "aac"
     ));
 
+    private static native void nativeImeText(String removed, String text);
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         enableEdgeToEdge();
+        installImeInput();
         trackInsets();
         requestNotificationPermissionIfNeeded();
+    }
+
+    private void installImeInput() {
+        View content = findViewById(android.R.id.content);
+        if (!(content instanceof ViewGroup)) return;
+        imeInput = new EditText(this);
+        imeInput.setSingleLine(true);
+        imeInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+        imeInput.setAlpha(0f);
+        imeInput.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        imeInput.setTextColor(android.graphics.Color.TRANSPARENT);
+        imeInput.setHintTextColor(android.graphics.Color.TRANSPARENT);
+        imeInput.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        imeInput.setFocusable(true);
+        imeInput.setFocusableInTouchMode(true);
+        ((ViewGroup) content).addView(imeInput,
+                new ViewGroup.LayoutParams(1, 1));
+        imeInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable editable) {
+                if (suppressImeWatcher) return;
+                int composingStart = BaseInputConnection.getComposingSpanStart(editable);
+                int composingEnd = BaseInputConnection.getComposingSpanEnd(editable);
+                boolean composing = composingStart >= 0 && composingEnd >= composingStart;
+
+                String current = editable.toString();
+                int common = 0;
+                int limit = Math.min(imeCommitted.length(), current.length());
+                while (common < limit && imeCommitted.charAt(common) == current.charAt(common)) common++;
+                if (common > 0 && common < imeCommitted.length()
+                        && Character.isHighSurrogate(imeCommitted.charAt(common - 1))) common--;
+                int suffix = 0;
+                while (suffix < imeCommitted.length() - common
+                        && suffix < current.length() - common
+                        && imeCommitted.charAt(imeCommitted.length() - 1 - suffix)
+                                == current.charAt(current.length() - 1 - suffix)) suffix++;
+                if (suffix > 0
+                        && (Character.isLowSurrogate(imeCommitted.charAt(imeCommitted.length() - suffix))
+                            || Character.isLowSurrogate(current.charAt(current.length() - suffix)))) suffix--;
+                String removed = imeCommitted.substring(common, imeCommitted.length() - suffix);
+                String inserted = current.substring(common, current.length() - suffix);
+                if (composing) {
+                    // Gboard may keep a composing span while deleting committed text. Forward
+                    // those removals so Rust's visible search field stays in sync, but keep
+                    // unfinished composition text inside Android until it is committed.
+                    if (!removed.isEmpty() && current.length() < imeCommitted.length()) {
+                        nativeImeText(removed, "");
+                        imeCommitted = current;
+                    }
+                    return;
+                }
+                if (!removed.isEmpty() || !inserted.isEmpty()) {
+                    nativeImeText(removed, inserted);
+                }
+                imeCommitted = current;
+            }
+        });
     }
 
     @Override
@@ -491,16 +567,31 @@ public class MainActivity extends NativeActivity {
             public void run() {
                 try {
                     InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                    View view = getWindow().getDecorView();
+                    View view = show && imeInput != null ? imeInput : getWindow().getDecorView();
                     if (imm == null || view == null) return;
                     if (show) {
                         view.requestFocus();
                         imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT);
                     } else {
                         imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+                        getWindow().getDecorView().requestFocus();
                     }
                 } catch (Exception ignored) {
                 }
+            }
+        });
+    }
+
+    public void setImeInputText(final String text, final int cursor) {
+        mainHandler.post(new Runnable() {
+            @Override public void run() {
+                if (imeInput == null) return;
+                String value = text != null ? text : "";
+                suppressImeWatcher = true;
+                imeInput.setText(value);
+                imeInput.setSelection(Math.max(0, Math.min(cursor, imeInput.length())));
+                imeCommitted = value;
+                suppressImeWatcher = false;
             }
         });
     }
@@ -519,12 +610,20 @@ public class MainActivity extends NativeActivity {
                     intent.putExtra(PlaybackService.EXTRA_POSITION, positionMs);
                     intent.putExtra(PlaybackService.EXTRA_DURATION, durationMs);
                     if (active) {
-                        if (Build.VERSION.SDK_INT >= 26) {
-                            startForegroundService(intent);
+                        if (!playbackServiceStarted) {
+                            if (Build.VERSION.SDK_INT >= 26) {
+                                startForegroundService(intent);
+                            } else {
+                                startService(intent);
+                            }
+                            playbackServiceStarted = true;
                         } else {
+                            // The service is already foreground; plain updates do not
+                            // need another startForegroundService handshake.
                             startService(intent);
                         }
                     } else {
+                        playbackServiceStarted = false;
                         stopService(intent);
                     }
                 } catch (Exception ignored) {
@@ -563,6 +662,10 @@ public class MainActivity extends NativeActivity {
                 }
             }
         });
+    }
+
+    public static void clearPlaybackServiceStarted() {
+        playbackServiceStarted = false;
     }
 
     public static void queueMediaCommand(int command) {
