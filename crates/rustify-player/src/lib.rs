@@ -9,7 +9,7 @@ mod paces;
 mod preview;
 mod transpose;
 pub use ab_repeat::{AbRepeat, AbRepeatAction, MIN_AB_GAP_MS};
-pub use paces::{Paces, SONG_PACE};
+pub use paces::{Paces, SONG_PACE, TempoUnit};
 pub use transpose::{Transpose, MAX_TRANSPOSE};
 
 use loader::{Load, Loaded, Loader};
