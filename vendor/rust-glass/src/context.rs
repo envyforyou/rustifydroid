@@ -910,8 +910,11 @@ impl Context {
                 scroll: 0,
             });
         }
-        let hovered =
+        let pointer_over =
             self.hovered == Some(id) && (self.active.is_none() || self.active == Some(id));
+        // Touch-first Android UI does not render mouse-hover states. Keep the
+        // hit target internally so tap and secondary-button interactions work.
+        let hovered = pointer_over && !cfg!(target_os = "android");
         let held = self.active == Some(id) && (self.input.down || self.input.released);
         let focused = self.focus == Some(id);
         let key_click = (focused
@@ -923,7 +926,7 @@ impl Context {
             Sense::Hover => false,
             Sense::Press => held && self.input.pressed,
             Sense::Click | Sense::Drag => {
-                held && self.input.released && !self.input.canceled && hovered
+                held && self.input.released && !self.input.canceled && pointer_over
             }
         };
         // The app reacts to a click after this frame has laid out what it
@@ -941,7 +944,7 @@ impl Context {
             released: held && self.input.released,
             clicked: pointer_click || key_click,
             double_clicked: held && self.input.pressed && self.input.double_clicked,
-            secondary_clicked: hovered && self.input.secondary_clicked,
+            secondary_clicked: pointer_over && self.input.secondary_clicked,
             focused,
             changed: false,
             delta: if held { self.input.delta } else { Vec2::ZERO },
