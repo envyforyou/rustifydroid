@@ -2,15 +2,17 @@
 //! soft keyboard visibility, safe-area insets, system locale, and playback foreground service.
 
 use jni::objects::{JObject, JString, JValue};
-use jni::JavaVM;
+use jni::{JNIEnv, JavaVM};
 use rust_glass::android::{android_app, AndroidHooks};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 struct JniCtx {
     vm: JavaVM,
 }
 
 static JNI_CTX: OnceLock<JniCtx> = OnceLock::new();
+static IME_TEXT: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
 
 /// Registers Android host callbacks and caches the JVM pointer from `android_main`.
 pub fn install(app: &android_activity::AndroidApp) {
@@ -25,6 +27,58 @@ pub fn install(app: &android_activity::AndroidApp) {
         set_keyboard,
         insets,
         locale,
+        take_text,
+        set_input_text,
+    });
+}
+
+fn take_text() -> Vec<(String, String)> {
+    IME_TEXT
+        .get_or_init(|| Mutex::new(Vec::new()))
+        .lock()
+        .map(|mut pending| std::mem::take(&mut *pending))
+        .unwrap_or_default()
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_io_github_envyforyou_rustifydroid_MainActivity_nativeImeText(
+    raw_env: *mut jni::sys::JNIEnv,
+    _class: jni::sys::jclass,
+    raw_removed: jni::sys::jstring,
+    raw_text: jni::sys::jstring,
+) {
+    let Ok(mut env) = (unsafe { JNIEnv::from_raw(raw_env) }) else {
+        return;
+    };
+    let string = |env: &mut JNIEnv<'_>, raw: jni::sys::jstring| -> Option<String> {
+        if raw.is_null() {
+            return Some(String::new());
+        }
+        let value = unsafe { JString::from_raw(raw) };
+        let result = env.get_string(&value);
+        result.ok().map(|value| value.into())
+    };
+    let Some(removed) = string(&mut env, raw_removed) else { return };
+    let Some(text) = string(&mut env, raw_text) else { return };
+    if let Ok(mut pending) = IME_TEXT.get_or_init(|| Mutex::new(Vec::new())).lock() {
+        pending.push((removed, text));
+    }
+}
+
+fn set_input_text(text: &str, cursor: usize) {
+    let _ = with_activity(|env, activity| {
+        let value = env.new_string(text).ok()?;
+        let cursor = text
+            .get(..cursor.min(text.len()))
+            .map_or(text.len(), |prefix| prefix.encode_utf16().count()) as i32;
+        env.call_method(
+            activity,
+            "setImeInputText",
+            "(Ljava/lang/String;I)V",
+            &[JValue::Object(&value), JValue::Int(cursor)],
+        )
+        .ok()?;
+        Some(())
     });
 }
 
@@ -99,7 +153,7 @@ fn set_keyboard(show: bool) {
     });
 }
 
-fn insets() -> [f32; 4] {
+fn query_insets() -> [f32; 4] {
     with_activity(|env, activity| {
         let arr = env
             .call_method(activity, "getInsets", "()[F", &[])
@@ -115,6 +169,27 @@ fn insets() -> [f32; 4] {
         Some(out)
     })
     .unwrap_or([0.0; 4])
+}
+
+fn insets() -> [f32; 4] {
+    // The layout asks for insets several times per frame, and every JNI call
+    // allocates a Java array. Cache briefly; rotation and system-bar changes
+    // settle within a few frames.
+    const TTL: Duration = Duration::from_millis(100);
+    static CACHE: OnceLock<Mutex<Option<(Instant, [f32; 4])>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cache.lock() {
+        if let Some((at, value)) = *guard {
+            if at.elapsed() < TTL {
+                return value;
+            }
+        }
+    }
+    let fresh = query_insets();
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((Instant::now(), fresh));
+    }
+    fresh
 }
 
 fn locale() -> String {
