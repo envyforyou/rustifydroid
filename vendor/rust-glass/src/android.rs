@@ -19,6 +19,10 @@ pub struct AndroidHooks {
     pub insets: fn() -> [f32; 4],
     /// Returns the active Android locale tag (e.g., `"en-US"` or `"id-ID"`).
     pub locale: fn() -> String,
+    /// Drains committed text received through Android's composing input method.
+    pub take_text: fn() -> Vec<(String, String)>,
+    /// Seeds Android's hidden input connection when a Rust text field first receives focus.
+    pub set_input_text: fn(&str, usize),
 }
 
 static HOOKS: OnceLock<AndroidHooks> = OnceLock::new();
@@ -68,6 +72,18 @@ pub fn insets() -> [f32; 4] {
 /// Returns the device locale tag, or an empty string if unavailable.
 pub fn locale() -> String {
     HOOKS.get().map_or_else(String::new, |h| (h.locale)())
+}
+
+/// Returns committed text and the number of preceding graphemes to delete.
+pub fn take_text() -> Vec<(String, String)> {
+    HOOKS.get().map_or_else(Vec::new, |h| (h.take_text)())
+}
+
+/// Seeds Android's hidden editor with the text already held by a Rust widget.
+pub fn set_input_text(text: &str, cursor: usize) {
+    if let Some(h) = HOOKS.get() {
+        (h.set_input_text)(text, cursor);
+    }
 }
 
 /// Runs `app` inside an Android `NativeActivity` event loop.
