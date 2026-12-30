@@ -14,6 +14,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::keyboard::{Key as WKey, KeyCode, NamedKey, PhysicalKey};
 use winit::window::Theme as WinitTheme;
 use winit::window::{CursorIcon, Window, WindowId};
+#[cfg(target_os = "android")]
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::clipboard::Clipboard;
 use crate::color::Color;
@@ -426,7 +428,6 @@ fn send_images(renderer: &mut Renderer, ctx: &mut Context) {
 }
 
 /// Shortest time between frames that the GPU surface does not pace.
-#[cfg(not(target_os = "android"))]
 const UNPACED_INTERVAL: Duration = Duration::from_micros(16666);
 /// How often an app runs that is covered by other windows, unless it says so itself.
 const COVERED_INTERVAL: Duration = Duration::from_millis(400);
@@ -442,25 +443,15 @@ enum Paced {
     No,
 }
 
-/// Minimum time between frames. Without a surface that paces them an uncapped
-/// frame rate would spin the event loop. Explicit limits (60/90 fps or Energy
-/// saver) are honored in any case.
+/// Minimum time between frames. Surfaces without display pacing get a 60 fps
+/// fallback; a paced surface follows the display refresh rate.
 fn frame_interval(limit: Option<Duration>, paced: Paced, refresh_hz: f32) -> Option<Duration> {
     match paced {
         Paced::Display => limit,
         Paced::Same if refresh_hz > 0.0 => {
             limit.max(Some(Duration::from_secs_f32(1.0 / refresh_hz)))
         }
-        _ => {
-            #[cfg(target_os = "android")]
-            {
-                limit
-            }
-            #[cfg(not(target_os = "android"))]
-            {
-                limit.or(Some(UNPACED_INTERVAL))
-            }
-        }
+        _ => limit.or(Some(UNPACED_INTERVAL)),
     }
 }
 
@@ -470,9 +461,6 @@ fn frames_the_surface_does_not_pace_are_limited() {
     let fps90 = Duration::from_micros(11111);
     assert_eq!(frame_interval(None, Paced::Display, 144.0), None);
     assert_eq!(frame_interval(Some(eco), Paced::Display, 144.0), Some(eco));
-    #[cfg(target_os = "android")]
-    assert_eq!(frame_interval(None, Paced::No, 144.0), None);
-    #[cfg(not(target_os = "android"))]
     assert_eq!(
         frame_interval(None, Paced::No, 144.0),
         Some(UNPACED_INTERVAL)
@@ -485,9 +473,6 @@ fn frames_the_surface_does_not_pace_are_limited() {
         Some(Duration::from_millis(10))
     );
     assert_eq!(frame_interval(Some(eco), Paced::Same, 100.0), Some(eco));
-    #[cfg(target_os = "android")]
-    assert_eq!(frame_interval(None, Paced::Same, 0.0), None);
-    #[cfg(not(target_os = "android"))]
     assert_eq!(
         frame_interval(None, Paced::Same, 0.0),
         Some(UNPACED_INTERVAL)
@@ -1237,6 +1222,15 @@ impl<A: App> Host<A> {
         );
         let size = vec2(width as f32, height as f32) / ppp;
         let mut events = std::mem::take(&mut self.events);
+        #[cfg(target_os = "android")]
+        for (removed, text) in crate::android::take_text() {
+            for _ in 0..removed.graphemes(true).count() {
+                events.push(Event::Key(crate::input::Key::Backspace));
+            }
+            if !text.is_empty() {
+                events.push(Event::Text(text));
+            }
+        }
         // Touch scroll inertia runs smoothly at display refresh until it settles.
         if self.touch.id.is_none() && self.touch.fling.length() > 15.0 {
             let dt = self
@@ -2061,6 +2055,8 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                     system: !cfg!(target_os = "macos") && s.super_key(),
                 }));
             }
+            #[cfg(target_os = "android")]
+            WindowEvent::KeyboardInput { .. } if self.ctx.ime_area.is_some() => {}
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 if matches!(
                     event.logical_key,
@@ -2106,6 +2102,8 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                     }
                 }
             }
+            #[cfg(target_os = "android")]
+            WindowEvent::Ime(_) if self.ctx.ime_area.is_some() => {}
             WindowEvent::Ime(Ime::Commit(t)) => {
                 self.events.push(Event::Preedit(String::new(), None));
                 self.events.push(Event::Text(t));
