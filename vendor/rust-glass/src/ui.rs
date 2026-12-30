@@ -708,8 +708,9 @@ impl<'a> Ui<'a> {
             n.label(text);
         }
         let mut res = Response::idle(id, r, self.ctx.input.pointer);
-        res.hovered =
-            !self.ctx.is_hidden() && self.ctx.input.pointer.is_some_and(|p| r.contains(p));
+        res.hovered = !cfg!(target_os = "android")
+            && !self.ctx.is_hidden()
+            && self.ctx.input.pointer.is_some_and(|p| r.contains(p));
         res
     }
 
