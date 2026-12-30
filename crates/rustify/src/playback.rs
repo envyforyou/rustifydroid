@@ -648,11 +648,17 @@ impl Desk {
     }
     /// Cover of the current track. The next one turns up from behind the old one.
     pub fn now_cover(&mut self, ui: &mut Ui, a: Rect) {
-        let Some(t) = self.audio.now_playing.clone() else {
+        let audio = self.audio.clone();
+        let Some(t) = audio.now_playing.as_ref() else {
             return self.cover(ui, a, &ImageSet::default(), false, Icon::Heart);
         };
         let x = self.track_change(ui);
-        let old = self.v.bar_old.clone().filter(|_| x < 0.5);
+        let old_art = self
+            .v
+            .bar_old
+            .as_ref()
+            .filter(|_| x < 0.5)
+            .map(|old| old.art.clone());
         if x >= 1. {
             if t.narration.is_some() {
                 dj::artwork(ui, a, &self.audio)
@@ -664,8 +670,8 @@ impl Desk {
             }
             return;
         }
-        let angle = std::f32::consts::PI * if old.is_some() { x } else { 1. - x };
-        let side = if old.is_some() {
+        let angle = std::f32::consts::PI * if old_art.is_some() { x } else { 1. - x };
+        let side = if old_art.is_some() {
             -self.v.bar_sign
         } else {
             self.v.bar_sign
@@ -681,12 +687,12 @@ impl Desk {
         self.cover_squashed(
             ui,
             b,
-            &old.unwrap_or(t).art,
+            old_art.as_ref().unwrap_or(&t.art),
             false,
             Icon::Music,
             1.,
             angle.sin() * 0.4,
-        )
+        );
     }
     /// Title over artists for the current track. Without one it offers Liked Songs.
     pub fn track_line(&mut self, ui: &mut Ui, a: Rect, size: f32) {
