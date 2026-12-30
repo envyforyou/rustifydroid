@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="#install">Install</a>
+  <a href="#install">Download</a>
   &nbsp;·&nbsp;
   <a href="#build-for-android">Build</a>
   &nbsp;·&nbsp;
@@ -59,6 +59,16 @@ to allow installs from that source.
 - Queue, shuffle, repeat, autoplay, Spotify Connect, and playback transfer.
 - Lyrics, equalizer and effects, loudness normalization, tempo/key controls, and song mixing.
 - Themes, color palettes, and 39 interface languages.
+
+## Android screenshots
+
+Captured on an Android phone. Personal library and playback details are blurred.
+
+<p align="center">
+  <img src="docs/screenshots/android-home.png" width="240" alt="Rustify Home on Android">
+  <img src="docs/screenshots/android-search.png" width="240" alt="Rustify Search on Android">
+  <img src="docs/screenshots/android-settings.png" width="240" alt="Rustify Settings on Android">
+</p>
 
 ## Build for Android
 
