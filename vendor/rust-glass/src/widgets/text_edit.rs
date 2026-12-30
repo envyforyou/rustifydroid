@@ -252,6 +252,7 @@ impl Widget for TextEdit<'_> {
             .width
             .unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
         let mut r = ui.allocate_response(vec2(w, h), Sense::Drag);
+        let was_focused = r.focused;
         let id = r.id;
         ui.focusable(id);
         let mut e: Edit = ui.ctx.get(id);
@@ -524,6 +525,11 @@ impl Widget for TextEdit<'_> {
                 Some(word) => word,
                 None => (e.anchor, at),
             };
+        }
+
+        #[cfg(target_os = "android")]
+        if r.pressed && !was_focused && !self.password {
+            crate::android::set_input_text(self.text, e.cursor);
         }
 
         // The composition is drawn in place of the selection, underlined.
