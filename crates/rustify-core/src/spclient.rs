@@ -514,6 +514,23 @@ impl SpClient {
         self.api.get_json(&url).await
     }
 
+    /// Raw protobuf of a playlist read through Spotify's Mix and auto transition lenses.
+    pub(crate) async fn playlist_v2_mix(&self, playlist_id: &str) -> Result<Vec<u8>, SpotifyError> {
+        let id = playlist_id
+            .strip_prefix("spotify:playlist:")
+            .unwrap_or(playlist_id);
+        let url = format!("{SPCLIENT_BASE}{PATH_PLAYLIST_V2}{id}");
+        self.api
+            .get_with_headers(
+                &url,
+                &[
+                    ("Accept", "application/x-protobuf"),
+                    ("spotify-apply-lenses", "mix,auto"),
+                ],
+            )
+            .await
+    }
+
     /// `[verified]` GET /playlist/v2/user/{username}/rootlist?format=json
     pub async fn rootlist_v2_json(&self, username: &str) -> Result<Value, SpotifyError> {
         let encoded = encode_segment(username);
