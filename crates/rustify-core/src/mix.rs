@@ -11,8 +11,24 @@ use std::collections::HashMap;
 const BEATS: u64 = 217;
 const AUDIO_ATTRIBUTES: u64 = 222;
 const WAVEFORM: u64 = 237;
+const MIX_STATE: u64 = 225;
 /// Tracks per request for tempos.
 pub const TEMPO_BATCH: usize = 100;
+
+/// A transition Spotify saved between neighbouring rows of a mixed playlist.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MixTransition {
+    pub from: String,
+    pub to: String,
+    pub transition: Transition,
+}
+
+/// Whether Spotify has Mix enabled and the transitions it selected.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlaylistMix {
+    pub mixed: bool,
+    pub transitions: Vec<MixTransition>,
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tempo {
@@ -150,6 +166,67 @@ fn parse_wave(value: &[u8]) -> Option<Vec<[u8; 3]>> {
             .map(|i| [0, 1, 2].map(|band| level(i, band)))
             .collect(),
     )
+}
+
+fn bars_for(fade_ms: u64, bpm: f32) -> u8 {
+    let beat = if bpm > 0. { 60_000. / bpm } else { 500. };
+    (fade_ms as f32 / (beat * 4.)).round().clamp(1., 16.) as u8
+}
+
+fn parse_transition_recipe(recipe: &str) -> Option<MixTransition> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(recipe.trim()).ok()?;
+    let fields = parse_fields(&bytes).ok()?;
+    let timing = parse_fields(first_bytes(&fields, 1)?).ok()?;
+    let float = |n: u32| {
+        timing.iter().find(|f| f.num == n && f.wire == 5)
+            .and_then(|f| <[u8; 4]>::try_from(f.bytes).ok()).map(f32::from_le_bytes)
+    };
+    let text = |n: u32| first_bytes(&timing, n)
+        .and_then(|b| std::str::from_utf8(b).ok()).map(str::to_owned);
+    let from = text(10)?;
+    let to = text(11)?;
+    let out_ms = first_varint(&timing, 3)?;
+    let in_ms = first_varint(&timing, 4).unwrap_or(0);
+    let fade_ms = first_varint(&timing, 5)?;
+    let bpm = float(16).filter(|v| v.is_finite() && *v > 0.).unwrap_or(0.);
+    Some(MixTransition {
+        from,
+        to,
+        transition: Transition {
+            bars: bars_for(fade_ms, bpm),
+            start_ms: [Some(out_ms), Some(in_ms)],
+            preset: None,
+            ..Default::default()
+        },
+    })
+}
+
+fn parse_selected_mix(raw: &[u8]) -> Vec<MixTransition> {
+    let mut out = Vec::new();
+    let Ok(fields) = parse_fields(raw) else { return out };
+    let Some(contents) = first_bytes(&fields, 5).and_then(|c| parse_fields(c).ok()) else { return out };
+    for item in contents.iter().filter(|f| f.num == 3 && f.wire == 2) {
+        let Some(item) = parse_fields(item.bytes).ok() else { continue };
+        let Some(attributes) = first_bytes(&item, 2) else { continue };
+        let Ok(attributes) = parse_fields(attributes) else { continue };
+        for attr in attributes.iter().filter(|f| f.num == 11 && f.wire == 2) {
+            let Some(attr) = parse_fields(attr.bytes).ok() else { continue };
+            let key = first_bytes(&attr, 1).and_then(|b| std::str::from_utf8(b).ok());
+            let value = first_bytes(&attr, 2).and_then(|b| std::str::from_utf8(b).ok());
+            if let (Some("automix.auto_transition_recipe"), Some(value)) = (key, value) {
+                if let Some(transition) = parse_transition_recipe(value) {
+                    out.push(transition);
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn parse_mix_state(value: &[u8]) -> bool {
+    parse_fields(value).ok().and_then(|f| first_varint(&f, 1)) == Some(1)
 }
 
 /// Ready-made transitions Spotify offers under these names.
@@ -614,6 +691,16 @@ pub fn plan(a: &Song, b: &Song, chosen: Option<&Transition>) -> Option<Blend> {
 }
 
 impl SpClient {
+    /// Spotify's Mix state and transition recipes for a playlist.
+    pub async fn playlist_mix(&self, playlist_uri: &str) -> Result<PlaylistMix, SpotifyError> {
+        let raw = self.playlist_v2_mix(playlist_uri).await?;
+        let transitions = parse_selected_mix(&raw);
+        let mixed = match self.extended_metadata(&[playlist_uri], MIX_STATE).await {
+            Ok(state) => entries(&state).ok().is_some_and(|all| all.iter().any(|(_, value)| parse_mix_state(value))),
+            Err(_) => false,
+        };
+        Ok(PlaylistMix { mixed, transitions })
+    }
     /// Beats and waveform of one track. Either may be missing.
     pub async fn grid(&self, uri: &str) -> Result<Grid, SpotifyError> {
         let (uris, mut grid) = ([uri], Grid::default());
